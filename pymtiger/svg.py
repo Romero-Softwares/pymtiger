@@ -23,15 +23,59 @@ class SVG:
         self.parts.append(f'<text x="{x}" y="{y}" fill="{escape(color)}" font-size="{size}" '
                           f'text-anchor="{escape(anchor)}" font-weight="{weight}">{escape(value)}</text>')
 
+    def overlay(self, x, y, width, height, fill, radius, opacity):
+        self.parts.append(f'<rect x="{x}" y="{y}" width="{width}" height="{height}" '
+                          f'rx="{radius}" fill="{escape(fill)}" fill-opacity="{opacity}"/>')
+
+    def smooth_gradient(self, x, y, width, height, start, end, a, b, horizontal):
+        extent = width if horizontal else height
+        if extent == 1:
+            return self.overlay(x, y, width, height, start, 0, a)
+        key = f"gradient{len(self.parts)}"
+        lo, hi = .5 / extent, 1 - .5 / extent
+        axis = (lo, 0, hi, 0) if horizontal else (0, lo, 0, hi)
+        x1, y1, x2, y2 = axis
+        self.parts.append(
+            f'<defs><linearGradient id="{key}" x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}">'
+            f'<stop offset="0" stop-color="{escape(start)}" stop-opacity="{a}"/>'
+            f'<stop offset="1" stop-color="{escape(end)}" stop-opacity="{b}"/>'
+            f'</linearGradient></defs>')
+        self.rect(x, y, width, height, f"url(#{key})", 0, None, 1)
+
+    def shadow(self, x, y, width, height, fill, radius, opacity, blur):
+        if not blur:
+            return self.overlay(x, y, width, height, fill, radius, opacity)
+        key = f"shadow{len(self.parts)}"
+        pad = 3 * blur
+        self.parts.append(
+            f'<defs><filter id="{key}" filterUnits="userSpaceOnUse" '
+            f'x="{x-pad}" y="{y-pad}" width="{width+2*pad}" height="{height+2*pad}">'
+            f'<feGaussianBlur stdDeviation="{blur}"/></filter></defs>'
+            f'<g filter="url(#{key})">')
+        self.overlay(x, y, width, height, fill, radius, opacity)
+        self.pop()
+
     def rect(self, x, y, width, height, fill, radius, stroke, thickness):
         border = f' stroke="{escape(stroke)}" stroke-width="{thickness}"' if stroke else ""
         self.parts.append(f'<rect x="{x}" y="{y}" width="{width}" height="{height}" '
                           f'rx="{radius}" fill="{escape(fill or "none")}"{border}/>')
 
-    def polygon(self, points, fill, stroke):
+    def ellipse(self, x, y, rx, ry, fill):
+        self.parts.append(f'<ellipse cx="{x}" cy="{y}" rx="{rx}" ry="{ry}" fill="{escape(fill)}"/>')
+
+    def bezier(self, points, color, thickness, dashed):
+        x, y = points[0]
+        op = "Q" if len(points) == 3 else "C"
+        coords = " ".join(f"{u} {v}" for u, v in points[1:])
+        dash = ' stroke-dasharray="5 5"' if dashed else ""
+        self.parts.append(f'<path d="M{x} {y} {op}{coords}" fill="none" stroke="{escape(color)}" '
+                          f'stroke-width="{thickness}" stroke-linecap="round"{dash}/>')
+
+    def polygon(self, points, fill, stroke, thickness=0.7):
         coords = " ".join(f"{x:.2f},{y:.2f}" for x, y in points)
         self.parts.append(f'<polygon points="{coords}" fill="{escape(fill)}" '
-                          f'stroke="{escape(stroke)}" stroke-width="0.7" stroke-linejoin="round"/>')
+                          f'fill-rule="evenodd" stroke="{escape(stroke)}" stroke-width="{thickness}" '
+                          f'stroke-linejoin="round"/>')
 
     def line(self, points, color, thickness, dashed):
         coords = " ".join(f"{x:g},{y:g}" for x, y in points)

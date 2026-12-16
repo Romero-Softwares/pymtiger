@@ -1,5 +1,23 @@
 # PyMTiger • roteiro de engenharia
 
+## Beta 0.5.0b1
+
+Aplicações de uso geral com páginas, formulários, ações e tabelas no desktop e na web local. Os exemplos são `exemplo_universal.py` e `exemplo_galeria.py`. A prévia inclui persistência JSON opcional, VectorView e os controles descritos no README.
+
+A prévia inclui transporte Wayland direto experimental sem SDL2, abas com campos, navegação pelo catálogo de arquivos, transições de página, árvores de acessibilidade opcionais, renderização OpenCL de quadros com fonte própria e edição de grupos Unicode comuns. Consulte as opções no README.
+
+### Validação restante
+
+- Exercitar leitores de tela reais, ações acessíveis e edição de texto. Confirmar o comportamento de múltiplas janelas e a atualização das árvores com diálogos abertos.
+- Validar em Linux físico, com diferentes compositores e monitores. No Wayland direto faltam integração de clipboard, IME, repetição de teclas e escala fracionária. O teste em WSL confirma a resposta do compositor após o envio do quadro.
+- Ampliar a segmentação Unicode e a composição de escritas complexas. Comparar a qualidade e o custo de OpenCL e CPU em mais dispositivos. X11, texto do sistema e SVG bruto permanecem fora do renderizador OpenCL de quadros.
+
+### Revisão de regressões
+
+- Cobertos em testes de fonte e edição os acentos decompostos, larguras variáveis, linhas longas de diálogos, cursor e seleção, finais de linha CRLF e preservação de refazer após exclusão sem efeito.
+- O decodificador de miniaturas verifica assinatura e posição do cabeçalho PNG.
+- O editor indica conteúdo oculto à esquerda e agrupa acentos e sequências emoji comuns ao mover, selecionar e apagar.
+
 ## Entrega 0.5.0.dev1
 
 - Disponíveis em prévia os símbolos de processo, seletor, grupos, telemetria, fila, transições e janela Qt opcional com edição de cor. Consulte `exemplo_processos.py`.

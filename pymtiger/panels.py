@@ -1,0 +1,115 @@
+"""Geometria compartilhada entre pintura e interação dos campos."""
+from calendar import monthrange
+from datetime import date, timedelta
+from .ui import ImageView
+from .ui import ColorPicker, DatePicker, RadioButton, Slider, Switch, Tabs, TextArea, TreeView
+
+
+def cells(field, value, width, collapsed=()):
+    if isinstance(field, DatePicker):
+        current = date.fromisoformat(value)
+        offset, count = monthrange(current.year, current.month)
+        yield "prev", 0, 0, 36, 32, "‹"
+        yield "next", width-36, 0, 36, 32, "›"
+        for day in range(1, count+1):
+            row, col = divmod(offset + day-1, 7)
+            yield current.replace(day=day).isoformat(), col*width//7, 54+28*row, width//7, 28, str(day)
+    elif isinstance(field, (ColorPicker, Tabs)):
+        for i, option in enumerate(field.options):
+            yield option, i*width//len(field.options), 0, width//len(field.options), 38, option
+    elif isinstance(field, RadioButton):
+        options = field.visible(collapsed) if isinstance(field, TreeView) else field.options
+        for i, option in enumerate(options):
+            indent = min(width//2, option.count("/")*18) if isinstance(field, TreeView) else 0
+            yield option, indent, 32*i, width-indent, 32, option.split("/")[-1] if indent else option
+
+
+def date_step(value, key):
+    current = date.fromisoformat(value)
+    try:
+        if key in ("prev", "next"):
+            year, month = divmod(current.year*12 + current.month-1 + (1 if key == "next" else -1), 12)
+            return date(year, month+1, min(current.day, monthrange(year, month+1)[1])).isoformat()
+        return (current + timedelta(days={"Left": -1, "Right": 1, "Up": -7, "Down": 7}[key])).isoformat()
+    except (OverflowError, ValueError):
+        return value
+
+
+def choose(field, value, width, x, y, collapsed=()):
+    if isinstance(field, Slider):
+        fraction = min(1, max(0, (x-14)/max(1, width-28)))
+        return str(field.minimum + round(fraction*(field.maximum-field.minimum)/field.step)*field.step)
+    for option, a, b, w, h, _ in cells(field, value, width, collapsed):
+        if a <= x < a+w and b <= y < b+h:
+            if isinstance(field, DatePicker) and option in ("prev", "next"):
+                return date_step(value, option)
+            return option
+    return value
+
+
+def paint(view, key, field, label, x, y, w, fit):
+    s, d = view.session, view.frame
+    t, value = s.theme, s.values[field.key]
+    active = key in (view.focus, view.hover) and view.enabled(key)
+    if not field.checkbox:
+        if isinstance(field, Slider):
+            label += " · " + value
+        d.text(x, y+11, fit(label, w, 14), t.muted)
+        y += 20
+    h = field.height - (0 if field.checkbox else 20)
+    collapsed = view.collapsed.get(id(field), ())
+    if isinstance(field, TreeView):
+        h = 32 * len(field.visible(collapsed))
+    view.boxes[key] = x, y, w, 38 if isinstance(field, Tabs) else h
+    d.rect(x, y, w, h, t.hover if active else t.surface, 9,
+           t.accent if active else t.line, 2 if active else 1)
+    if isinstance(field, ImageView):
+        field.draw(d, x+4, y+4, w-8, h-8)
+    elif isinstance(field, Switch):
+        d.rect(x+10, y+7, 44, 24, t.accent if value else t.muted, 12)
+        d.circle(x+(42 if value else 22), y+19, 9, "#ffffff")
+        d.text(x+64, y+24, fit(label, w-72, 15), t.ink, 15)
+    elif isinstance(field, Slider):
+        length = max(1, w-28)
+        amount = round(length*(int(value)-field.minimum)/(field.maximum-field.minimum))
+        d.rect(x+14, y+16, length, 6, t.line, 3)
+        if amount:
+            d.rect(x+14, y+16, amount, 6, t.accent, 3)
+        if view.enabled(key):
+            d.circle(x+14+amount, y+19, 9, t.accent)
+    elif isinstance(field, TextArea):
+        start = 0
+        if view.focus == key:
+            start = max(0, value[:view.cursor].count("\n")-4)
+            value = view.visible_editor(value, w-20, 15)
+        for i, line in enumerate(value.split("\n")[start:start+5]):
+            d.text(x+10, y+21+i*21, fit(line, w-20, 15), t.ink, 15, weight=400)
+    else:
+        if isinstance(field, DatePicker):
+            d.text(x+w//2, y+21, value[:7], t.ink, 15, "middle")
+            for i, day in enumerate("STQQSSD"):
+                d.text(x+(2*i+1)*w//14, y+47, day, t.muted, 12, "middle")
+        if isinstance(field, Tabs):
+            for i, line in enumerate(field.content.get(value, "").splitlines()):
+                d.text(x+10, y+54+i*21, fit(line, w-20, 14), t.ink)
+        for option, a, b, width, height, text in cells(field, value, w, collapsed):
+            left, top = x+a, y+b
+            selected = option == value
+            if isinstance(field, ColorPicker):
+                d.rect(left+4, top+4, max(1, width-8), 30, option, 7)
+                if selected:
+                    d.icon(left+width//2-9, top+10, "check", "#ffffff", 18)
+            elif isinstance(field, (Tabs, DatePicker)):
+                if selected:
+                    d.rect(left+2, top+2, max(1, width-4), height-4, t.accent, 7)
+                d.text(left+width//2, top+height//2+5, fit(text, width-4, 14),
+                       "#ffffff" if selected else t.ink, 14, "middle")
+            elif isinstance(field, TreeView) and option in field.branches:
+                ink = t.accent if selected else t.ink
+                d.text(left+16, top+21, "+" if option in collapsed else "-", ink, 15, "middle")
+                d.text(left+32, top+21, fit(text, width-40, 14), ink)
+            else:
+                d.circle(left+16, top+16, 9, t.accent if selected else t.line)
+                d.circle(left+16, top+16, 4 if selected else 7, t.surface)
+                d.text(left+32, top+21, fit(text, width-40, 14), t.ink)
+    return y+h+13

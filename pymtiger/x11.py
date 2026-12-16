@@ -5,6 +5,9 @@ from select import select
 from time import monotonic
 
 from .desktop import Desktop
+from .drawing import Drawing
+from .repaint import BOXES, damage, interpolate, padding
+from .svg import render
 
 P, I, U, L, S = c.c_void_p, c.c_int, c.c_uint, c.c_ulong, c.c_char_p
 KEY, DOWN, UP, EXPOSE, CONFIGURE, CLIENT = 2, 4, 5, 12, 22, 33
@@ -43,6 +46,8 @@ def library(name, signatures):
 def bindings():
     x = library("libX11.so.6", {
         "XOpenDisplay": (P, S), "XCloseDisplay": (I, P),
+        "XCreateFontCursor": (L, P, U), "XDefineCursor": (I, P, L, L),
+        "XFreeCursor": (I, P, L),
         "XDefaultScreen": (I, P), "XDefaultRootWindow": (L, P),
         "XDefaultVisual": (P, P, I), "XConnectionNumber": (I, P),
         "XCreateSimpleWindow": (L, P, L, I, I, U, U, U, L, L),
@@ -51,13 +56,25 @@ def bindings():
         "XChangeProperty": (I, P, L, L, L, I, I, S, I),
         "XPending": (I, P), "XNextEvent": (I, P, P), "XFlush": (I, P),
         "XLookupKeysym": (L, P, I), "XKeysymToString": (S, L),
+        "XLookupString": (I, P, P, I, P, P),
+        "XSetLocaleModifiers": (S, S), "XOpenIM": (P, P, P, S, S),
+        "XCloseIM": (I, P), "XCreateIC": (P, P), "XDestroyIC": (None, P),
+        "XSetICFocus": (None, P), "XUnsetICFocus": (None, P),
+        "XFilterEvent": (I, P, L), "Xutf8LookupString": (I, P, P, P, I, P, P),
     })
+    return (x, *render_bindings())
+
+
+def render_bindings():
     cairo = library("libcairo.so.2", {
+        "cairo_image_surface_create_for_data": (P, P, I, I, I, I),
         "cairo_xlib_surface_create": (P, P, L, P, I, I),
         "cairo_xlib_surface_set_size": (None, P, I, I),
         "cairo_create": (P, P), "cairo_destroy": (None, P),
         "cairo_surface_destroy": (None, P), "cairo_surface_flush": (None, P),
         "cairo_status": (I, P), "cairo_paint": (None, P),
+        "cairo_rectangle": (None, P, c.c_double, c.c_double, c.c_double, c.c_double),
+        "cairo_clip": (None, P),
         "cairo_set_source_rgb": (None, P, c.c_double, c.c_double, c.c_double),
     })
     svg = library("librsvg-2.so.2", {
@@ -65,20 +82,80 @@ def bindings():
         "rsvg_handle_render_document": (I, P, P, P, P),
     })
     objects = library("libgobject-2.0.so.0", {"g_object_unref": (None, P)})
-    return x, cairo, svg, objects
+    return cairo, svg, objects
 
 
-def paint(view, size, surface, libs):
+def input_context(x, display, window, resources):
+    x.XSetLocaleModifiers(b"")
+    im = x.XOpenIM(display, None, None, None)
+    if not im:
+        return None
+    resources.callback(x.XCloseIM, im)
+    # XIMPreeditNothing | XIMStatusNothing
+    ic = x.XCreateIC(im, S(b"inputStyle"), L(0x408), S(b"clientWindow"), L(window),
+                     S(b"focusWindow"), L(window), P())
+    if ic:
+        resources.callback(x.XDestroyIC, ic)
+    return ic
+
+
+def lookup_text(x, ic, event):
+    buf = c.create_string_buffer(64)
+    if not ic:
+        n = x.XLookupString(c.byref(event), buf, len(buf), None, None)
+        return buf.raw[:n].decode("latin1")
+    status, symbol = I(), L()
+    for _ in range(2):
+        n = x.Xutf8LookupString(ic, c.byref(event), buf, len(buf),
+                                c.byref(symbol), c.byref(status))
+        if status.value != -1:
+            return buf.raw[:n].decode("utf8", "replace") if status.value in (2, 4) else ""
+        buf = c.create_string_buffer(n+1)
+    return ""
+
+
+def visible_frame(frame, bounds):
+    """Mantém a ordem das camadas e as dimensões originais do formulário."""
+    if bounds is None or bounds == (0, 0, frame.width, frame.height):
+        return frame
+    left, top, right, bottom = bounds
+    visible = Drawing(frame.width, frame.height)
+    for cmd in frame.commands:
+        # Grupos e extensões podem conter estilos ou referências globais.
+        if cmd.operation in ("group", "raw_svg"):
+            return frame
+        if cmd.operation in BOXES:
+            x, y, width, height = cmd.args[:4]
+            pad = padding(cmd)
+            if (x - pad >= right or x + width + pad <= left
+                    or y - pad >= bottom or y + height + pad <= top):
+                continue
+        visible.commands.append(cmd)
+    return visible
+
+
+def paint(view, size, surface, libs, *, frame=None, bounds=None):
     _, cairo, svg, objects = libs
-    cairo.cairo_xlib_surface_set_size(surface, *size)
+    if libs[0] is not None:
+        cairo.cairo_xlib_surface_set_size(surface, *size)
     with ExitStack() as resources:
-        handle = svg.rsvg_handle_new_from_data(view.svg, len(view.svg), None)
+        if frame is None:
+            data = view.svg
+        else:
+            source = visible_frame(frame, bounds) if size == (frame.width, frame.height) else frame
+            data = render(source, "DejaVu Sans").encode()
+        handle = svg.rsvg_handle_new_from_data(data, len(data), None)
         if not handle:
             raise ValueError("SVG inválido para a janela X11")
         resources.callback(objects.g_object_unref, handle)
         ctx = cairo.cairo_create(surface)
         resources.callback(cairo.cairo_destroy, ctx)
-        rgb = bytes.fromhex(view.board.theme.background[1:])
+        if bounds is not None:
+            left, top, right, bottom = bounds
+            cairo.cairo_rectangle(ctx, left, top, right-left, bottom-top)
+            cairo.cairo_clip(ctx)
+        background = view.background if hasattr(view, "background") else view.board.theme.background
+        rgb = bytes.fromhex(background[1:])
         cairo.cairo_set_source_rgb(ctx, *(v / 255 for v in rgb))
         cairo.cairo_paint(ctx)
         viewport = (c.c_double * 4)(*view.viewport(*size))
@@ -87,14 +164,52 @@ def paint(view, size, surface, libs):
     cairo.cairo_surface_flush(surface)
 
 
-def run(board, tick=None):
-    view = Desktop(board)
+class FormPainter:
+    def __init__(self, view):
+        self.view = view
+        self.displayed = None
+        self.transition = None
+        self.next_frame = None
+
+    def update(self, now, hover, full, surface, libs):
+        view = self.view
+        target = view.frame
+        size = target.width, target.height
+        app = view.session.app
+        duration = app.hover_ms / 1000
+        previous = self.displayed
+        if full or hover is not None:
+            self.transition = None
+            if hover and not full and duration and view.pressed is None and previous is not None:
+                area = damage(previous, target)
+                if area and area != (0, 0, *size):
+                    self.transition = previous, now
+        self.next_frame = None
+        if self.transition and duration:
+            start, began = self.transition
+            target = interpolate(start, target, (now-began)/duration, app.hover_curve)
+            if target is view.frame:
+                self.transition = None
+            else:
+                self.next_frame = now + 0.016
+        bounds = (0, 0, *size) if full or previous is None else damage(previous, target)
+        if bounds:
+            paint(view, size, surface, libs, frame=target, bounds=bounds)
+        self.displayed = target
+
+
+def run(board, tick=None, *, view=None):
+    form = view is not None
+    if not form:
+        view = Desktop(board)
     try:
         libs = bindings()
     except (OSError, AttributeError) as exc:
         raise RuntimeError("X11 requer libX11, Cairo e librsvg 2.46+ no Linux") from exc
     x, cairo, _, _ = libs
     with ExitStack() as resources:
+        from .atspi import attach
+        accessibility = attach(view, resources) if form else None
         display = x.XOpenDisplay(None)
         if not display:
             raise RuntimeError("Não foi possível conectar ao X11. Confira DISPLAY.")
@@ -109,11 +224,29 @@ def run(board, tick=None):
         title = board.title.encode()
         x.XChangeProperty(display, window, atom(b"_NET_WM_NAME"), atom(b"UTF8_STRING"),
                           8, 0, title, len(title))
+        if hasattr(view, "session"):
+            from .icons import window_pixels
+            app = view.session.app
+            pixels = window_pixels(app.icon, app.theme.accent)
+            icon = (L * 1026)(32, 32, *memoryview(pixels).cast("I"))
+            x.XChangeProperty(display, window, atom(b"_NET_WM_ICON"), atom(b"CARDINAL"),
+                              32, 0, c.cast(icon, S), len(icon))
         close = L(atom(b"WM_DELETE_WINDOW"))
         protocols = atom(b"WM_PROTOCOLS")
         x.XSetWMProtocols(display, window, c.byref(close), 1)
         # KeyPress, ButtonPress, ButtonRelease, Exposure, StructureNotify
-        x.XSelectInput(display, window, 1 | 4 | 8 | (1 << 15) | (1 << 17))
+        mask = 1 | 4 | 8 | (1 << 15) | (1 << 17)
+        if form:
+            mask |= 16 | 32 | 64  # EnterWindow, LeaveWindow, PointerMotion
+            cursors = {}
+            for name, code in {"default": 68, "pointer": 60, "text": 152,
+                               "wait": 150, "crosshair": 34, "not-allowed": 88}.items():
+                cursors[name] = x.XCreateFontCursor(display, code)
+                resources.callback(x.XFreeCursor, display, cursors[name])
+        ic = input_context(x, display, window, resources) if form else None
+        if ic:
+            mask |= 1 << 21  # FocusChangeMask
+        x.XSelectInput(display, window, mask)
         visual = x.XDefaultVisual(display, x.XDefaultScreen(display))
         surface = cairo.cairo_xlib_surface_create(display, window, visual, *size)
         resources.callback(cairo.cairo_surface_destroy, surface)
@@ -122,35 +255,89 @@ def run(board, tick=None):
         event = Event()
         deadline = monotonic() + 1
         dirty = True
+        painter = FormPainter(view) if form else None
         while True:
+            full = dirty
+            hover = None
             for _ in range(x.XPending(display)):
                 x.XNextEvent(display, c.byref(event))
+                if ic and x.XFilterEvent(c.byref(event), 0):
+                    continue
+                if ic and event.type in (9, 10):
+                    (x.XSetICFocus if event.type == 9 else x.XUnsetICFocus)(ic)
+                    continue
                 if event.type == CLIENT:
                     if event.client.atom == protocols and event.client.data[0] == close.value:
                         return
                     continue
                 if event.type == CONFIGURE:
                     size = event.resize.width, event.resize.height
+                    if form:
+                        view.resize(*size)
                 elif event.type == KEY:
                     symbol = x.XLookupKeysym(c.byref(event), 0)
                     name = (x.XKeysymToString(symbol) or b"").decode()
-                    if name == "Escape":
+                    if form:
+                        text = lookup_text(x, ic, event)
+                        if event.input.state & 4 and name.lower() in ("a", "c", "x", "v", "y", "z"):
+                            name = "Ctrl+" + name.lower()
+                        elif text and text.isprintable():
+                            for char in text[:-1]:
+                                view.key(char)
+                            name = text[-1]
+                        elif ic and len(name) == 1:
+                            continue
+                        elif name == "KP_Enter":
+                            name = "Return"
+                    elif name == "Escape":
                         return
                     view.key(name, bool(event.input.state & 1))
+                elif form and event.type in (6, 7):
+                    if not view.mouse_move(event.input.x, event.input.y):
+                        continue
+                elif form and event.type == 8:
+                    view.mouse_leave()
+                elif form and event.type == DOWN and event.input.code == 3:
+                    view.context_menu(event.input.x, event.input.y)
+                elif form and event.type == DOWN and event.input.code in (4, 5):
+                    view.wheel(-60 if event.input.code == 4 else 60)
                 elif event.type in (DOWN, UP) and event.input.code == 1:
                     view.pointer(event.input.x, event.input.y, size, event.type == DOWN)
                 elif event.type != EXPOSE:
                     continue
+                full |= event.type in (EXPOSE, CONFIGURE)
+                if hover is not False:
+                    hover = event.type in (6, 7, 8)
                 dirty = True
             if tick is not None and monotonic() >= deadline:
                 tick()
                 view.refresh()
+                hover = False
                 dirty = True
                 deadline = monotonic() + 1
-            if dirty:
-                paint(view, size, surface, libs)
+            now = monotonic()
+            if form and (getattr(view, "toast_until", None) or getattr(view, "page_start", None) is not None) and view.expire():
+                dirty = True
+            if dirty or (form and painter.next_frame is not None and now >= painter.next_frame):
+                if form:
+                    if dirty:
+                        x.XDefineCursor(display, window, cursors[view.mouse_cursor])
+                    painter.update(now, hover, full, surface, libs)
+                else:
+                    paint(view, size, surface, libs)
                 x.XFlush(display)
                 dirty = False
+            if accessibility:
+                accessibility()
             if not x.XPending(display):
-                timeout = max(0, deadline - monotonic()) if tick is not None else None
+                wake = deadline if tick is not None else None
+                if form and painter.next_frame is not None:
+                    wake = min(wake, painter.next_frame) if wake is not None else painter.next_frame
+                if form and getattr(view, "toast_until", None):
+                    wake = min(wake, view.toast_until) if wake else view.toast_until
+                if form and getattr(view, "page_start", None) is not None:
+                    wake = min(wake, now+0.016) if wake else now+0.016
+                timeout = max(0, wake - monotonic()) if wake is not None else None
+                if accessibility:
+                    timeout = min(0.04, timeout) if timeout is not None else 0.04
                 select([fd], [], [], timeout)

@@ -1,0 +1,822 @@
+"""Controles da PyMTiger para superfícies nativas."""
+import sys
+from functools import lru_cache
+from .ui import Field, Label, Widget, Slider, Switch, RadioButton, TextArea, DatePicker
+from .editing import Editor
+from . import panels
+from .ui import ImageView, TreeView, FilePicker
+from time import monotonic
+
+from .drawing import Drawing
+from .process import fit as _fit
+from .svg import render
+
+_cached_fit = lru_cache(maxsize=2048)(_fit)
+
+
+def fit(value, width, size):
+    text = str(value)
+    if sys.platform == "win32" and len(text) <= 256:
+        from .win32_ui import fit_text
+        try:
+            return fit_text(text, width, size)
+        except OSError:
+            pass
+    return (_cached_fit if len(text) <= 256 else _fit)(text, max(1, width), size)
+
+
+def dialog_lines(message, width, fit_text):
+    from unicodedata import normalize
+    for paragraph in normalize("NFC", message).split("\n"):
+        rest = paragraph.expandtabs()
+        while rest:
+            from .editing import boundaries
+            sample = rest[:128]
+            if len(rest) > 128:
+                stop = boundaries(rest[:129])[-2]
+                sample = rest[:stop or boundaries(rest)[1]]
+            fitted = fit_text(sample, width, 15)
+            if fitted == rest:
+                break
+            count = len(sample) if fitted == sample else max(1, len(fitted)-1)
+            stops = boundaries(sample)
+            count = max((stop for stop in stops if 0 < stop <= count), default=stops[1])
+            space = rest.rfind(" ", 1, count+1)
+            end = space if space > 0 else count
+            yield rest[:end]
+            rest = rest[end:].lstrip()
+        yield rest
+
+
+class Window(Editor):
+    width, height = 840, 660
+    menu_button = Widget()
+    menu_key = ("menu", 0)
+    @property
+    def background(self):
+        return self.session.theme.background
+
+    def __init__(self, app):
+        from . import pixel_font
+        self.fit = pixel_font.fit if app.pixel_font else fit
+        self.session = app.session()
+        self.init_editor()
+        self.collapsed = {}
+        self.folder = ""
+        self.option_index = 0
+        self.reduce_motion = False
+        self.page_start = None
+        self.popup = None
+        self.toast_until = None
+        self.menu_control = Widget()
+        self.dialog_buttons = (Widget(), Widget())
+        self.dialog_scroll = 0
+        self.active_dialog = None
+        self.titlebar = self.maximized = False
+        self.window_buttons = [Widget() for _ in range(3)]
+        self.window_command = None
+        self.focus = self.pressed = self.open = None
+        self.hover = self.mouse_position = None
+        self.scroll = self.cursor = 0
+        self.menu = False
+        self.first_page = 0
+        self.refresh()
+
+    @property
+    def svg(self):
+        return render(self.frame, "DejaVu Sans").encode()
+
+    def viewport(self, width, height):
+        return 0, 0, width, height
+
+    def resize(self, width, height):
+        self.width, self.height = width, height
+        self.menu = False
+        self.pressed = None
+        self.refresh()
+
+    def control(self, key):
+        kind, i = key
+        if kind == "d":
+            return self.dialog_buttons[i]
+        s = self.session
+        if kind == "bar":
+            return self.menu_control
+        if kind == "entry":
+            return self.popup[1][i] if self.popup else self.menu_control
+        if kind == "window":
+            return self.window_buttons[i]
+        if kind == "menu":
+            return self.menu_button
+        if kind == "o":
+            return s.page.fields[self.open] if self.open is not None else self.menu_control
+        return {"p": s.app.pages, "f": s.page.fields, "a": s.page.actions}[kind][i]
+
+    def enabled(self, key):
+        return self.session.is_enabled(self.control(key))
+
+    def set_enabled(self, control, enabled):
+        self.session.set_enabled(control, enabled)
+        self.refresh()
+
+    def set_cursor(self, control, cursor):
+        self.session.set_cursor(control, cursor)
+
+    @property
+    def mouse_cursor(self):
+        return self.session.cursor_for(self.control(self.hover)) if self.hover else "default"
+
+    def hit_test(self, x, y):
+        if 0 <= x < self.width and 0 <= y < self.height:
+            return next((k for k, (a, b, w, h) in reversed(self.boxes.items())
+                         if (not self.session.dialog or k[0] == "d")
+                         and (not self.popup or k[0] in ("entry", "bar"))
+                         and (not self.menu or k[0] in ("p", "menu", "window"))
+                         and (y >= self.header or k[0] in ("menu", "o", "window", "d"))
+                         and a <= x < a+w and b <= y < b+h), None)
+
+    def draw_window_buttons(self):
+        d, t = self.frame, self.session.theme
+        for i in range(3):
+            key = ("window", i)
+            x = self.width - 26 - (2 - i) * 36
+            self.boxes[key] = x - 16, 12, 32, 32
+            active = self.hover == key
+            fill = t.highlight if active else t.background
+            ink = t.ink
+            if active and (i == 2 or self.pressed == key):
+                fill, ink = ("#c01c28" if i == 2 else t.accent), "#ffffff"
+            if self.focus == key:
+                d.circle(x, 28, 16, t.accent)
+            d.circle(x, 28, 14, fill)
+            if i == 0:
+                d.line([(x-5, 32), (x+5, 32)], ink, 2)
+            elif i == 1:
+                if self.maximized:
+                    d.rect(x-3, 22, 9, 9, fill, 2, ink, 2)
+                    d.rect(x-6, 25, 9, 9, fill, 2, ink, 2)
+                else:
+                    d.rect(x-5, 23, 10, 10, fill, 2, ink, 2)
+            else:
+                d.icon(x-10, 18, "close", ink)
+
+    def draw_navigation(self):
+        fit = self.fit
+        s, d = self.session, self.frame
+        t, pages = s.theme, s.app.pages
+        d.rect(0, 0, self.width, 55, t.surface)
+        d.rect(0, 55, self.width, 1, t.line)
+        compact = not self.rail and len(pages) > 1
+        if compact:
+            self.boxes[self.menu_key] = 10, 9, 38, 38
+            active = self.menu or self.hover == self.menu_key
+            focused = self.focus == self.menu_key
+            d.rect(10, 9, 38, 38, t.highlight if active else t.surface,
+                   10, t.accent if focused else t.line, 2 if focused else 1)
+            d.icon(19, 18, "close" if self.menu else "menu", t.ink)
+        left = 58 if compact else 14
+        d.rect(left, 12, 32, 32, t.accent, 9)
+        d.icon(left+4, 16, s.app.icon, "#ffffff", 24)
+        center = self.width // 2
+        available = self.width - 108
+        if self.titlebar:
+            self.draw_window_buttons()
+            center = min(center, self.width - 164)
+            available = 2 * min(center - 54, self.width - 122 - center)
+        available = min(available, 2 * (center - left - 40))
+        if available >= 24:
+            d.text(center, 34, fit(s.app.title, available, 17), t.ink, 17, "middle")
+        if not self.rail and not self.menu:
+            return
+        width = self.rail or max(1, min(268, self.width - 16))
+        left = 0 if self.rail else 8
+        height = min(self.capacity, len(pages)) * 44 + 16
+        if self.rail:
+            d.rect(0, 56, width, self.height - 56, t.surface)
+            d.rect(width - 1, 56, 1, self.height - 56, t.line)
+        else:
+            d.shadow(left, 64, width, height, "#000000", 0.18, radius=14, blur=5)
+            d.rect(left, 60, width, height, t.surface, 14, t.line)
+        start = self.first_page if self.menu else 0
+        for n, item in enumerate(pages[start:start + self.capacity]):
+            i = start + n
+            key = ("p", i)
+            x, y, w = left + 8, 68 + 44 * n, max(1, width - 16)
+            self.boxes[key] = x, y, w, 38
+            selected = s.index == i
+            enabled = self.enabled(key)
+            color = t.muted if not enabled else t.accent if selected else t.ink
+            fill = t.hover if enabled and self.hover == key else t.highlight if selected else t.surface
+            d.rect(x, y, w, 38, fill, 9, t.accent if self.focus == key else fill, 2)
+            offset = 12
+            if item.icon:
+                d.icon(x + 10, y + 9, item.icon, color)
+                offset = 38
+            d.text(x + offset, y + 24, fit(item.title, w - offset - 10, 15), color, 15)
+
+    def mouse_move(self, x, y):
+        self.mouse_position = (x, y)
+        hit = self.hit_test(x, y)
+        if self.pressed and self.pressed[0] == "f" and isinstance(self.control(self.pressed), Slider):
+            self.pick(self.pressed, x, y)
+            self.refresh(reuse=not self.session._listeners)
+            return True
+        if hit == self.hover:
+            return False
+        old, self.hover = self.hover, hit
+        changed = old and self.session.emit(self.control(old), "leave")
+        if hit:
+            changed = self.session.emit(self.control(hit), "enter", (x, y)) or changed
+        self.refresh(reuse=not changed)
+        return True
+
+    def mouse_leave(self):
+        changed = self.hover and self.session.emit(self.control(self.hover), "leave")
+        self.mouse_position = self.hover = None
+        self.refresh(reuse=not changed)
+
+    def refresh(self, *, reuse=False):
+        fit = self.fit
+        s = self.session
+        page = s.page
+        t = s.theme
+        BG, INK, MUTED = t.background, t.ink, t.muted
+        BLUE, LINE, WHITE = t.accent, t.line, t.surface
+        if not reuse:
+            self._table_cache = None
+        if self.active_dialog is not s.dialog:
+            self.active_dialog = s.dialog
+            self.dialog_scroll = 0
+            self.menu = False
+            self.open = self.pressed = None
+            self.focus = ("d", 0) if s.dialog else None
+        if self.focus and not self.enabled(self.focus):
+            self.focus = None
+        if self.open is not None and not self.enabled(("f", self.open)):
+            self.open = None
+        if self.pressed and ((self.pressed[0] == "o" and self.open is None)
+                             or not self.enabled(self.pressed)):
+            self.pressed = None
+        if self.open is not None:
+            parent = page.parents.get(page.fields[self.open].key)
+            if parent and s.values[parent[0].key] != parent[1]:
+                self.open = None
+        self.boxes = {}
+        d = self.frame = Drawing(self.width, self.height, pixel_font=s.app.pixel_font)
+        d.rect(0, 0, self.width, self.height, BG)
+        self.header = 56 if s.app.sidebar else 0
+        self.capacity = max(1, (self.height - 84) // 44)
+        self.rail = 204 if self.header and self.width >= 720 and 1 < len(s.app.pages) <= self.capacity else 0
+        w = max(140, min(900, self.width - self.rail - 40))
+        x = (self.width + self.rail - w) // 2
+        y = (self.header + 34 if self.header else 18) - self.scroll
+
+        def box(key, left, width, fill=WHITE):
+            self.boxes[key] = left, y, width, 38
+            active = key in (self.focus, self.hover)
+            enabled = self.enabled(key)
+            if not enabled:
+                fill, active = t.disabled, False
+            elif self.hover == key:
+                fill = t.highlight if self.pressed == key else "#1559ab" if fill == BLUE else t.hover
+            if key[0] == "a" and enabled and width > 4:
+                raised = self.hover == key and self.pressed != key
+                inset = 0 if raised else 2
+                d.shadow(left + inset, y + (4 if raised else 2),
+                         width - 2 * inset, 38, "#000000", 0.18 if raised else 0.10,
+                         radius=9, blur=2 if raised else 1)
+            d.rect(left, y, width, 38, fill,
+                   9, BLUE if active else LINE, 2 if active else 1)
+
+        def caption(key, label, left, width, color):
+            icon = self.control(key).icon
+            if icon and width >= 72:
+                d.icon(left + 10, y + 9, icon, color)
+                d.text(left + 38, y + 24, fit(label, width - 48, 15), color, 15)
+            else:
+                d.text(left + width // 2, y + 24, fit(label, width - 12, 15), color, 15, "middle")
+
+        def buttons(labels, prefix, top):
+            nonlocal y
+            count = min(len(labels), max(1, w // 200))
+            for i, label in enumerate(labels):
+                if i and i % count == 0:
+                    y += 46
+                width = (w + 8) // count - 8
+                left = x + i % count * (width + 8)
+                primary = prefix == "a" and i == 0
+                selected = prefix == "p" and s.index == i
+                key = (prefix, i)
+                box(key, left, width, BLUE if primary else t.highlight if selected else WHITE)
+                color = "#ffffff" if primary and not self.pressed == self.hover == key else INK
+                if not self.enabled(key):
+                    color = MUTED
+                caption(key, label, left, width, color)
+            if labels:
+                y += top
+
+        if not self.header:
+            d.rect(x, y, 34, 34, BLUE, 10)
+            d.icon(x+5, y+5, s.app.icon, "#ffffff", 24)
+            d.text(x + 46, y + 25, fit(s.app.title, w - 46, 23), INK, 23)
+            y += 52
+            if len(s.app.pages) > 1:
+                buttons([p.title for p in s.app.pages], "p", 65)
+        if self.page_start is not None:
+            elapsed = (monotonic()-self.page_start)*1000
+            if elapsed >= s.app.page_ms:
+                self.page_start = None
+            else:
+                y += round(24*(1-elapsed/s.app.page_ms)**3)
+        if page.menus:
+            width = min(160, w//len(page.menus))
+            for i, (title, _) in enumerate(page.menus):
+                left = x+i*width
+                box(("bar", i), left, width-3)
+                d.text(left+10, y+24, fit(title, width-20, 14), INK)
+            y += 62
+        d.text(x, y, fit(page.title, w, 19), INK, 19)
+        y += 25
+        if page.summary:
+            d.text(x, y, fit(page.summary(s.state), w, 15), MUTED, 15, weight=400)
+            y += 27
+        def draw_field(i, field, x, top, w):
+            nonlocal y
+            y = top
+            key = ("f", i)
+            value = s.values[field.key]
+            label = field.label + (" *" if field.required else "")
+            if isinstance(field, (Switch, RadioButton, TextArea, Slider, DatePicker, ImageView)):
+                return panels.paint(self, key, field, label, x, y, w, fit)
+            if field.checkbox:
+                box(key, x, w)
+                d.rect(x + 12, y + 9, 20, 20, BLUE if value else WHITE, 5, LINE)
+                if value:
+                    d.icon(x + 13, y + 10, "check", "#ffffff", 18)
+                d.text(x + 44, y + 24, fit(label, w - 54, 15), INK, 15)
+            else:
+                d.text(x, y + 11, fit(label, w, 14), MUTED)
+                y += 20
+                box(key, x, w)
+                if field.options:
+                    value = value or "Selecione"
+                    d.icon(x + w - 30, y + 10, "down", INK, 18)
+                elif self.focus == key:
+                    value = self.visible_editor(value, w-46, 16)
+                d.text(x + 12, y + 25, fit(value, w - 46, 16), INK, 16, weight=400)
+            return y + 51
+
+        if page.layout:
+            items = []
+            bottom = page.layout.arrange(x, y, w, items, s.values)
+            indices = {field.key: i for i, field in enumerate(page.fields)}
+            ai = 0
+            for item, left, y, width in items:
+                if isinstance(item, Field):
+                    draw_field(indices[item.key], item, left, y, width)
+                elif isinstance(item, Label):
+                    text = item.text(s.state) if callable(item.text) else item.text
+                    d.text(left, y + 24, fit(text, width, 15), INK, 15)
+                else:
+                    key = ("a", ai)
+                    box(key, left, width, BLUE if not ai else WHITE)
+                    color = "#ffffff" if not ai and not self.pressed == self.hover == key else INK
+                    caption(key, item.label, left, width, color if self.enabled(key) else MUTED)
+                    ai += 1
+            y = bottom + 14
+        else:
+            for i, field in enumerate(page.fields):
+                parent = page.parents.get(field.key)
+                if not parent or s.values[parent[0].key] == parent[1]:
+                    y = draw_field(i, field, x, y, w)
+            buttons([a.label for a in page.actions], "a", 52)
+        if s.message:
+            d.text(x, y + 12, fit(s.message, w, 15), t.error if s.error else t.success, 15)
+            y += 29
+        if page.table and page.table.columns:
+            signature = (id(page), id(s.state), x, y, w, self.height, t)
+            if self._table_cache and self._table_cache[0] == signature:
+                _, y, commands = self._table_cache
+                d.commands.extend(commands)
+            else:
+                start = len(d.commands)
+                columns = page.table.columns
+                cell = w // len(columns)
+                rows = page.table.rows(s.state)
+                if not hasattr(rows, "__len__") or not hasattr(rows, "__getitem__"):
+                    rows = tuple(rows)
+                total = len(rows) + 1
+                first = max(0, -y // 40)
+                stop = min(total, (self.height - y + 39) // 40)
+                for n in range(first, stop):
+                    top = y + n * 40
+                    row = rows[n - 1] if n else columns
+                    d.rect(x, top, w, 40, WHITE if n else t.disabled, 0, LINE)
+                    for j, item in zip(range(len(columns)), row):
+                        d.text(x + j * cell + 10, top + 25, fit(item, cell - 20, 14),
+                               INK if n else MUTED, 14, weight=400 if n else 600)
+                y += total * 40
+                self._table_cache = signature, y, d.commands[start:]
+        self.limit = max(0, y + self.scroll + 20 - self.height)
+        if self.scroll > self.limit:
+            self.scroll = self.limit
+            return self.refresh()
+        if self.limit:
+            track = max(1, self.height - self.header)
+            h = max(16, track ** 2 // (self.limit + track))
+            d.rect(self.width - 9, self.header + self.scroll * (track-h)//self.limit, 5, h, "#99989e", 2)
+        if self.focus and self.focus[0] == "f" and self.focus not in self.boxes:
+            self.set_focus(None)
+        if self.header:
+            self.draw_navigation()
+            if not s.dialog and not self.popup and self.focus and self.focus not in self.boxes:
+                self.set_focus(self.menu_key if self.menu_key in self.boxes else None)
+        if self.open is not None:
+            field = page.fields[self.open]
+            x, y, w, _ = self.boxes["f", self.open]
+            browsing = isinstance(field, FilePicker) and field.recursive
+            choices = field.entries(self.folder) if browsing else ("", *field.options)
+            selected = self.option_index if browsing else choices.index(s.values[field.key])
+            visible = max(1, self.height // 38)
+            start = max(0, min(len(choices) - visible,
+                               selected - visible // 2))
+            y = max(0, min(y + 40, self.height - min(visible, len(choices)) * 38))
+            for j, label in enumerate(choices[start:start+visible], start):
+                box(("o", j), x, w, t.disabled if browsing and j == selected else WHITE)
+                d.text(x + 12, y + 24, fit(label or "Selecione", w-24, 15), INK, 15)
+                y += 38
+        if self.popup:
+            _, entries, left, top = self.popup
+            width = min(226, self.width-8)
+            left = max(4, min(left, self.width-width-4))
+            y = max(self.header, min(top, self.height-38*len(entries)-6))
+            d.rect(left-3, y-3, width+6, len(entries)*38+6, WHITE, 12, LINE)
+            for i, action in enumerate(entries):
+                box(("entry", i), left, width)
+                caption(("entry", i), action.label, left, width, INK if s.is_enabled(action) else MUTED)
+                y += 38
+        elif s.toast:
+            if self.toast_until is None:
+                self.toast_until = monotonic()+3
+            width = min(380, self.width-24)
+            d.rect((self.width-width)//2, self.height-60, width, 42, INK, 18)
+            d.text(self.width//2, self.height-34, fit(s.toast, width-24, 15), WHITE, 15, "middle")
+        elif self.hover in self.boxes and not s.dialog and self.open is None and self.mouse_position:
+            tip = self.control(self.hover).tooltip
+            if tip:
+                width = min(300, self.width-8, 24+len(tip)*10)
+                left = min(self.mouse_position[0]+8, self.width-width-4)
+                top = min(self.mouse_position[1]+24, self.height-36)
+                d.rect(left, top, width, 32, INK, 8)
+                d.text(left+10, top+21, fit(tip, width-20, 14), WHITE)
+        if s.dialog:
+            self.draw_dialog(s.dialog)
+        hit = self.hit_test(*self.mouse_position) if self.mouse_position else None
+        if hit != self.hover:
+            self.hover = hit
+            self.refresh(reuse=True)
+
+    def draw_dialog(self, dialog):
+        fit = self.fit
+        d, t = self.frame, self.session.theme
+        width = max(100, min(420, self.width - 24))
+        lines = list(dialog_lines(dialog.message, width-32, fit))
+        visible = max(1, (self.height - 136)//21)
+        self.dialog_limit = max(0, len(lines)-visible)
+        self.dialog_scroll = min(self.dialog_limit, self.dialog_scroll)
+        height = 116 + min(visible, len(lines))*21
+        x, y = (self.width-width)//2, (self.height-height)//2
+        d.overlay(0, 0, self.width, self.height, "#101018", 0.42)
+        d.shadow(x, y+4, width, height, "#000000", 0.22, radius=16, blur=8)
+        d.rect(x, y, width, height, t.surface, 16, t.line)
+        color = dialog.color(t)
+        d.circle(x+32, y+30, 17, color)
+        d.icon(x+21, y+19, dialog.icon, "#ffffff", 22)
+        d.text(x+60, y+36, fit(dialog.title, width-76, 18), t.ink, 18)
+        start = self.dialog_scroll
+        for i, line in enumerate(lines[start:start+visible]):
+            d.text(x+16, y+67+i*21, fit(line, width-32, 15), t.ink, 15)
+        if self.dialog_limit:
+            d.rect(x+width-10, y+54+start*(visible*21-14)//self.dialog_limit, 4, 14, t.muted, 2)
+        count = len(dialog.buttons)
+        w = (width-32-10*(count-1))//count
+        for i, label in enumerate(dialog.buttons):
+            key = ("d", i)
+            a, b = x+16+i*(w+10), y+height-51
+            self.boxes[key] = a, b, w, 36
+            primary = i == count-1
+            if self.focus == key or self.hover == key:
+                d.rect(a-3, b-3, w+6, 42, t.surface, 12, color, 2)
+            fill = color if primary else t.background
+            d.rect(a, b, w, 36, t.highlight if self.pressed == key else fill, 9)
+            ink = "#ffffff" if primary and self.pressed != key else t.ink
+            d.text(a+w//2, b+24, fit(label, w-12, 15), ink, 15, "middle")
+
+    def wheel(self, delta):
+        if self.session.dialog:
+            self.dialog_scroll = max(0, self.dialog_scroll + (1 if delta > 0 else -1))
+            return self.refresh(reuse=True)
+        if self.open is not None:
+            field = self.session.page.fields[self.open]
+            if isinstance(field, FilePicker) and field.recursive:
+                return self.key("Down" if delta > 0 else "Up")
+        if self.menu:
+            last = max(0, len(self.session.app.pages) - self.capacity)
+            self.first_page = min(last, max(0, self.first_page + (1 if delta > 0 else -1)))
+            self.refresh(reuse=True)
+            return
+        self.scroll = min(self.limit, max(0, self.scroll + delta))
+        self.open = None
+        self.refresh()
+
+    def set_focus(self, key):
+        if self.focus == key:
+            return
+        self.anchor = None
+        previous, self.focus = self.focus, key
+        if previous:
+            self.session.emit(self.control(previous), "blur")
+        if key:
+            self.session.emit(self.control(key), "focus")
+
+    def expire(self):
+        if self.toast_until and monotonic() >= self.toast_until:
+            self.session.toast = ""
+            self.toast_until = None
+            self.refresh(reuse=True)
+            return True
+        if self.page_start is not None:
+            self.refresh(reuse=True)
+            return True
+        return False
+
+    def context_menu(self, x, y):
+        if self.session.page.context and not self.session.dialog:
+            self.open = self.pressed = None
+            self.menu = False
+            self.set_focus(None)
+            self.popup = ("c", self.session.page.context, x, y)
+            self.refresh()
+
+    def pick(self, key, x, y):
+        field = self.control(key)
+        s = self.session
+        left, top, width, _ = self.boxes[key]
+        collapsed = self.collapsed.setdefault(id(field), set())
+        value = panels.choose(field, s.values[field.key], width, x-left, y-top, collapsed)
+        if isinstance(field, TreeView) and value in field.branches:
+            indent = min(width//2, value.count("/")*18)
+            visible = field.visible(collapsed)
+            if (value in visible and indent <= x-left < indent+32
+                    and (y-top)//32 == visible.index(value)):
+                collapsed.symmetric_difference_update({value})
+        if value != s.values[field.key]:
+            s.values[field.key] = value
+            s.emit(field, "change", value)
+
+    def pointer(self, x, y, size, down):
+        self.mouse_position = (x, y)
+        self.hover = hit = self.hit_test(x, y)
+        if self.popup and down and not hit:
+            self.popup = self.pressed = None
+            self.set_focus(None)
+            return self.refresh()
+        if self.session.dialog and not hit:
+            self.pressed = None
+            return self.refresh(reuse=True)
+        if down and self.menu and hit is None:
+            self.menu = False
+            self.pressed = None
+            self.set_focus(self.menu_key)
+            return self.refresh()
+        if hit and not self.enabled(hit):
+            hit = None
+        if down:
+            self.pressed = hit
+            if hit:
+                self.session.emit(self.control(hit), "press", (x, y))
+            if hit is None or hit[0] != "o":
+                self.set_focus(hit)
+                if self.open is not None and hit != ("f", self.open):
+                    self.open = None
+        else:
+            pressed, self.pressed = self.pressed, None
+            if pressed:
+                self.session.emit(self.control(pressed), "release", (x, y))
+            if (pressed and hit and hit != pressed and pressed[0] == hit[0] == "f"
+                    and self.enabled(pressed)):
+                source, target = self.control(pressed), self.control(hit)
+                value = self.session.values[source.key]
+                if (type(target) in (Field, TextArea) and not target.options
+                        and not target.checkbox and isinstance(value, str)):
+                    self.set_focus(hit)
+                    self.anchor = 0
+                    self.cursor = len(self.session.values[target.key])
+                    self.edit(target, "Drop", False, isinstance(target, TextArea), value)
+                    self.session.emit(target, "drop", value)
+            elif hit and hit == pressed:
+                if hit[0] == "f" and isinstance(self.control(hit), (RadioButton, Slider, DatePicker)):
+                    self.pick(hit, x, y)
+                else:
+                    self.activate(*hit)
+        self.refresh(reuse=down and not self.session._listeners)
+
+    def activate(self, kind, i):
+        if self.session.dialog:
+            if kind == "d":
+                self.session.submit(f"d{i}", {})
+            return
+        if not self.enabled((kind, i)):
+            return
+        if kind == "window":
+            self.window_command = ("minimize", "restore" if self.maximized else "maximize", "close")[i]
+            return
+        s = self.session
+        if kind == "bar":
+            x, y, _, h = self.boxes[kind, i]
+            self.open = None
+            self.popup = None if self.popup and self.popup[0] == f"m{i}_" else (
+                f"m{i}_", s.page.menus[i][1], x, y+h)
+            return
+        if kind == "entry":
+            command = self.popup[0]+str(i)
+            self.set_focus(None)
+            self.popup = None
+            self.toast_until = None
+            s.submit(command, s.values)
+            self.init_editor()
+            return
+        if kind == "menu":
+            self.menu = not self.menu
+            self.open = None
+            if self.menu:
+                self.focus_page(s.index)
+            return
+        if kind == "p" and self.menu:
+            self.menu = False
+            self.set_focus(self.menu_key)
+        if kind == "o":
+            field = s.page.fields[self.open]
+            if isinstance(field, FilePicker) and field.recursive:
+                entry = field.entries(self.folder)[i]
+                if entry.endswith("/"):
+                    if entry == "../":
+                        self.folder = self.folder.rstrip("/").rpartition("/")[0]
+                        if self.folder:
+                            self.folder += "/"
+                    else:
+                        self.folder += entry
+                    self.option_index = 0
+                    return
+                s.values[field.key] = self.folder + entry
+            else:
+                s.values[field.key] = ("", *field.options)[i]
+            self.open = None
+            s.emit(field, "change", s.values[field.key])
+        elif kind == "f":
+            field = s.page.fields[i]
+            if field.checkbox:
+                s.values[field.key] = not s.values[field.key]
+                s.emit(field, "change", s.values[field.key])
+            elif field.options:
+                self.folder = ""
+                self.option_index = 0
+                self.open = None if self.open == i else i
+            else:
+                self.cursor = len(s.values[field.key])
+        elif kind != "p" or i != s.index:
+            self.set_focus(None)
+            self.toast_until = None
+            s.submit(f"{kind}{i}", s.values)
+            self.init_editor()
+            self.open = self.focus = None
+            if kind == "p":
+                self.scroll = 0
+                if s.app.page_ms and not self.reduce_motion:
+                    self.page_start = monotonic()
+
+    def focus_page(self, index):
+        self.first_page = max(0, min(index, len(self.session.app.pages) - self.capacity))
+        key = ("p", index)
+        self.set_focus(key if self.enabled(key) else self.menu_key)
+
+    def key(self, name, shift=False):
+        s = self.session
+        if s.dialog:
+            if name in ("Tab", "Left", "Right"):
+                self.focus = ("d", (self.focus[1]+1) % len(s.dialog.buttons))
+            elif name in ("Up", "Down"):
+                return self.wheel(1 if name == "Down" else -1)
+            elif name in ("Return", " ", "Escape"):
+                self.activate("d", 0 if name == "Escape" else self.focus[1])
+            return self.refresh()
+        if self.popup:
+            keys = [k for k in self.boxes if k[0] == "entry" and self.enabled(k)]
+            if name == "Escape":
+                self.set_focus(None)
+                self.popup = None
+            elif keys and name in ("Tab", "Up", "Down"):
+                step = -1 if shift or name == "Up" else 1
+                pos = keys.index(self.focus) if self.focus in keys else (-1 if step > 0 else 0)
+                self.set_focus(keys[(pos+step) % len(keys)])
+            elif name in ("Return", " ") and self.focus in keys:
+                self.activate(*self.focus)
+            return self.refresh()
+        if self.menu:
+            if name == "Escape":
+                self.menu = False
+                self.set_focus(self.menu_key)
+            elif name in ("Up", "Down", "Tab"):
+                step = -1 if name == "Up" or (name == "Tab" and shift) else 1
+                index = self.focus[1] if self.focus and self.focus[0] == "p" else s.index
+                for _ in s.app.pages:
+                    index = (index + step) % len(s.app.pages)
+                    if self.enabled(("p", index)):
+                        self.focus_page(index)
+                        break
+            elif name in ("Return", " ") and self.focus:
+                self.activate(*self.focus)
+            return self.refresh()
+        if name == "Tab":
+            keys = [k for k in self.boxes if k[0] != "o" and self.enabled(k)]
+            if self.header:
+                keys.sort(key=lambda k: k[0] not in ("p", "menu"))
+            if not keys:
+                return
+            pos = keys.index(self.focus) if self.focus in keys else (0 if shift else -1)
+            self.set_focus(keys[(pos + (-1 if shift else 1)) % len(keys)])
+            self.open = None
+            if self.focus[0] == "f":
+                self.cursor = len(str(s.values[s.page.fields[self.focus[1]].key]))
+            _, y, _, height = self.boxes[self.focus]
+            if self.header and self.focus[0] in ("p", "menu", "window"):
+                return self.refresh()
+            visible = min(height, max(1, self.height-self.header-16))
+            self.wheel(min(0, y-8-self.header) + max(0, y+visible+8-self.height))
+            return
+        elif name in ("Prior", "Next"):
+            self.wheel((-1 if name == "Prior" else 1) * self.height//2)
+            return
+        elif name == "Escape":
+            self.open = None
+        elif self.focus and self.enabled(self.focus):
+            kind, i = self.focus
+            if kind != "f":
+                if name in ("Return", " "):
+                    self.activate(kind, i)
+            else:
+                f = s.page.fields[i]
+                v = s.values[f.key]
+                if isinstance(f, (Slider, RadioButton, DatePicker)):
+                    if name not in ("Left", "Up", "Right", "Down"):
+                        return
+                    step = 1 if name in ("Down", "Right") else -1
+                    if isinstance(f, Slider):
+                        v = str(max(f.minimum, min(f.maximum, int(v)+step*f.step)))
+                    elif isinstance(f, DatePicker):
+                        v = panels.date_step(v, name)
+                    else:
+                        options = f.options
+                        if isinstance(f, TreeView):
+                            closed = self.collapsed.setdefault(id(f), set())
+                            if v in f.branches and name in ("Left", "Right"):
+                                (closed.add if name == "Left" else closed.discard)(v)
+                                return self.refresh()
+                            options = f.visible(closed)
+                        pos = options.index(v) if v in options else (-1 if step > 0 else 0)
+                        v = options[(pos+step) % len(options)]
+                    s.values[f.key] = v
+                    s.emit(f, "change", v)
+                elif isinstance(f, FilePicker) and f.recursive and self.open == i:
+                    if name in ("Up", "Down"):
+                        count = len(f.entries(self.folder))
+                        self.option_index = (self.option_index + (1 if name == "Down" else -1)) % count
+                    elif name in ("Return", " "):
+                        self.activate("o", self.option_index)
+                elif f.options and name in ("Up", "Down"):
+                    choices = ("", *f.options)
+                    s.values[f.key] = choices[(choices.index(v) + (1 if name == "Down" else -1)) % len(choices)]
+                    s.emit(f, "change", s.values[f.key])
+                elif f.checkbox or f.options:
+                    if name in ("Return", " "):
+                        self.activate(kind, i)
+                elif name == "Return" and s.page.actions and not isinstance(f, TextArea):
+                    self.activate("a", 0)
+                else:
+                    self.edit(f, name, shift, isinstance(f, TextArea))
+                    return self.refresh(reuse=not s._listeners)
+        self.refresh()
+
+
+def run(app):
+    if sys.platform == "win32":
+        from .win32_ui import show
+        return show(Window(app))
+    if sys.platform.startswith("linux"):
+        import os
+        if os.getenv("WAYLAND_DISPLAY") and not os.getenv("DISPLAY"):
+            from .wayland import show
+            return show(Window(app))
+        from .x11 import run
+        return run(app, view=Window(app))
+    raise RuntimeError("Desktop disponível em Windows e Linux X11. Use target='web' neste sistema.")

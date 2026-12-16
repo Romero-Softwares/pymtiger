@@ -1,0 +1,4 @@
+include app.py exemplo_*.py ROTEIRO.md
+include tools/*.py
+include tests/*.py
+include preview.png preview.svg

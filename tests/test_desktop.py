@@ -45,6 +45,43 @@ class DesktopTest(unittest.TestCase):
             board.run(backend="invalid")
 
     @unittest.skipUnless(os.getenv("PYMTIGER_TEST_X11") == "1", "Requer sessão X11")
+    def test_form_partial_pixels(self):
+        import ctypes as c
+        from exemplo_layout import app
+        from pymtiger import x11
+        from pymtiger.native_ui import Window
+        from pymtiger.repaint import damage, interpolate
+
+        libs = x11.bindings()
+        cairo = libs[1]
+        cairo.cairo_image_surface_create.argtypes = [x11.I] * 3
+        cairo.cairo_image_surface_create.restype = x11.P
+        cairo.cairo_image_surface_get_data.argtypes = [x11.P]
+        cairo.cairo_image_surface_get_data.restype = x11.P
+        view = Window(app)
+        size = view.width, view.height
+        surface = cairo.cairo_image_surface_create(0, *size)  # ARGB32
+        self.addCleanup(cairo.cairo_surface_destroy, surface)
+        # A superfície de memória tem dimensões fixas e não pertence ao Xlib.
+        cairo.cairo_xlib_surface_set_size = lambda *args: None
+
+        def pixels(frame, bounds=None):
+            x11.paint(view, size, surface, libs, frame=frame, bounds=bounds)
+            return c.string_at(cairo.cairo_image_surface_get_data(surface), 4*size[0]*size[1])
+
+        start = view.frame
+        original = pixels(start)
+        x, y, _, _ = view.boxes["f", 1]
+        view.mouse_move(x+3, y+3)
+        end = view.frame
+        previous = start
+        for frame in (interpolate(start, end, .5), end, start):
+            partial = pixels(frame, damage(previous, frame))
+            self.assertTrue(partial == pixels(frame))
+            self.assertEqual(partial == original, frame is start)
+            previous = frame
+
+    @unittest.skipUnless(os.getenv("PYMTIGER_TEST_X11") == "1", "Requer sessão X11")
     def test_native_window(self):
         from pymtiger import x11
         import ctypes as c

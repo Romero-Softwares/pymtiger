@@ -1,0 +1,716 @@
+"""Shared application model for web and desktop views."""
+from copy import deepcopy
+from dataclasses import dataclass
+from typing import Callable
+from re import fullmatch
+from .repaint import CURVES
+from .icons import validate_icon
+
+
+CURSORS = ("auto", "default", "pointer", "text", "wait", "crosshair", "not-allowed")
+
+
+@dataclass(frozen=True, kw_only=True)
+class Widget:
+    enabled: bool | Callable = True
+    cursor: str = "auto"
+    tooltip: str = ""
+
+    def __post_init__(self):
+        if self.cursor not in CURSORS:
+            raise ValueError("Cursor inválido")
+
+
+Control = Widget
+
+
+@dataclass(frozen=True)
+class Theme:
+    background: str = "#f6f5f4"
+    ink: str = "#242429"
+    muted: str = "#565660"
+    accent: str = "#1c71d8"
+    line: str = "#d6d5da"
+    surface: str = "#ffffff"
+    highlight: str = "#dceaff"
+    hover: str = "#edf5ff"
+    disabled: str = "#e3e2e6"
+    success: str = "#137249"
+    error: str = "#b52032"
+
+    def __post_init__(self):
+        if not all(fullmatch(r"#[0-9a-fA-F]{6}", v) for v in vars(self).values()):
+            raise ValueError("Use cores #RRGGBB")
+
+
+DARK = Theme("#202024", "#fafafa", "#c5c5cf", "#2268bc", "#53535b",
+             "#303036", "#364967", "#424958", "#38383e", "#73d9a0", "#ff8994")
+
+
+@dataclass(frozen=True)
+class Label(Widget):
+    text: str | Callable
+
+
+@dataclass(frozen=True)
+class Grid(Widget):
+    children: tuple
+    columns: int = 2
+    gap: int = 12
+    min_width: int = 160
+
+    def __post_init__(self):
+        super().__post_init__()
+        object.__setattr__(self, "children", tuple(self.children))
+        if (any(type(n) is not int for n in (self.columns, self.gap, self.min_width))
+                or self.columns < 1 or self.gap < 0 or self.min_width < 1):
+            raise ValueError("Dimensões de grade inválidas")
+
+    def leaves(self):
+        for item in self.children:
+            if isinstance(item, Grid):
+                yield from item.leaves()
+            elif isinstance(item, (Field, Action, Label)):
+                yield item
+            else:
+                raise TypeError("Componente inválido no layout")
+
+    def arrange(self, x, y, width, boxes, values=None):
+        count = min(self.columns, max(1, (width + self.gap) // (self.min_width + self.gap)))
+        for start in range(0, len(self.children), count):
+            if start:
+                y += self.gap
+            bottom = y
+            for col, item in enumerate(self.children[start:start + count]):
+                left = col * (width + self.gap) // count
+                right = (col + 1) * (width + self.gap) // count - self.gap
+                if isinstance(item, Grid):
+                    end = item.arrange(x + left, y, right - left, boxes, values)
+                else:
+                    boxes.append((item, x + left, y, right - left))
+                    end = y + (item.height if isinstance(item, Field) else 38)
+                    if isinstance(item, Tabs) and values is not None:
+                        for child in item.children.get(values[item.key], ()):
+                            end += self.gap
+                            boxes.append((child, x+left, end, right-left))
+                            end += child.height
+                bottom = max(bottom, end)
+            y = bottom
+        return y
+
+
+class Row(Grid):
+    def __init__(self, *items, gap=12, min_width=160):
+        super().__init__(items, max(1, len(items)), gap, min_width)
+
+
+class Column(Grid):
+    def __init__(self, *items, gap=12):
+        super().__init__(items, 1, gap)
+
+
+@dataclass(frozen=True)
+class Field(Control):
+    key: str
+    label: str
+    options: tuple[str, ...] = ()
+    required: bool = False
+    checkbox: bool = False
+    default: str | bool = ""
+    remember: bool = False
+
+    @property
+    def height(self):
+        return 38 if self.checkbox else 58
+
+    def validate(self, value):
+        if self.options and value and value not in self.options:
+            raise ValueError(f"Opção inválida em {self.label}.")
+
+    def __post_init__(self):
+        super().__post_init__()
+        if not self.key.isidentifier() or self.key.startswith("_"):
+            raise ValueError("Chave de campo inválida")
+        if self.checkbox and self.options:
+            raise ValueError("Escolha entre opções e caixa de seleção")
+        if self.options and self.default and self.default not in self.options:
+            raise ValueError("Opção inicial inválida")
+        if self.checkbox and self.default != "" and not isinstance(self.default, bool):
+            raise ValueError("Valor inicial deve ser booleano")
+
+
+@dataclass(frozen=True)
+class Slider(Field):
+    minimum: int = 0
+    maximum: int = 100
+    step: int = 1
+
+    def __post_init__(self):
+        super().__post_init__()
+        if self.minimum >= self.maximum or self.step <= 0 or (self.maximum-self.minimum) % self.step:
+            raise ValueError("Intervalo ou passo inválido")
+        if self.default == "":
+            object.__setattr__(self, "default", str(self.minimum))
+        self.validate(str(self.default))
+
+    def validate(self, value):
+        if not fullmatch(r"-?[0-9]{1,16}", value) or not (
+                self.minimum <= int(value) <= self.maximum and
+                (int(value)-self.minimum) % self.step == 0):
+            raise ValueError(f"Valor inválido em {self.label}.")
+
+
+class ProgressBar(Slider):
+    def __init__(self, key, label, **kwargs):
+        super().__init__(key, label, enabled=False, **kwargs)
+
+
+class Switch(Field):
+    def __init__(self, key, label, **kwargs):
+        super().__init__(key, label, checkbox=True, **kwargs)
+
+
+class TextArea(Field):
+    height = 138
+
+
+class RadioButton(Field):
+    def __init__(self, key, label, options, **kwargs):
+        if not options or len(set(options)) != len(options):
+            raise ValueError("Informe opções distintas")
+        super().__init__(key, label, tuple(options), **kwargs)
+
+    @property
+    def height(self):
+        return 20 + 32 * len(self.options)
+
+
+class Tabs(RadioButton):
+    def __init__(self, key, label, options, *, content=None, **kwargs):
+        super().__init__(key, label, options, **kwargs)
+        items = dict(content or {})
+        if not items.keys() <= set(self.options):
+            raise ValueError("Conteúdo inválido para as abas")
+        children = {}
+        for option, group in tuple(items.items()):
+            if isinstance(group, str):
+                continue
+            if isinstance(group, Field):
+                group = (group,)
+            if not isinstance(group, (list, tuple)) or any(
+                    not isinstance(f, Field) or isinstance(f, Tabs) for f in group):
+                raise ValueError("Use campos ou texto nas abas")
+            children[option] = tuple(group)
+            items[option] = ""
+        object.__setattr__(self, "children", children)
+        if children and not self.default:
+            object.__setattr__(self, "default", self.options[0])
+        object.__setattr__(self, "content", items)
+        object.__setattr__(self, "_height", 58 + 21 * max(
+            (len(v.splitlines()) for v in items.values()), default=0))
+
+    @property
+    def height(self):
+        return self._height
+
+
+class TreeView(RadioButton):
+    """Caminhos hierárquicos separados por /."""
+    def __init__(self, key, label, paths, **kwargs):
+        nodes = {}
+        for path in paths:
+            parts = path.split("/")
+            for i in range(len(parts)):
+                nodes["/".join(parts[:i+1])] = None
+        super().__init__(key, label, sorted(nodes, key=lambda p: p.split("/")), **kwargs)
+        object.__setattr__(self, "branches", frozenset(
+            path.rsplit("/", 1)[0] for path in nodes if "/" in path))
+
+    def visible(self, collapsed):
+        return tuple(path for path in self.options
+                     if not any(path.startswith(parent + "/") for parent in collapsed))
+
+
+class FilePicker(Field):
+    """Lista somente arquivos regulares da pasta definida pela aplicação."""
+    def __init__(self, key, label, directory, *, recursive=False, **kwargs):
+        from pathlib import Path
+        root = Path(directory)
+        paths = root.rglob("*") if recursive else root.iterdir()
+        files = sorted(p.relative_to(root).as_posix() for p in paths
+                       if not p.is_symlink() and p.is_file() and p.resolve().is_relative_to(root.resolve()))
+        if not files:
+            raise ValueError("Pasta sem arquivos")
+        super().__init__(key, label, tuple(files), **kwargs)
+        object.__setattr__(self, "recursive", recursive)
+
+    def entries(self, folder):
+        """Recortes do catálogo inicial, sem abrir caminhos fornecidos pelo usuário."""
+        result = {"../" if folder else ""}
+        for path in self.options:
+            if path.startswith(folder):
+                head, slash, _ = path[len(folder):].partition("/")
+                result.add(head + slash)
+        return tuple(sorted(result, key=lambda entry: (entry != "../", entry != "", not entry.endswith("/"), entry)))
+
+
+class ColorPicker(RadioButton):
+    height = 58
+
+    def __init__(self, key, label, options=("#1c71d8", "#26a269", "#e5a50a",
+                                          "#c01c28", "#813d9c", "#241f31"), **kwargs):
+        if not all(fullmatch("#[a-fA-F0-9]{6}", c) for c in options):
+            raise ValueError("Cor inválida")
+        super().__init__(key, label, options, **kwargs)
+
+
+class DatePicker(Field):
+    height = 248
+
+    def __init__(self, key, label, **kwargs):
+        from datetime import date
+        kwargs.setdefault("default", date.today().isoformat())
+        super().__init__(key, label, **kwargs)
+        self.validate(self.default)
+
+    def validate(self, value):
+        from datetime import date
+        if date.fromisoformat(value).isoformat() != value:
+            raise ValueError("Data inválida")
+
+
+Calendar = DatePicker
+
+
+class ImageView(Field):
+    """Miniatura RGB em formato PPM P3 ou PNG."""
+    height = 180
+
+    @staticmethod
+    def _ppm(source):
+        tokens = iter(" ".join(line.partition("#")[0] for line in
+                              source.decode("ascii").splitlines()).split())
+        if next(tokens, "") != "P3":
+            raise ValueError("Esperado PPM P3")
+        width, height, maximum = (int(next(tokens, "0")) for _ in range(3))
+        if min(width, height, maximum) < 1 or width*height > 4000000:
+            raise ValueError("Dimensões inválidas")
+        data = bytes(round(int(v)*255/maximum) for v in tokens)
+        if len(data) != width*height*3:
+            raise ValueError("Imagem incompleta")
+        return width, height, data
+
+    def __init__(self, key, label, path):
+        from pathlib import Path
+        from .png import decode
+        with Path(path).open("rb") as file:
+            source = file.read(32*1024*1024+1)
+        if len(source) > 32*1024*1024:
+            raise ValueError("Imagem maior que 32 MiB")
+        reader = decode if source.startswith(b"\x89PNG\r\n\x1a\n") else self._ppm
+        width, height, data = reader(source)
+        scale = min(1, 96/max(width, height))
+        cols, rows = max(1, round(width*scale)), max(1, round(height*scale))
+        pixels = []
+        for y in range(rows):
+            row = []
+            for x in range(cols):
+                i = 3*((y*height//rows)*width + x*width//cols)
+                row.append("#"+data[i:i+3].hex())
+            pixels.append(tuple(row))
+        object.__setattr__(self, "pixels", tuple(pixels))
+        super().__init__(key, label, enabled=False)
+
+    def draw(self, drawing, x, y, w, h):
+        rows, cols = len(self.pixels), len(self.pixels[0])
+        scale = min(w/cols, h/rows)
+        x += round((w-cols*scale)/2)
+        y += round((h-rows*scale)/2)
+        for j, row in enumerate(self.pixels):
+            for i, color in enumerate(row):
+                left, top = round(i*scale), round(j*scale)
+                drawing.rect(x+left, y+top, round((i+1)*scale)-left,
+                             round((j+1)*scale)-top, color)
+
+
+class VectorView(ImageView):
+    """Desenho próprio com origem e dimensões do conteúdo."""
+    def __init__(self, key, label, painter):
+        object.__setattr__(self, "draw", painter)
+        Field.__init__(self, key, label, enabled=False)
+
+
+def MenuBar(**groups):
+    return tuple((label, tuple(actions)) for label, actions in groups.items())
+
+
+def ContextMenu(*actions):
+    return actions
+
+
+@dataclass(frozen=True)
+class Toast:
+    message: str
+
+
+@dataclass(frozen=True)
+class Action(Control):
+    label: str
+    callback: Callable
+    validate: bool = True
+    icon: str | None = None
+
+    def __post_init__(self):
+        super().__post_init__()
+        if self.icon is not None:
+            validate_icon(self.icon)
+
+
+@dataclass(frozen=True)
+class DataTable:
+    columns: tuple[str, ...]
+    rows: Callable
+    page_size: int = 100
+
+    def __post_init__(self):
+        if type(self.page_size) is not int or self.page_size < 1:
+            raise ValueError("Tamanho de página inválido")
+
+
+@dataclass(frozen=True)
+class Page(Control):
+    title: str
+    fields: tuple[Field, ...] = ()
+    actions: tuple[Action, ...] = ()
+    table: DataTable | None = None
+    summary: Callable | None = None
+    layout: Grid | None = None
+    icon: str | None = None
+    menus: tuple = ()
+    context: tuple[Action, ...] = ()
+
+    def __post_init__(self):
+        super().__post_init__()
+        if self.icon is not None:
+            validate_icon(self.icon)
+        if self.layout is not None:
+            if self.fields or self.actions:
+                raise ValueError("Declare campos e ações dentro do layout")
+            items = tuple(self.layout.leaves())
+            if len(set(map(id, items))) != len(items):
+                raise ValueError("Componente repetido no layout")
+            object.__setattr__(self, "fields", tuple(i for i in items if isinstance(i, Field)))
+            object.__setattr__(self, "actions", tuple(i for i in items if isinstance(i, Action)))
+        parents = {}
+        fields = []
+        for field in self.fields:
+            fields.append(field)
+            if isinstance(field, Tabs):
+                for option, children in field.children.items():
+                    fields.extend(children)
+                    parents.update({child.key: (field, option) for child in children})
+        object.__setattr__(self, "parents", parents)
+        object.__setattr__(self, "fields", tuple(fields))
+        if len({f.key for f in self.fields}) != len(self.fields):
+            raise ValueError("Campos repetidos na página")
+
+
+@dataclass(frozen=True)
+class Dialog:
+    title: str
+    message: str
+    buttons: tuple[str, ...] = ("Cancelar", "Confirmar")
+    on_confirm: Callable | None = None
+    icon: str = "question"
+
+    def __post_init__(self):
+        validate_icon(self.icon)
+        if not isinstance(self.buttons, tuple) or len(self.buttons) not in (1, 2):
+            raise ValueError("Use um ou dois botões")
+        if any(not label.strip() for label in self.buttons):
+            raise ValueError("Informe o texto dos botões")
+
+
+    def color(self, theme):
+        return {"error": theme.error, "success": theme.success,
+                "warning": "#a65a00"}.get(self.icon, theme.accent)
+
+
+class MessageBox(Dialog):
+    def __init__(self, title, message, kind="info"):
+        if kind not in ("info", "warning", "error", "success"):
+            raise ValueError("Tipo de mensagem inválido")
+        super().__init__(title, message, ("OK",), icon=kind)
+
+
+class Session:
+    def __init__(self, app):
+        self.app = app
+        self.dialog = None
+        self._pending = None
+        self.toast = ""
+        self.state = deepcopy(app.initial)
+        self._enabled = {}
+        self._cursors = {}
+        self._listeners = {}
+        self.theme = app.theme
+        self.offset = 0
+        self.index = 0
+        self.message = ""
+        self.error = False
+        self.reset()
+
+    @property
+    def page(self):
+        return self.app.pages[self.index]
+
+    def on(self, widget, event, callback):
+        listeners = self._listeners.setdefault((id(widget), event), [])
+        listeners.append(callback)
+        return lambda: listeners.remove(callback)
+
+    def emit(self, widget, event, value=None):
+        listeners = tuple(self._listeners.get((id(widget), event), ()))
+        for callback in listeners:
+            callback(self, widget, value)
+        return bool(listeners)
+
+    def set_enabled(self, control, enabled):
+        """Use None para restaurar a regra declarada no controle."""
+        if enabled is None:
+            self._enabled.pop(id(control), None)
+        else:
+            self._enabled[id(control)] = bool(enabled)
+
+    def is_enabled(self, control):
+        rule = self._enabled.get(id(control), control.enabled)
+        return bool(rule(self.state) if callable(rule) else rule)
+
+    def set_cursor(self, control, cursor):
+        if cursor is None:
+            self._cursors.pop(id(control), None)
+        elif cursor in CURSORS:
+            self._cursors[id(control)] = cursor
+        else:
+            raise ValueError("Cursor inválido")
+
+    def cursor_for(self, control):
+        if not self.is_enabled(control):
+            return "not-allowed"
+        cursor = self._cursors.get(id(control), control.cursor)
+        if cursor != "auto":
+            return cursor
+        if isinstance(control, (Slider, DatePicker)):
+            return "pointer"
+        if isinstance(control, Field) and not (control.options or control.checkbox):
+            return "text"
+        return "pointer"
+
+    def reset(self):
+        self.offset = 0
+        self.values = {}
+        for f in self.page.fields:
+            value = bool(f.default) if f.checkbox else str(f.default)
+            if f.remember and f.key in self.state:
+                saved = self.state[f.key]
+                if isinstance(saved, type(value)):
+                    try:
+                        f.validate(saved)
+                    except ValueError:
+                        pass
+                    else:
+                        value = saved
+            self.values[f.key] = value
+
+    def _accept(self, state, result):
+        if self.app.storage and (not isinstance(result, Dialog) or isinstance(result, MessageBox)):
+            try:
+                self.app.save(state)
+            except (TypeError, ValueError, OSError) as exc:
+                self.error = True
+                self.message = f"Falha ao salvar dados: {exc}"
+                return
+        self.dialog = result if isinstance(result, Dialog) else None
+        self.toast = result.message if isinstance(result, Toast) else ""
+        self.message = "" if self.dialog or self.toast else str(result or "")
+        self.error = False
+        if self.dialog and not isinstance(result, MessageBox):
+            self._pending = state
+        else:
+            self.state = state
+            self.reset()
+
+    def submit(self, command, data):
+        if self.dialog:
+            dialog = self.dialog
+            if command not in {f"d{i}" for i in range(len(dialog.buttons))}:
+                raise ValueError("Responda ao diálogo aberto")
+            self.dialog = None
+            state, self._pending = self._pending, None
+            if command == "d0" and len(dialog.buttons) == 2:
+                return
+            if isinstance(dialog, MessageBox):
+                return
+            if dialog.on_confirm:
+                try:
+                    result = dialog.on_confirm(state, self.values.copy())
+                except ValueError as exc:
+                    self.dialog = MessageBox("Erro", str(exc), "error")
+                    return
+                self._accept(state, result)
+            else:
+                self._accept(state, "")
+            return
+        if command in ("prev", "next") and self.page.table:
+            size = self.page.table.page_size
+            if command == "next":
+                from itertools import islice
+                rows = self.page.table.rows(self.state)
+                target = self.offset + size
+                if hasattr(rows, "__len__"):
+                    valid = target < len(rows)
+                else:
+                    valid = next(islice(rows, target, target + 1), None) is not None
+                if not valid:
+                    raise ValueError("Página inválida")
+            for f in self.page.fields:
+                if self.is_enabled(f):
+                    value = data.get(f.key, False if f.checkbox else "")
+                    try:
+                        f.validate(value)
+                    except ValueError:
+                        continue
+                    self.values[f.key] = value
+            self.offset = max(0, self.offset + (size if command == "next" else -size))
+            return
+        self.toast = self.message = ""
+        self.error = False
+        if command in {f"p{i}" for i in range(len(self.app.pages))}:
+            if not self.is_enabled(self.app.pages[int(command[1:])]):
+                raise ValueError("Aba desabilitada")
+            self.index = int(command[1:])
+            self.reset()
+            self.emit(self.page, "select")
+            return
+        actions = {f"a{i}": a for i, a in enumerate(self.page.actions)}
+        for i, (_, entries) in enumerate(self.page.menus):
+            actions.update({f"m{i}_{j}": a for j, a in enumerate(entries)})
+        actions.update({f"c{j}": a for j, a in enumerate(self.page.context)})
+        if command not in actions:
+            raise ValueError("Ação inválida")
+        action = actions[command]
+        if not self.is_enabled(action):
+            raise ValueError("Ação desabilitada")
+        incoming = self.values.copy()
+        for f in self.page.fields:
+            if self.is_enabled(f):
+                raw = data.get(f.key, "")
+                incoming[f.key] = (raw is True if f.checkbox else
+                                   str(raw).replace("\r\n", "\n") if isinstance(f, TextArea)
+                                   else str(raw).strip())
+        try:
+            for field in self.page.fields:
+                if not self.is_enabled(field):
+                    continue
+                value = incoming[field.key]
+                parent = self.page.parents.get(field.key)
+                active = not parent or incoming[parent[0].key] == parent[1]
+                if action.validate and active and field.required and not value:
+                    raise ValueError(f"Preencha {field.label}.")
+                field.validate(value)
+            self.values = incoming
+            state = deepcopy(self.state)
+            message = action.callback(state, self.values.copy())
+        except ValueError as exc:
+            self.message = str(exc)
+            self.error = True
+            return
+        self._accept(state, message)
+        self.emit(action, "submit", self.message)
+
+
+class App:
+    def __init__(self, title, *pages, initial=None, theme=Theme(), setup=None,
+                 hover_ms=120, hover_curve="ease-out", sidebar=False, custom_titlebar=True, icon="app",
+                 storage=None, pixel_font=False, page_ms=160):
+        if type(page_ms) is not int or page_ms < 0:
+            raise ValueError("page_ms deve ser inteiro não negativo")
+        self.page_ms = page_ms
+        self.pixel_font = pixel_font
+        from pathlib import Path
+        self.storage = Path(storage) if storage else None
+        validate_icon(icon)
+        self.icon = icon
+        self.sidebar = sidebar
+        self.custom_titlebar = custom_titlebar
+        if hover_curve not in CURVES:
+            raise ValueError("hover_curve deve ser uma de " + ", ".join(CURVES))
+        self.hover_curve = hover_curve
+        if type(hover_ms) is not int or hover_ms < 0:
+            raise ValueError("hover_ms deve ser um inteiro não negativo")
+        self.hover_ms = hover_ms
+        if not pages:
+            raise ValueError("Informe pelo menos uma página")
+        self.title = title
+        self.pages = pages
+        self.initial = initial or {}
+        self.theme = theme
+        self.setup = setup
+
+    def save(self, state):
+        import json
+        from tempfile import NamedTemporaryFile
+        payload = json.dumps(state, ensure_ascii=False, allow_nan=False)
+        from pathlib import Path
+        with NamedTemporaryFile("w", encoding="utf8", dir=self.storage.parent, delete=False) as tmp:
+            path = Path(tmp.name)
+        try:
+            path.write_text(payload, encoding="utf8")
+            path.replace(self.storage)
+        finally:
+            path.unlink(missing_ok=True)
+
+    def session(self):
+        import json
+        session = Session(self)
+        if self.storage and self.storage.exists():
+            session.state = json.loads(self.storage.read_text(encoding="utf8"))
+            session.reset()
+        if self.setup:
+            self.setup(session)
+        return session
+
+    def wsgi(self):
+        from .web import Web
+        return Web(self)
+
+    def open_window(self):
+        """Inicia uma sessão desktop independente."""
+        import sys
+        if sys.platform == "win32":
+            from threading import Thread
+            worker = Thread(target=self.run, daemon=False)
+        else:
+            from multiprocessing import get_context
+            worker = get_context("spawn").Process(target=self.run)
+        worker.start()
+        return worker
+
+    def run(self, target="desktop", *, port=8000):
+        if target == "desktop":
+            from .native_ui import run
+            return run(self)
+        if target == "wayland-direct":
+            from .native_ui import Window
+            from .wayland_direct import show
+            return show(Window(self))
+        if target == "wayland":
+            from .native_ui import Window
+            from .wayland import show
+            return show(Window(self))
+        if target != "web":
+            raise ValueError("Use desktop, wayland-direct, wayland ou web")
+        from wsgiref.simple_server import make_server
+        with make_server("127.0.0.1", port, self.wsgi()) as server:
+            print(f"http://127.0.0.1:{server.server_port}/", flush=True)
+            server.serve_forever()

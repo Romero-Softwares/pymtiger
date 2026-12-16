@@ -1,0 +1,631 @@
+"""Janela Win32 e superfície GDI sem controles do sistema."""
+import ctypes as c
+from ctypes import wintypes as w
+from functools import lru_cache
+from time import monotonic
+from .repaint import BOXES, damage, interpolate, padding
+from .shadow import pixels
+from .gradient import strip
+from .compositor import blend
+from . import raster
+
+P, I, S = c.c_void_p, c.c_int, c.c_wchar_p
+proc = c.WINFUNCTYPE(c.c_ssize_t, P, w.UINT, w.WPARAM, w.LPARAM)
+user, gdi = c.WinDLL("user32", use_last_error=True), c.WinDLL("gdi32")
+
+
+class Class(c.Structure):
+    _fields_ = [("style", w.UINT), ("callback", proc), ("extra", I), ("window", I),
+                ("instance", P), ("icon", P), ("cursor", P), ("brush", P),
+                ("menu", S), ("name", S)]
+
+
+class Paint(c.Structure):
+    _fields_ = [("dc", P), ("erase", I), ("rect", w.RECT), ("restore", I),
+                ("update", I), ("reserved", c.c_byte * 32)]
+
+
+def bind(lib, name, result, *args):
+    api = getattr(lib, name)
+    api.argtypes, api.restype = args, result
+    return api
+
+
+module = bind(c.windll.kernel32, "GetModuleHandleW", P, S)
+bind(user, "RegisterClassW", w.ATOM, P)
+bind(user, "UnregisterClassW", I, S, P)
+bind(user, "LoadCursorW", P, P, P)
+bind(user, "SetCursor", P, P)
+bind(user, "TrackMouseEvent", I, P)
+
+
+class MouseTrack(c.Structure):
+    _fields_ = [("size", w.DWORD), ("flags", w.DWORD), ("window", P), ("time", w.DWORD)]
+
+
+bind(user, "CreateIcon", P, P, I, I, w.BYTE, w.BYTE, P, P)
+bind(user, "DestroyIcon", I, P)
+bind(user, "CreateWindowExW", P, w.DWORD, S, S, w.DWORD, I, I, I, I, P, P, P, P)
+bind(user, "DefWindowProcW", c.c_ssize_t, P, w.UINT, w.WPARAM, w.LPARAM)
+bind(user, "BeginPaint", P, P, P)
+bind(user, "EndPaint", I, P, P)
+bind(user, "InvalidateRect", I, P, P, I)
+bind(user, "GetMessageW", I, P, P, I, I)
+bind(user, "DispatchMessageW", c.c_ssize_t, P)
+bind(user, "DestroyWindow", I, P)
+bind(user, "IsWindowVisible", I, P)
+bind(user, "ShowWindow", I, P, I)
+bind(user, "ScreenToClient", I, P, P)
+bind(user, "IsZoomed", I, P)
+bind(user, "PostMessageW", I, P, w.UINT, w.WPARAM, w.LPARAM)
+bind(user, "SetWindowPos", I, P, P, I, I, I, I, w.UINT)
+bind(user, "GetClientRect", I, P, P)
+if hasattr(user, "SetThreadDpiAwarenessContext") and hasattr(user, "GetDpiForWindow"):
+    set_awareness = bind(user, "SetThreadDpiAwarenessContext", P, P)
+    window_dpi = bind(user, "GetDpiForWindow", w.UINT, P)
+else:
+    set_awareness = window_dpi = None
+bind(user, "SetCapture", P, P)
+bind(user, "SetTimer", c.c_size_t, P, c.c_size_t, w.UINT, P)
+bind(user, "KillTimer", I, P, c.c_size_t)
+bind(user, "SystemParametersInfoW", I, w.UINT, w.UINT, P, w.UINT)
+bind(gdi, "CreateCompatibleDC", P, P)
+bind(gdi, "CreateCompatibleBitmap", P, P, I, I)
+bind(gdi, "CreateBitmap", P, I, I, I, I, P)
+bind(gdi, "SetViewportOrgEx", I, P, I, I, P)
+bind(gdi, "SetMapMode", I, P, I)
+bind(gdi, "SetWindowExtEx", I, P, I, I, P)
+bind(gdi, "SetViewportExtEx", I, P, I, I, P)
+bind(gdi, "DeleteDC", I, P)
+bind(gdi, "BitBlt", I, P, I, I, I, I, P, I, I, w.DWORD)
+bind(gdi, "SelectObject", P, P, P)
+bind(gdi, "DeleteObject", I, P)
+bind(gdi, "CreateFontW", P, *([I] * 13), S)
+bind(gdi, "SetBkMode", I, P, I)
+bind(gdi, "SetTextAlign", I, P, I)
+bind(gdi, "SetTextColor", w.DWORD, P, w.DWORD)
+bind(gdi, "TextOutW", I, P, I, I, S, I)
+bind(gdi, "GetTextExtentPoint32W", I, P, S, I, P)
+bind(gdi, "CreateDIBSection", P, P, P, w.UINT, P, P, w.DWORD)
+bind(gdi, "GdiFlush", I)
+bind(gdi, "LPtoDP", I, P, P, I)
+bind(gdi, "SetPixelV", I, P, I, I, w.DWORD)
+
+
+@lru_cache(maxsize=64)
+def rgb(color):
+    return int.from_bytes(bytes.fromhex(color[1:]), "little")
+
+
+@lru_cache(maxsize=2048)
+def measure(text, size, weight=600):
+    """Largura lógica da mesma fonte usada pela superfície."""
+    dc = gdi.CreateCompatibleDC(None)
+    font = gdi.CreateFontW(-size, 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 5, 0, "Segoe UI")
+    old = gdi.SelectObject(dc, font)
+    try:
+        bounds = w.SIZE()
+        units = len(text.encode("utf-16-le"))//2
+        if not old or not gdi.GetTextExtentPoint32W(dc, text, units, c.byref(bounds)):
+            raise c.WinError()
+        return bounds.cx
+    finally:
+        gdi.SelectObject(dc, old)
+        gdi.DeleteObject(font)
+        gdi.DeleteDC(dc)
+
+
+def fit_text(text, width, size):
+    if measure(text, size) <= width:
+        return text
+    from .editing import boundaries
+    stops = boundaries(text)
+    lo, hi = 0, len(stops)-1
+    while hi-lo > 1:
+        mid = (lo+hi)//2
+        if measure(text[:stops[mid]]+"…", size) <= width:
+            lo = mid
+        else:
+            hi = mid
+    return text[:stops[lo]]+"…"
+
+
+class Surface:
+    def __init__(self, dc, bits, size, dpi=96):
+        self.scale = dpi / 96
+        self.bits, self.size = bits, size
+        self.dc = dc
+        self.fonts = {}
+        gdi.SetBkMode(dc, 1)
+
+    def text(self, x, y, value, color, size, anchor, weight):
+        key = size, weight
+        if key not in self.fonts:
+            self.fonts[key] = gdi.CreateFontW(-size, 0, 0, 0, weight, 0, 0, 0,
+                                              1, 0, 0, 5, 0, "Segoe UI")
+        old = gdi.SelectObject(self.dc, self.fonts[key])
+        gdi.SetTextAlign(self.dc, 24 | (6 if anchor == "middle" else 0))
+        gdi.SetTextColor(self.dc, rgb(color))
+        gdi.TextOutW(self.dc, x, y, value, len(value.encode("utf-16-le")) // 2)
+        gdi.SelectObject(self.dc, old)
+
+    def _map(self, points):
+        coords = (w.POINT * len(points))(*points)
+        if not gdi.LPtoDP(self.dc, coords, len(points)) or not gdi.GdiFlush():
+            raise c.WinError()
+        array = c.c_ubyte * (4*self.size[0]*self.size[1])
+        return memoryview(array.from_address(self.bits.value)).cast("B"), coords
+
+    def rect(self, x, y, width, height, fill, radius, stroke, thickness):
+        target, (a, b) = self._map(((x, y), (x+width, y+height)))
+        raster.rect(target, self.size, (a.x, a.y, b.x, b.y), fill,
+                    round(radius*self.scale), stroke, round(thickness*self.scale))
+
+    def overlay(self, x, y, width, height, fill, radius, opacity):
+        alpha = round(opacity * 255)
+        if not alpha or not width or not height:
+            return
+        color = bytes.fromhex(fill[1:])[::-1] + bytes([255])
+        self._blend(x, y, width, height, 1, 1, color, alpha, radius)
+
+    def smooth_gradient(self, x, y, width, height, start, end, a, b, horizontal):
+        if not a and not b:
+            return
+        sw, sh = (width, 1) if horizontal else (1, height)
+        data = strip(max(sw, sh), start, end, a, b)
+        self._blend(x, y, width, height, sw, sh, data, 255)
+
+    def shadow(self, x, y, width, height, fill, radius, opacity, blur):
+        if not blur:
+            return self.overlay(x, y, width, height, fill, radius, opacity)
+        alpha = round(opacity * 255)
+        if not alpha or not width or not height:
+            return
+        pad = 3 * blur
+        sw, sh = width + 2 * pad, height + 2 * pad
+        data = pixels(width, height, radius, blur, fill)
+        self._blend(x-pad, y-pad, sw, sh, sw, sh, data, alpha)
+
+    def _blend(self, x, y, width, height, sw, sh, data, alpha, radius=0):
+        target, (a, b, corner) = self._map(((x, y), (x+width, y+height), (x+radius, y)))
+        blend(target, self.size, (a.x, a.y, b.x, b.y), data, (sw, sh),
+              alpha, corner.x-a.x)
+
+    def _vector(self, points):
+        # Mantém coordenadas fracionárias até a rasterização.
+        target, (origin,) = self._map(((0, 0),))
+        return target, [(origin.x+x*self.scale, origin.y+y*self.scale) for x, y in points]
+
+    def ellipse(self, x, y, rx, ry, fill):
+        target, (center,) = self._vector(((x, y),))
+        raster.ellipse(target, self.size, *center, rx*self.scale, ry*self.scale, fill)
+
+    def circle(self, x, y, radius, color):
+        self.ellipse(x, y, radius, radius, color)
+
+    def polygon(self, points, fill, stroke, thickness=0.7):
+        target, coords = self._vector(points)
+        raster.polygon(target, self.size, coords, fill, stroke, thickness*self.scale)
+
+    def bezier(self, points, color, thickness, dashed):
+        target, coords = self._vector(points)
+        raster.bezier(target, self.size, coords, color, thickness*self.scale,
+                      5*self.scale if dashed else 0)
+
+    def line(self, points, color, thickness, dashed):
+        if len(points) < 2:
+            return
+        target, coords = self._vector(points)
+        raster.line(target, self.size, coords, color,
+                    max(1, thickness*self.scale), 5*self.scale if dashed else 0)
+
+    def segment(self, x1, y1, x2, y2, color, thickness, dashed):
+        self.line(((x1, y1), (x2, y2)), color, thickness, dashed)
+
+
+def scale_bounds(bounds, source, target):
+    """Arredonda para fora para incluir pixels nas bordas fracionárias."""
+    x, y, right, bottom = bounds
+    return (x * target // source, y * target // source,
+            -(-right * target // source), -(-bottom * target // source))
+
+
+def mouse_point(lp, dpi):
+    # O GDI arredonda as bordas para o pixel mais próximo.
+    return tuple((c.c_short(v).value * 96 + 47) // dpi for v in (lp, lp >> 16))
+
+
+def draw_region(target, frame, bounds, dpi=96):
+    left, top, right, bottom = bounds
+    width, height = right-left, bottom-top
+    if width <= 0 or height <= 0:
+        return
+    dc = gdi.CreateCompatibleDC(target)
+    # BITMAPINFOHEADER com altura negativa para linhas de cima para baixo.
+    header = (I * 10)(40, width, -height, (32 << 16) | 1)
+    bits = P()
+    bitmap = gdi.CreateDIBSection(dc, header, 0, c.byref(bits), None, 0)
+    old = gdi.SelectObject(dc, bitmap)
+    surface = Surface(dc, bits, (width, height), dpi)
+    try:
+        if not old or not bits.value:
+            raise c.WinError()
+        if dpi != 96:
+            if not (gdi.SetMapMode(dc, 8) and  # MM_ANISOTROPIC
+                    gdi.SetWindowExtEx(dc, 96, 96, None) and
+                    gdi.SetViewportExtEx(dc, dpi, dpi, None)):
+                raise c.WinError()
+        if not gdi.SetViewportOrgEx(dc, -left, -top, None):
+            raise c.WinError()
+        x0, y0, x1, y1 = scale_bounds(bounds, dpi, 96)
+        # Recompõe as camadas na ordem original, inclusive sob controles arredondados.
+        from .gpu_frame import pixels
+        accelerated = pixels(frame, bounds, dpi/96)
+        if accelerated:
+            c.memmove(bits, accelerated, len(accelerated))
+        for cmd in (() if accelerated else frame.commands):
+            args = cmd.args
+            if cmd.operation in BOXES:
+                x, y, rw, rh = args[:4]
+                pad = padding(cmd)
+                if (x-pad >= x1 or x+rw+pad <= x0 or
+                        y-pad >= y1 or y+rh+pad <= y0):
+                    continue
+            elif cmd.operation == "text":
+                baseline, margin = args[1], args[4] * 3
+                if baseline + margin < y0 or baseline - margin > y1:
+                    continue
+            getattr(surface, cmd.operation)(*args)
+        if dpi != 96 and not gdi.SetMapMode(dc, 1):
+            raise c.WinError()
+        if not gdi.SetViewportOrgEx(dc, 0, 0, None):
+            raise c.WinError()
+        if not gdi.BitBlt(target, left, top, width, height, dc, 0, 0, 0xCC0020):
+            raise c.WinError()
+    finally:
+        gdi.SelectObject(dc, old)
+        gdi.DeleteObject(bitmap)
+        gdi.DeleteDC(dc)
+        for font in surface.fonts.values():
+            gdi.DeleteObject(font)
+
+
+def client_bounds(hwnd):
+    r = w.RECT()
+    if not user.GetClientRect(hwnd, c.byref(r)):
+        raise c.WinError(c.get_last_error())
+    return 0, 0, r.right, r.bottom
+
+
+def paint(hwnd, frame, destination=None, dpi=96):
+    if destination:
+        return draw_region(destination, frame, client_bounds(hwnd), dpi)
+    info = Paint()
+    target = user.BeginPaint(hwnd, c.byref(info))
+    try:
+        r = info.rect
+        draw_region(target, frame, (r.left, r.top, r.right, r.bottom), dpi)
+    finally:
+        user.EndPaint(hwnd, c.byref(info))
+
+
+KEYS = {8: "BackSpace", 9: "Tab", 13: "Return", 27: "Escape", 33: "Prior",
+        34: "Next", 35: "End", 36: "Home", 37: "Left", 38: "Up",
+        39: "Right", 40: "Down", 46: "Delete"}
+
+
+def make_icon(instance, app):
+    from .icons import window_pixels
+    mask = (c.c_ubyte * 128)()
+    data = window_pixels(app.icon, app.theme.accent)
+    pixels = (w.DWORD * 1024).from_buffer(data)
+    for y in range(16):
+        top, bottom = y * 128, (31-y) * 128
+        data[top:top+128], data[bottom:bottom+128] = data[bottom:bottom+128], data[top:top+128]
+    return user.CreateIcon(instance, 32, 32, 1, 32, mask, pixels)
+
+
+kernel = c.windll.kernel32
+bind(kernel, "GlobalAlloc", P, w.UINT, c.c_size_t)
+bind(kernel, "GlobalLock", P, P)
+bind(kernel, "GlobalUnlock", I, P)
+bind(kernel, "GlobalSize", c.c_size_t, P)
+bind(kernel, "GlobalFree", P, P)
+bind(user, "OpenClipboard", I, P)
+bind(user, "GetClipboardData", P, w.UINT)
+bind(user, "SetClipboardData", P, w.UINT, P)
+
+
+def clipboard_text(hwnd, text=None):
+    if not user.OpenClipboard(hwnd):
+        return None
+    try:
+        if text is None:
+            handle = user.GetClipboardData(13)
+            size = kernel.GlobalSize(handle) if handle else 0
+            address = kernel.GlobalLock(handle) if 0 < size <= 2097152 else None
+            if address:
+                try:
+                    raw = c.string_at(address, size).decode("utf-16-le", "replace")
+                    return raw.partition("\0")[0].replace("\r\n", "\n")
+                finally:
+                    kernel.GlobalUnlock(handle)
+            return None
+        raw = (text.replace("\n", "\r\n")+"\0").encode("utf-16-le")
+        handle = kernel.GlobalAlloc(2, len(raw))
+        if handle:
+            address = kernel.GlobalLock(handle)
+            if address:
+                c.memmove(address, raw, len(raw))
+                kernel.GlobalUnlock(handle)
+                if user.EmptyClipboard() and user.SetClipboardData(13, handle):
+                    return text
+            kernel.GlobalFree(handle)
+    finally:
+        user.CloseClipboard()
+
+
+def show(view):
+    previous = (set_awareness(-4) or set_awareness(-3)) if set_awareness else None
+    try:
+        _show(view)
+    finally:
+        if previous:
+            set_awareness(previous)
+
+
+SYSTEM_COMMANDS = {"minimize": 0xF020, "maximize": 0xF030, "restore": 0xF120, "close": 0xF060}
+
+
+def frame_hit(view, x, y):
+    if not view.maximized:
+        left, right = x < 6, x >= view.width - 6
+        if y < 6:
+            return 13 if left else 14 if right else 12
+        if y >= view.height - 6:
+            return 16 if left else 17 if right else 15
+        if left or right:
+            return 10 if left else 11
+    if y < view.header and not view.menu and view.open is None and not view.hit_test(x, y):
+        return 2  # HTCAPTION permite arrastar e maximizar com clique duplo.
+    return 1  # HTCLIENT
+
+
+def _show(view):
+    from .accessibility import announcement
+    from .win_announce import notify
+    last_notice = None
+    accessibility = None
+    dpi = 96
+    view.titlebar = view.session.app.sidebar and view.session.app.custom_titlebar
+    if view.titlebar:
+        view.refresh()
+    initial = view.width, view.height
+    animate = I(1)
+    user.SystemParametersInfoW(0x1042, 0, c.byref(animate), 0)  # SPI_GETCLIENTAREAANIMATION
+    view.reduce_motion = not animate.value
+    duration = view.session.app.hover_ms / 1000 if animate.value else 0
+    displayed = view.frame
+    transition = None
+    cursors = {name: user.LoadCursorW(None, code) for name, code in
+               dict(default=32512, pointer=32649, text=32513, wait=32514,
+                    crosshair=32515, **{"not-allowed": 32648}).items()}
+    errors = []
+    closed = False
+    high = None
+
+    @proc
+    def dispatch(hwnd, msg, wp, lp):
+        nonlocal last_notice, accessibility
+        nonlocal closed, high, displayed, transition, dpi
+        try:
+            if msg == 0x3D and c.c_int(lp).value == -25:
+                import os
+                if os.getenv("PYMTIGER_UIA") == "1":
+                    from .uia import Tree
+                    if accessibility is None:
+                        accessibility = Tree(hwnd)
+                    accessibility.update(view, dpi)
+                    return accessibility.result(wp, lp)
+            if view.titlebar:
+                if msg == 0x83:  # WM_NCCALCSIZE
+                    if user.IsZoomed(hwnd):
+                        # Preserva a margem externa invisível da janela maximizada.
+                        rect = c.cast(lp, c.POINTER(w.RECT)).contents
+                        left, top = rect.left, rect.top
+                        user.DefWindowProcW(hwnd, msg, wp, lp)
+                        rect.top = top + rect.left - left
+                    return 0
+                if msg == 0x84:  # WM_NCHITTEST
+                    point = w.POINT(*mouse_point(lp, 96))
+                    if user.ScreenToClient(hwnd, c.byref(point)):
+                        return frame_hit(view, (point.x*96+47)//dpi, (point.y*96+47)//dpi)
+                if msg == 0x24:  # WM_GETMINMAXINFO
+                    minimum = c.cast(lp, c.POINTER(w.POINT))[3]
+                    minimum.x, minimum.y = 260*dpi//96, 160*dpi//96
+                    return 0
+            if msg == 2:  # WM_DESTROY
+                if accessibility:
+                    accessibility.nodes = {}
+                    accessibility.hwnd = None
+                closed = True
+                user.PostQuitMessage(0)
+                return 0
+            if msg == 15:
+                paint(hwnd, displayed, dpi=dpi)
+                return 0
+            if msg == 0x0318:  # WM_PRINTCLIENT
+                paint(hwnd, displayed, wp, dpi)
+                return 0
+            if msg == 20:
+                return 1
+            previous = displayed
+            if msg == 0x113 and wp == 2:
+                if not view.expire():
+                    return 0
+                if not view.toast_until:
+                    user.KillTimer(hwnd, 2)
+                displayed = view.frame
+            elif msg == 0x113 and wp == 3:
+                view.expire()
+                if view.page_start is None:
+                    user.KillTimer(hwnd, 3)
+                displayed = view.frame
+            elif msg == 0x113 and wp == 1:  # WM_TIMER
+                if transition is None:
+                    return 0
+                start, began = transition
+                displayed = interpolate(start, view.frame, (monotonic()-began)/duration,
+                                        view.session.app.hover_curve)
+                if displayed is view.frame:
+                    user.KillTimer(hwnd, 1)
+                    transition = None
+            elif accessibility and msg == 0x803F:
+                accessibility.focus(view, wp)
+            elif accessibility and msg == 3:
+                accessibility.update(view, dpi)
+                return user.DefWindowProcW(hwnd, msg, wp, lp)
+            elif msg == 0x02E0:  # WM_DPICHANGED
+                dpi = (wp & 65535) or 96
+                r = c.cast(lp, c.POINTER(w.RECT)).contents
+                if not user.SetWindowPos(hwnd, None, r.left, r.top, r.right-r.left,
+                                         r.bottom-r.top, 0x14):
+                    raise c.WinError(c.get_last_error())
+                # O tamanho físico pode permanecer igual, sem WM_SIZE.
+                _, _, width, height = scale_bounds(client_bounds(hwnd), dpi, 96)
+                if width and height and (width, height) != (view.width, view.height):
+                    view.resize(width, height)
+                user.InvalidateRect(hwnd, None, False)
+            elif msg == 5 and wp != 1:
+                view.maximized = bool(user.IsZoomed(hwnd))
+                _, _, width, height = scale_bounds((0, 0, lp & 65535, (lp >> 16) & 65535), dpi, 96)
+                view.resize(max(1, width), max(1, height))
+            elif msg == 32 and lp & 65535 == 1:  # WM_SETCURSOR, HTCLIENT
+                user.SetCursor(cursors[view.mouse_cursor])
+                return 1
+            elif msg == 512:
+                track = MouseTrack(c.sizeof(MouseTrack), 2, hwnd, 0)
+                user.TrackMouseEvent(c.byref(track))
+                if not view.mouse_move(*mouse_point(lp, dpi)):
+                    return 0
+            elif msg == 0x2A3:
+                view.mouse_leave()
+            elif msg == 0x215:  # WM_CAPTURECHANGED
+                if view.pressed is None:
+                    return 0
+                view.pressed = None
+                view.refresh()
+            elif msg in (513, 514):
+                if msg == 513:
+                    user.SetCapture(hwnd)
+                view.pointer(*mouse_point(lp, dpi), None, msg == 513)
+                if msg == 514:
+                    user.ReleaseCapture()
+            elif msg == 522:
+                view.wheel(-c.c_short(wp >> 16).value // 2)
+            elif msg == 517:
+                view.context_menu(*mouse_point(lp, dpi))
+            elif msg == 256 and wp in b"ACXVZY" and user.GetKeyState(17) & 0x8000:
+                from .editing import Editor
+                from .ui import Field, TextArea
+                field = view.control(view.focus) if view.focus else None
+                editing = (type(field) in (Field, TextArea) and not field.checkbox and
+                           not field.options and not view.session.dialog and not view.popup)
+                if editing and wp == 86:
+                    Editor.clipboard = clipboard_text(hwnd) or ""
+                    if not Editor.clipboard:
+                        return 0
+                selected = editing and view.anchor is not None and view.anchor != view.cursor
+                view.key("Ctrl+" + chr(wp).lower())
+                if selected and wp in (67, 88):
+                    clipboard_text(hwnd, Editor.clipboard)
+            elif msg == 256 and wp in KEYS:
+                view.key(KEYS[wp], bool(user.GetKeyState(16) & 0x8000))
+            elif msg == 258 and wp >= 32:
+                if 0xD800 <= wp <= 0xDBFF:
+                    high = wp
+                    return 0
+                if 0xDC00 <= wp <= 0xDFFF:
+                    if high is None:
+                        return 0
+                    wp = 65536 + ((high - 0xD800) << 10) + wp - 0xDC00
+                high = None
+                view.key(chr(wp))
+            else:
+                return user.DefWindowProcW(hwnd, msg, wp, lp)
+            if accessibility:
+                accessibility.update(view, dpi)
+            if view.page_start is not None and msg != 0x113:
+                user.SetTimer(hwnd, 3, 16, None)
+            if view.toast_until and msg != 0x113:
+                user.SetTimer(hwnd, 2, max(10, int((view.toast_until-monotonic())*1000)), None)
+            if msg in (0x100, 0x102, 0x201, 0x202, 0x205):
+                notice = (view.focus, announcement(view))
+                if notice != last_notice:
+                    last_notice = notice
+                    notify(hwnd, notice[1])
+            if view.window_command:
+                command, view.window_command = view.window_command, None
+                if not user.PostMessageW(hwnd, 0x112, SYSTEM_COMMANDS[command], 0):
+                    raise c.WinError(c.get_last_error())
+            if view.mouse_position is not None:
+                user.SetCursor(cursors[view.mouse_cursor])
+            if msg != 0x113:
+                if transition is not None:
+                    user.KillTimer(hwnd, 1)
+                    transition = None
+                displayed = view.frame
+                if duration and msg in (512, 0x2A3) and view.pressed is None:
+                    area = damage(previous, displayed)
+                    if area and area != (0, 0, displayed.width, displayed.height):
+                        if user.SetTimer(hwnd, 1, 16, None):
+                            transition = previous, monotonic()
+                            return 0
+            bounds = damage(previous, displayed)
+            if bounds:
+                pixels = scale_bounds(bounds, 96, dpi)
+                user.InvalidateRect(hwnd, c.byref(w.RECT(*pixels)), False)
+        except BaseException as exc:
+            errors.append(exc)
+            user.DestroyWindow(hwnd)
+        return 0
+
+    name = f"PyMTiger_{id(view)}"
+    instance = module(None)
+    icon = make_icon(instance, view.session.app)
+    cls = Class(3, dispatch, 0, 0, instance, icon, user.LoadCursorW(None, 32512),
+                None, None, name)
+    if not user.RegisterClassW(c.byref(cls)):
+        error = c.WinError(c.get_last_error())
+        user.DestroyIcon(icon)
+        raise error
+    hwnd = None
+    try:
+        hwnd = user.CreateWindowExW(0, name, view.session.app.title, 0x00CF0000,
+                                    -2147483648, 0, view.width, view.height,
+                                    None, None, instance, None)
+        if not hwnd:
+            raise c.WinError(c.get_last_error())
+        if window_dpi:
+            dpi = window_dpi(hwnd) or 96
+            if dpi != 96:
+                _, _, width, height = scale_bounds((0, 0, *initial), 96, dpi)
+                if not user.SetWindowPos(hwnd, None, 0, 0, width, height, 0x16):
+                    raise c.WinError(c.get_last_error())
+        user.ShowWindow(hwnd, 5)
+        # O inicializador da IDE pode ocultar a primeira janela do processo.
+        if not user.IsWindowVisible(hwnd):
+            user.ShowWindow(hwnd, 5)  # SW_SHOW
+        msg = w.MSG()
+        while (status := user.GetMessageW(c.byref(msg), None, 0, 0)):
+            if status < 0:
+                raise c.WinError(c.get_last_error())
+            user.TranslateMessage(c.byref(msg))
+            user.DispatchMessageW(c.byref(msg))
+        if errors:
+            raise errors[0]
+    finally:
+        if hwnd and not closed:
+            user.DestroyWindow(hwnd)
+        user.UnregisterClassW(name, instance)
+        user.DestroyIcon(icon)

@@ -85,12 +85,15 @@ def fit(value, width, size):
     value = str(value)
     used = 0
     cut = 0
-    for i, char in enumerate(value):
+    from .editing import boundaries
+    stops = boundaries(value)
+    for i, end in zip(stops, stops[1:]):
+        char = value[i]
         if not combining(char):
             wide = char in "MW@%&" or east_asian_width(char) in ("W", "F")
             used += size * (1.1 if wide else 0.78)
         if used + size <= width:
-            cut = i + 1
+            cut = end
         if used > width:
             return value[:cut] + "…"
     return value
