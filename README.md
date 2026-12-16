@@ -6,6 +6,10 @@ Crie interfaces para Windows, Linux e navegador local com controles desenhados
 pela PyMTiger. A biblioteca também inclui gráficos vetoriais, cenas 3D e painéis
 de telemetria. Requer Python 3.10 ou superior. A API ainda pode mudar durante o beta.
 
+![Controlador MIDI Pulse 16 modelado em 3D na PyMTiger](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/3d/studio.png)
+
+Execute `python exemplo_studio.py` para girar o controlador, separar as peças e trocar a paleta. Veja também os [exemplos de xadrez e armazenamento](#telas-e-modelos-3d).
+
 ## Instalação e primeiro aplicativo
 
 Após a publicação no PyPI, instale esta versão com
@@ -226,6 +230,16 @@ Biblioteca gráfica para aplicações, cenas 3D e supervisão industrial em Pyth
 
 ## Telas e modelos 3D
 
+### Coleção de xadrez
+
+![Peão, torre e dama em 3D na vista de perfil](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/3d/xadrez.png)
+
+Execute `python exemplo_xadrez.py` para comparar as peças de perfil, de cima ou em vista elevada. Ative **Malha** para ver as arestas de cada modelo.
+
+### Órbita
+
+![Três anéis em 3D mostram a ocupação dos volumes Projetos, Mídia e Backups](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/3d/orbita.png)
+
 Execute `python exemplo_orbita.py` para comparar dois períodos simulados.
 Alterne **Período** para atualizar anéis, barras e saldo. Em **Página**,
 abra **Arcos** para comparar os percentuais do anel externo ao interno
@@ -236,6 +250,8 @@ As placas superiores marcam 100 GB. O espaço até a placa indica a capacidade l
 
 Use `scene.add(Mesh.box(), color="#75baff", wire_color="#75baff")` para manter a cor da legenda no modo Malha. Sem `wire_color`, as arestas usam a cor de destaque do tema.
 **Retrato** alterna a tela lógica entre 1000 × 560 e 480 × 920.
+
+### Escala e projeção
 
 Uma única malha pode servir a vários modelos com dimensões independentes.
 Use três fatores positivos e finitos em X, Y e Z. A escala local é aplicada
