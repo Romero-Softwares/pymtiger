@@ -1,0 +1,158 @@
+from html import escape
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from secrets import token_urlsafe
+from time import monotonic
+import webbrowser
+
+from .controls import Toggle
+from .core import DARK
+from .drawing import Drawing
+from .svg import render
+from .widgets import Instrument
+from .process import Selector, fit
+
+
+class Dashboard:
+    def __init__(self, title, *widgets, columns=3, theme=DARK):
+        if type(columns) is not int or columns < 1:
+            raise ValueError("Número de colunas inválido")
+        self.title = title
+        self.widgets = list(widgets)
+        self.columns = columns
+        self.theme = theme
+        self.status = ""
+        self.actions = {}
+        self._groups = []
+
+    def group(self, title, *widgets):
+        if not widgets:
+            raise ValueError("Grupo vazio")
+        self._groups.append((title, widgets))
+
+    def selector(self, caption, options, on_change=None, *, initial=None):
+        control = Selector(options, on_change, initial=initial)
+        self.button(caption, control)
+        return control
+
+    def button(self, caption, callback):
+        self.actions[caption] = callback
+
+    def toggle(self, caption, on_change=None, *, checked=False):
+        control = Toggle(on_change, checked=checked)
+        self.button(caption, control)
+        return control
+
+    def svg(self):
+        return render(self.drawing(), self.theme.font)
+
+    def drawing(self):
+        t = self.theme
+        groups = [(None, self.widgets), *self._groups]
+        cols = min(self.columns, max(1, max(len(items) for _, items in groups)))
+        width, height = 376*cols + 16, 88
+        headings, tiles = [], []
+        for name, items in groups:
+            if name is not None:
+                headings.append((height + 5, name))
+                height += 36
+            for index, widget in enumerate(items):
+                row, col = divmod(index, cols)
+                tiles.append((16 + 376*col, height - 16 + 266*row, widget))
+            height += 266 * ((len(items) + cols - 1) // cols)
+        frame = Drawing(width, height)
+        frame.rect(0, 0, width, height, t.background)
+        frame.text(18, 32, fit(self.title, width-36, 20), t.text, 20, weight=700)
+        frame.text(18, 56, fit(self.status, width-36, 14), t.accent, 14, weight=400)
+        for y, name in headings:
+            frame.text(18, y, fit(name, width-36, 17), t.secondary, 17)
+        for i, (x, y, widget) in enumerate(tiles):
+            if getattr(type(widget), "svg", None) is Instrument.svg or not hasattr(widget, "svg"):
+                tile = widget.drawing(t, key=i)
+            else:
+                tile = Drawing(360, 250)
+                tile.append(widget.svg(t, key=i))
+            frame.group(x, y, tile)
+        return frame
+
+    def save(self, path):
+        Path(path).write_text(self.svg(), encoding="utf-8")
+
+    def html(self, token, refresh=False):
+        t = self.theme
+        def button(i, name, action):
+            label = escape(name)
+            if isinstance(action, Selector):
+                label += " · " + escape(action.value)
+            attrs = ""
+            if isinstance(action, Toggle):
+                attrs = f' aria-pressed="{str(action.checked).lower()}"'
+                label += f' <span aria-hidden="true">· {action.state_text}</span>'
+            return f'<button formaction="/{token}/{i}"{attrs}>{label}</button>'
+
+        buttons = "".join(button(i, *item) for i, item in enumerate(self.actions.items()))
+        reload = '<meta http-equiv="refresh" content="1">' if refresh else ""
+        return (f'<!doctype html><html lang="pt-BR"><meta charset="utf-8">{reload}'
+                f'<title>{escape(self.title)}</title><style>'
+                f'body{{background:{t.background};max-width:1200px;margin:1rem auto}}'
+                'svg{width:100%;height:auto;display:block}form{margin:0 16px}'
+                f'button{{background:{t.panel};color:{t.text};border:1px solid {t.line};'
+                'border-radius:8px;padding:10px 16px;margin:4px;cursor:pointer;font:600 15px system-ui}'
+                f'button[aria-pressed="true"]{{border-color:{t.accent}}}'
+                f'button:hover,button:focus{{outline:2px solid {t.accent}}}</style>'
+                f'<body><form method="post">{buttons}</form>{self.svg()}</body></html>')
+
+    def server(self, tick=None):
+        board = self
+        token = token_urlsafe()
+        last = monotonic()
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                nonlocal last
+                if self.path == "/favicon.ico":
+                    self.send_response(204)
+                    self.end_headers()
+                    return
+                if self.path != "/":
+                    return self.send_error(404)
+                if tick and monotonic() - last >= 0.95:
+                    tick()
+                    last = monotonic()
+                body = board.html(token, bool(tick)).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_POST(self):
+                for i, action in enumerate(board.actions.values()):
+                    if self.path == f"/{token}/{i}":
+                        action()
+                        self.send_response(303)
+                        self.send_header("Location", "/")
+                        self.end_headers()
+                        return
+                self.send_error(404)
+
+        return HTTPServer(("127.0.0.1", 0), Handler)
+
+    def run(self, tick=None, *, backend="browser"):
+        if backend == "qt":
+            from .qt import run
+            return run(self, tick)
+        if backend == "x11":
+            from .x11 import run
+            return run(self, tick)
+        if backend != "browser":
+            raise ValueError("Use browser, qt ou x11")
+        with self.server(tick) as server:
+            url = f"http://127.0.0.1:{server.server_port}/"
+            print(url, flush=True)
+            webbrowser.open(url)
+            try:
+                server.serve_forever()
+            except KeyboardInterrupt:
+                pass
