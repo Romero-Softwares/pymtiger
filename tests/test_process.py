@@ -1,5 +1,7 @@
 import os
 import unittest
+from functools import partial
+from unittest.mock import patch
 from xml.etree import ElementTree
 
 from exemplo_processos import criar_painel
@@ -106,7 +108,9 @@ class ProcessTests(unittest.TestCase):
         self.assertEqual(q.stats(), InboxStats(0, 0, 0, 0, 2, 2))
 
     def test_symbols(self):
-        board, tick = criar_painel()
+        telemetry = partial(Telemetry, clock=lambda: self.now)
+        with patch("exemplo_processos.Telemetry", telemetry):
+            board, tick = criar_painel()
         for _ in range(3):
             for mode in Equipment.modes:
                 board.actions["Bomba"].select(mode)
@@ -115,7 +119,9 @@ class ProcessTests(unittest.TestCase):
                 self.assertGreaterEqual(list(root.itertext()).count(mode), 2)
             board.actions["Tema"]()
         for _ in range(3):
+            self.now += 1
             tick()
+        self.assertIn("Alarme", board.status)
         board.actions["Reconhecer alarme"]()
         self.assertIn("Reconhecido", board.status)
 
