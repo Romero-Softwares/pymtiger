@@ -359,6 +359,7 @@ class Action(Control):
     callback: Callable
     validate: bool = True
     icon: str | None = None
+    effects: object = None
 
     def __post_init__(self):
         super().__post_init__()
@@ -632,7 +633,8 @@ class Session:
 class App:
     def __init__(self, title, *pages, initial=None, theme=Theme(), setup=None,
                  hover_ms=120, hover_curve="ease-out", sidebar=False, custom_titlebar=True, icon="app",
-                 storage=None, pixel_font=False, page_ms=160):
+                 storage=None, pixel_font=False, page_ms=160, effects=None):
+        self.effects = effects
         if type(page_ms) is not int or page_ms < 0:
             raise ValueError("page_ms deve ser inteiro não negativo")
         self.page_ms = page_ms

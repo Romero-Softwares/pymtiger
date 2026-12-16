@@ -35,8 +35,9 @@ class Desktop:
         frame.group(0, 0, base)
         for label, (x, y, width) in self.buttons.items():
             selected = label == self.focus
-            frame.rect(x, y, width, 38, theme.panel, 8,
-                       theme.accent if selected else theme.line, 3 if selected else 1)
+            frame.effect(x, y, width, 38, self.board.button_effects.get(label), 8,
+                         fill=theme.panel, stroke=theme.accent if selected else theme.line,
+                         thickness=3 if selected else 1)
             action = self.board.actions[label]
             if isinstance(action, Toggle):
                 color = theme.accent if action.checked else theme.muted

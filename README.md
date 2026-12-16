@@ -7,7 +7,7 @@ de telemetria. Use Python 3.10 ou superior.
 ## Instalação e primeiro aplicativo
 
 ```console
-python -m pip install pymtiger==0.5.0b2
+python -m pip install pymtiger==0.5.0b3
 ```
 
 Salve o código abaixo em `ola.py` e execute `python ola.py`.
@@ -33,7 +33,44 @@ No Linux com X11, instale as bibliotecas do sistema X11, Cairo e librsvg.
 
 ## Exemplos de uso
 
-Os scripts citados a seguir estão no [repositório de exemplos](https://github.com/Romero-Softwares/pymtiger/tree/v0.5.0b2). Baixe o projeto e execute os comandos na pasta que contém os arquivos `exemplo_*.py`.
+Os scripts citados a seguir estão no [repositório de exemplos](https://github.com/Romero-Softwares/pymtiger/tree/main). Baixe o projeto e execute os comandos na pasta que contém os arquivos `exemplo_*.py`.
+
+Para experimentar os recursos da branch principal, execute
+`python -m pip install -e ".[pc]"` na raiz do projeto. O estúdio 3D requer
+OpenGL 3.3. Os desenhos 2D no Windows dispensam o extra `pc`.
+
+### Materiais e luz
+
+![Painel com vidro fosco sobre três círculos, metal, neon e um anel com reflexo](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/pc/materiais.png)
+
+Para recriar a coluna esquerda, desenhe os círculos antes de aplicar o vidro.
+Assim, o desfoque afeta o fundo e o texto continua nítido. O último efeito
+move uma faixa de luz pelo botão a cada 2,4 segundos.
+
+```python
+from pymtiger import Drawing, Glass, Gloss, Glow, Gradient, InnerShadow, Metal, Shimmer
+
+d = Drawing(500, 544)
+d.effect(0, 0, 500, 544, Gradient(("#101a34", "#0a1122", "#151937"), 35))
+d.text(44, 54, "Materiais e luz", "#f8fbff", 30)
+d.circle(116, 147, 65, "#145bf3")
+d.circle(274, 194, 82, "#923dec")
+d.circle(381, 140, 43, "#15bbce")
+d.effect(44, 109, 412, 134, (Glass(blur=10), Gloss(opacity=.21)), 22)
+d.text(70, 164, "Vidro fosco", "#ffffff", 26)
+d.text(70, 200, "Desfoque e translucidez", "#ffffff", 16)
+d.effect(44, 314, 412, 71, (Metal(), InnerShadow()), 16)
+d.text(250, 357, "Metal", "#0a1930", 21, "middle")
+luz = (Glow(), Gradient(("#00617b", "#074054"), 0), Shimmer(period=2.4))
+d.effect(44, 419, 412, 64, luz, 16)
+d.text(250, 458, "Luz em movimento", "#ffffff", 19, "middle")
+d.show_pc("Materiais e luz")
+```
+
+Execute `python exemplo_efeitos.py` para incluir o anel 3D e seu reflexo.
+Veja o [código do painel completo](https://github.com/Romero-Softwares/pymtiger/blob/main/exemplo_efeitos.py).
+Continue com [vidro líquido](#vidro-líquido-e-brilho-interativo) e
+[iluminação 3D](#cena-3d-interativa-no-pc-e-na-web).
 
 ## Ícones vetoriais próprios
 
@@ -383,3 +420,150 @@ painel.button("Simular alarme", lambda: rpm.push(2900))
 painel.button("Restaurar", lambda: rpm.push(1500))
 painel.run()
 ```
+
+## Vidro, iluminação e materiais 3D
+
+Execute `python exemplo_efeitos.py` para abrir a janela local com os materiais
+e a faixa de luz animada. A opção `--svg` exporta `efeitos.svg`.
+
+```python
+from pymtiger import Card, Glass, Gloss, Glow, Gradient, Screen
+
+cartao = Card("Produção", "84%", "Turno da manhã",
+              effects=(Glass("#163354", opacity=.45, blur=8), Gloss(opacity=.18)))
+tela = Screen("Linha 1", cartao, width=540, height=300,
+              effects=Gradient(("#11213c", "#14627d", "#342562"), angle=25))
+tela.button("Atualizar", lambda: setattr(tela, "status", "Atualizado"),
+            effects=(Glow(blur=5), Gloss()))
+tela.run()
+```
+
+O parâmetro `effects` aceita um efeito ou uma sequência em `Card`, `Progress`,
+`Metric`, `Trend`, `Gauge`, `Tank`, `Dashboard`, `Screen`, `Dashboard.button`,
+`ui.App` e `ui.Action`. O brilho externo fica atrás da superfície. O vidro
+substitui o preenchimento opaco e desfoca apenas o conteúdo já desenhado.
+Em gradientes lineares, 0° aponta para a direita e 90° para baixo.
+
+```python
+from pymtiger import Drawing, Gradient, InnerShadow, Metal, Reflection, Shimmer
+from pymtiger.svg import render
+from pathlib import Path
+
+d = Drawing(400, 240)
+d.effect(0, 0, 400, 240, Gradient(("#193d69", "#101827"), radial=True))
+d.effect(40, 30, 320, 90, (Metal(), InnerShadow(), Shimmer(period=2)), radius=16)
+d.text(200, 84, "Aço", "#101827", 22, "middle")
+d.effect(40, 30, 320, 90, Reflection(opacity=.4))
+Path("metal.svg").write_text(render(d, "Arial"), encoding="utf-8")
+```
+
+`Reflection` espelha a região indicada logo abaixo dela. Reserve espaço para
+o reflexo e aplique-o após o texto para incluir a legenda. Em SVG animado,
+`period` indica segundos por ciclo. Para controlar o movimento quadro a quadro,
+use `Shimmer(phase=fracao)` com valores entre 0 e 1 e redesenhe a superfície.
+Os controles HTML usam CSS e o suporte ao reflexo depende do navegador.
+
+```python
+from pymtiger import Material3D, Mesh, Scene3D, Screen
+
+cena = Scene3D("Acabamento", transparent=True)
+cena.add(Mesh.sphere(), color="#26bed6",
+         material=Material3D(gloss=.9, reflectivity=.4, shininess=48))
+Screen("Amostra", cena).save("esfera.svg")
+```
+
+`gloss` controla a intensidade do brilho e `shininess` concentra a luz
+em uma área menor à medida que aumenta. A reflexão usa as cores de céu
+e chão (`sky` e `ground`) e a orientação de cada face.
+
+### Vidro líquido e brilho interativo
+
+![Linhas diagonais refratadas nas bordas de um painel translúcido sobre gradiente azul e violeta](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/pc/vidro.png)
+
+Mova o ponteiro sobre o painel para deslocar o brilho. Troque `strength=28`
+por `strength=8` para comparar a curvatura das linhas nas bordas.
+
+```python
+from pathlib import Path
+from pymtiger import Drawing, Gradient, LiquidGlass, PointerGloss
+from pymtiger.svg import render
+
+d = Drawing(640, 260)
+d.effect(0, 0, 640, 260, Gradient(("#161849", "#6644ed", "#08cdb8"), 22))
+for x in range(0, 640, 25):
+    d.segment(x, 0, x + 95, 260, "#8bdfff", 3)
+d.effect(85, 45, 470, 170, (LiquidGlass(strength=28), PointerGloss()), 36)
+d.text(320, 141, "Liquid Glass", "#ffffff", 32, "middle")
+Path("vidro.svg").write_text(render(d, "Arial"), encoding="utf8")
+d.show_pc("Liquid Glass")
+```
+
+Abra o SVG diretamente no navegador para acompanhar o ponteiro. Em uma
+tag `img`, o brilho fica na posição inicial. Use `center=(.3, .4)` para
+escolher essa posição em frações da largura e altura. No Windows, aplique
+os dois efeitos em `Action(..., effects=(LiquidGlass(), PointerGloss()))`.
+O parâmetro `strength` controla o deslocamento do fundo em pixels lógicos.
+Nos botões HTML com CSS o vidro usa desfoque e o brilho permanece estático.
+
+### Modo PC sem navegador
+
+Na pasta do projeto, instale o suporte OpenGL 3.3 e abra os exemplos.
+
+```powershell
+python -m pip install -e ".[pc]"
+python exemplo_optica.py
+python exemplo_optica.py --vidro
+python exemplo_efeitos.py
+```
+
+No Windows, o desenho 2D
+usa GDI e dispensa o extra `pc`. O brilho acompanha o mouse e
+`Shimmer(period=2)` faz um ciclo a cada dois segundos quando as
+animações do sistema estão habilitadas.
+
+### Cena 3D interativa no PC e na web
+
+![Duas luzes iluminam uma esfera metálica e outra de vidro que refrata um bloco vermelho sobre piso refletivo](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/pc/estudio.png)
+
+Observe o reflexo da esfera de vidro no metal à esquerda. À direita, o
+bloco vermelho aparece ampliado pelo vidro. Para comparar a cena com a
+captura, comece com a luz parada e pressione espaço para animá-la.
+
+```python
+from pymtiger import Light3D, Material3D, Mesh, Scene3D
+
+cena = Scene3D("Estúdio de materiais", yaw=-8, pitch=14, distance=6, lights=[
+    Light3D((-3, 4, 3), "#fff3dc", 95),
+    Light3D((3, 2, -2), "#68cfff", 60),
+])
+cena.add(Mesh.box(7, .15, 5), position=(0, -.85, 0), color="#475877",
+         material=Material3D(roughness=.28, reflectivity=.32))
+cena.add(Mesh.sphere(.77), position=(-.92, 0, 0), color="#d4e4ff",
+         material=Material3D(metallic=1, roughness=.14))
+cena.add(Mesh.sphere(.77), position=(.85, 0, .18), color="#ebffff",
+         material=Material3D(transmission=.98, ior=1.48, roughness=.1))
+cena.add(Mesh.box(.75, 1.55, .7), position=(.58, 0, -1.35),
+         rotation=(0, 23, 0), color="#ff502d", material=Material3D(reflectivity=.02))
+cena.show_pc(width=960, height=600, bounces=4, shadows=True, animate=False)
+```
+
+Arraste para girar a câmera,
+use a roda para zoom e pressione espaço para alternar a órbita da primeira
+luz. A câmera aponta para a origem. O modo PC usa OpenGL e o HTML usa WebGL 2. Ambos calculam
+luzes pontuais, sombras duras e materiais Cook–Torrance por pixel.
+`drawing()` e `Screen.save()` mantêm o modo vetorial por face.
+
+- `metallic`, `roughness`, `reflectivity` e `transmission` variam de 0 a 1.
+  Use `metallic=1, roughness=.12` para metal polido. A rugosidade altera
+  o brilho direto e atenua o reflexo espelhado.
+- Para vidro, use malhas fechadas com faces orientadas para fora.
+  `ior` é o índice de refração entre 1 e 4. O vidro usa o ambiente para
+  a parcela refletida e traça a transmissão entre o ar e o material.
+- `html(width=480, height=300, bounces=2, shadows=True)` reduz o custo
+  por quadro. Cada entrada e saída do vidro consome uma etapa do caminho.
+  Prefira cenas pequenas e faces convexas. Esferas com escala uniforme
+  usam interseção analítica. Outras malhas são trianguladas.
+- Execute `python exemplo_optica.py --web` para gerar `estudio.html` e `vidro.svg`.
+- Consulte o [código do vidro e do estúdio](https://github.com/Romero-Softwares/pymtiger/blob/main/exemplo_optica.py).
+- Para recriar as três capturas em `docs/pc` no Windows, instale
+  `python -m pip install -e ".[pc]" Pillow` e execute `python -m tools.galeria_pc`.

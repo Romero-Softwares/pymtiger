@@ -1,6 +1,7 @@
 from .controls import Toggle
+from .effects import LiquidGlass, PointerGloss, Glass, Gloss, Glow, Metal, Reflection, Gradient, InnerShadow, Shimmer, Material3D
 from .layout import Screen, Row, AdaptiveRow, Column, Grid, Card, Table, Progress
-from .scene import Scene3D, Mesh
+from .scene import Scene3D, Mesh, Light3D
 from .process import Equipment, Selector
 from .telemetry import Sample, Telemetry, Transition, Inbox, InboxStats
 from .drawing import Drawing, Command
@@ -12,5 +13,6 @@ from .widgets import Instrument, Gauge, Metric, Tank, Trend, ICONS
 
 __all__ = ["Drawing", "Command", "Dashboard", "Instrument", "DARK", "LIGHT", "VIOLET", "Signal", "Theme", "gradient",
            "Gauge", "Metric", "Tank", "Trend", "ICONS", "Toggle",
+           "LiquidGlass", "PointerGloss", "Glass", "Gloss", "Glow", "Metal", "Reflection", "Gradient", "InnerShadow", "Shimmer", "Material3D",
            "Equipment", "Selector", "Sample", "Telemetry", "Transition", "Inbox", "InboxStats",
-           "Screen", "Row", "AdaptiveRow", "Column", "Grid", "Card", "Table", "Progress", "Scene3D", "Mesh"]
+           "Screen", "Row", "AdaptiveRow", "Column", "Grid", "Card", "Table", "Progress", "Scene3D", "Mesh", "Light3D"]

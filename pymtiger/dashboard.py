@@ -14,7 +14,9 @@ from .process import Selector, fit
 
 
 class Dashboard:
-    def __init__(self, title, *widgets, columns=3, theme=DARK):
+    def __init__(self, title, *widgets, columns=3, theme=DARK, effects=None):
+        self.effects = effects
+        self.button_effects = {}
         if type(columns) is not int or columns < 1:
             raise ValueError("Número de colunas inválido")
         self.title = title
@@ -35,7 +37,8 @@ class Dashboard:
         self.button(caption, control)
         return control
 
-    def button(self, caption, callback):
+    def button(self, caption, callback, *, effects=None):
+        self.button_effects[caption] = effects
         self.actions[caption] = callback
 
     def toggle(self, caption, on_change=None, *, checked=False):
@@ -61,7 +64,7 @@ class Dashboard:
                 tiles.append((16 + 376*col, height - 16 + 266*row, widget))
             height += 266 * ((len(items) + cols - 1) // cols)
         frame = Drawing(width, height)
-        frame.rect(0, 0, width, height, t.background)
+        frame.effect(0, 0, width, height, self.effects, fill=t.background)
         frame.text(18, 32, fit(self.title, width-36, 20), t.text, 20, weight=700)
         frame.text(18, 56, fit(self.status, width-36, 14), t.accent, 14, weight=400)
         for y, name in headings:
@@ -88,7 +91,9 @@ class Dashboard:
             if isinstance(action, Toggle):
                 attrs = f' aria-pressed="{str(action.checked).lower()}"'
                 label += f' <span aria-hidden="true">· {action.state_text}</span>'
-            return f'<button formaction="/{token}/{i}"{attrs}>{label}</button>'
+            from .effects import button_style
+            style = button_style(self.button_effects.get(name))
+            return f'<button formaction="/{token}/{i}"{attrs}{style}>{label}</button>'
 
         buttons = "".join(button(i, *item) for i, item in enumerate(self.actions.items()))
         reload = '<meta http-equiv="refresh" content="1">' if refresh else ""

@@ -144,9 +144,9 @@ class Surface:
             self.fonts[key] = gdi.CreateFontW(-size, 0, 0, 0, weight, 0, 0, 0,
                                               1, 0, 0, 5, 0, "Segoe UI")
         old = gdi.SelectObject(self.dc, self.fonts[key])
-        gdi.SetTextAlign(self.dc, 24 | (6 if anchor == "middle" else 0))
+        gdi.SetTextAlign(self.dc, 24 | {"middle": 6, "end": 2}.get(anchor, 0))
         gdi.SetTextColor(self.dc, rgb(color))
-        gdi.TextOutW(self.dc, x, y, value, len(value.encode("utf-16-le")) // 2)
+        gdi.TextOutW(self.dc, round(x), round(y), value, len(value.encode("utf-16-le")) // 2)
         gdi.SelectObject(self.dc, old)
 
     def _map(self, points):
@@ -174,6 +174,11 @@ class Surface:
         sw, sh = (width, 1) if horizontal else (1, height)
         data = strip(max(sw, sh), start, end, a, b)
         self._blend(x, y, width, height, sw, sh, data, 255)
+
+    def effect(self, x, y, width, height, radius, effect):
+        from .effect_pixels import paint
+        target, (a, b) = self._map(((round(x), round(y)), (round(x+width), round(y+height))))
+        paint(target, self.size, (a.x, a.y, b.x, b.y), round(radius*self.scale), effect, self.scale)
 
     def shadow(self, x, y, width, height, fill, radius, opacity, blur):
         if not blur:
@@ -263,7 +268,23 @@ def draw_region(target, frame, bounds, dpi=96):
         accelerated = pixels(frame, bounds, dpi/96)
         if accelerated:
             c.memmove(bits, accelerated, len(accelerated))
-        for cmd in (() if accelerated else frame.commands):
+        commands = () if accelerated else frame.commands
+        # Guarda apenas o fundo anterior ao primeiro efeito interativo da janela.
+        cache = getattr(frame, "static_pixels", None)
+        start = 0
+        if commands and cache is not None:
+            split = frame.dynamic_start
+            key = (bounds, dpi, commands[:split])
+            if cache.get("key") == key:
+                c.memmove(bits, cache["pixels"], width*height*4)
+                start = split
+            else:
+                cache.clear()
+        for i in range(start, len(commands)):
+            if cache is not None and i == split and not cache:
+                gdi.GdiFlush()
+                cache.update(key=key, pixels=c.string_at(bits, width*height*4))
+            cmd = commands[i]
             args = cmd.args
             if cmd.operation in BOXES:
                 x, y, rw, rh = args[:4]
@@ -304,7 +325,10 @@ def paint(hwnd, frame, destination=None, dpi=96):
     target = user.BeginPaint(hwnd, c.byref(info))
     try:
         r = info.rect
-        draw_region(target, frame, (r.left, r.top, r.right, r.bottom), dpi)
+        bounds = (r.left, r.top, r.right, r.bottom)
+        if any(cmd.operation == "effect" for cmd in frame.commands):
+            bounds = client_bounds(hwnd)
+        draw_region(target, frame, bounds, dpi)
     finally:
         user.EndPaint(hwnd, c.byref(info))
 
@@ -452,6 +476,8 @@ def _show(view):
                 user.PostQuitMessage(0)
                 return 0
             if msg == 15:
+                if view.shimmer and not view.reduce_motion:
+                    user.SetTimer(hwnd, 4, 33, None)
                 paint(hwnd, displayed, dpi=dpi)
                 return 0
             if msg == 0x0318:  # WM_PRINTCLIENT
@@ -460,7 +486,15 @@ def _show(view):
             if msg == 20:
                 return 1
             previous = displayed
-            if msg == 0x113 and wp == 2:
+            if msg == 0x113 and wp == 4:
+                if not view.shimmer or view.reduce_motion:
+                    user.KillTimer(hwnd, 4)
+                    return 0
+                if transition is not None:
+                    return 0
+                view.refresh(reuse=True)
+                displayed = view.frame
+            elif msg == 0x113 and wp == 2:
                 if not view.expire():
                     return 0
                 if not view.toast_until:

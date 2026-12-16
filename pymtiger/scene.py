@@ -5,6 +5,7 @@ from re import fullmatch
 
 from .core import DARK
 from .drawing import Drawing
+from .effects import Material3D
 from .process import fit
 
 
@@ -19,6 +20,7 @@ def _vector(point):
 class Mesh:
     vertices: tuple
     faces: tuple
+    sphere_radius: float | None = None
 
     def __post_init__(self):
         points = tuple(map(_vector, self.vertices))
@@ -158,7 +160,8 @@ class Mesh:
         for i in range(1, rings):
             angle = tau*i/(2*rings)
             profile.append((radius*sin(angle), -radius*cos(angle)))
-        return cls.lathe([*profile, (0, radius)], segments)
+        mesh = cls.lathe([*profile, (0, radius)], segments)
+        return cls(mesh.vertices, mesh.faces, radius)
 
     @classmethod
     def cylinder(cls, radius=.5, height=1, segments=24):
@@ -176,6 +179,7 @@ class Model:
     rotation: tuple
     wire_color: str | None = None
     scale: tuple = (1, 1, 1)
+    material: Material3D | None = None
 
 
 def _scale(value):
@@ -208,17 +212,46 @@ def _normal(points):
     return a, b, c
 
 
+@dataclass(frozen=True)
+class Light3D:
+    position: tuple = (-3, 5, 4)
+    color: str = "#ffffff"
+    intensity: float = 90
+
+    def __post_init__(self):
+        object.__setattr__(self, "position", _vector(self.position))
+        if not fullmatch("#[0-9a-fA-F]{6}", self.color):
+            raise ValueError("Cor exige #RRGGBB")
+        if not isfinite(self.intensity) or self.intensity < 0:
+            raise ValueError("Intensidade inválida")
+
+
 class Scene3D:
-    def __init__(self, title="", *, yaw=-30, pitch=25, wireframe=False, distance=None):
+    def __init__(self, title="", *, yaw=-30, pitch=25, wireframe=False, distance=None,
+                 transparent=False, lights=None):
+        self.lights = [Light3D()] if lights is None else list(lights)
+        self.transparent = transparent
         self.distance = distance
         self.title, self.models = title, []
         self.yaw, self.pitch, self.wireframe = yaw, pitch, wireframe
 
     def add(self, mesh, *, position=(0,0,0), color="#51dfc3", rotation=(0,0,0),
-            wire_color=None, scale=(1, 1, 1)):
-        model = Model(mesh, _vector(position), color, _vector(rotation), wire_color, _scale(scale))
+            wire_color=None, scale=(1, 1, 1), material=None):
+        if material is not None and not isinstance(material, Material3D):
+            raise TypeError("Use Material3D")
+        model = Model(mesh, _vector(position), color, _vector(rotation), wire_color, _scale(scale), material)
         self.models.append(model)
         return model
+
+    def show_pc(self, *, width=800, height=500, bounces=4, shadows=True, animate=False):
+        """Abre uma janela OpenGL local com camera interativa."""
+        from .pc import show
+        return show(self, width, height, bounces, shadows, animate)
+
+    def html(self, *, width=800, height=500, bounces=4, shadows=True, animate=False):
+        """Página WebGL 2 autônoma com iluminação por pixel."""
+        from .webgl import render
+        return render(self, width, height, bounces, shadows, animate)
 
     def _faces(self):
         camera = _rotate((self.pitch, self.yaw, 0))
@@ -251,12 +284,15 @@ class Scene3D:
                     vertices = [(u/(d-w), v/(d-w), w) for u, v, w in vertices]
                 light = .43 + .57 * max(0, (-.4*a + .8*b + .44*c) / hypot(a,b,c))
                 color = "#" + "".join(f"{round(k*light):02x}" for k in rgb)
+                if model.material:
+                    color = model.material.shade(color, a, b, c)
                 yield sum(p[2] for p in vertices)/len(vertices), vertices, color, model.wire_color
 
     def paint(self, frame, t, x, y, w, h, keys):
         if w < 80 or h < 100:
             raise ValueError("Cena exige pelo menos 80 × 100")
-        frame.rect(x, y, w, h, t.panel, 14)
+        if not self.transparent:
+            frame.rect(x, y, w, h, t.panel, 14)
         frame.text(x+18, y+28, fit(self.title, w-36, 14), t.muted, 14)
         faces = sorted(self._faces(), key=lambda item: item[0])
         if not faces:

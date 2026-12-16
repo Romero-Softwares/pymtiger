@@ -47,6 +47,8 @@ def damage(before, after):
     left, top = max(0, left), max(0, top)
     right, bottom = min(after.width, right), min(after.height, bottom)
     if left < right and top < bottom:
+        if any(cmd.operation == "effect" for cmd in after.commands):
+            return full
         return left, top, right, bottom
 
 

@@ -122,7 +122,7 @@ def visible_frame(frame, bounds):
     visible = Drawing(frame.width, frame.height)
     for cmd in frame.commands:
         # Grupos e extensões podem conter estilos ou referências globais.
-        if cmd.operation in ("group", "raw_svg"):
+        if cmd.operation in ("group", "raw_svg", "effect"):
             return frame
         if cmd.operation in BOXES:
             x, y, width, height = cmd.args[:4]
@@ -316,7 +316,7 @@ def run(board, tick=None, *, view=None):
                 dirty = True
                 deadline = monotonic() + 1
             now = monotonic()
-            if form and (getattr(view, "toast_until", None) or getattr(view, "page_start", None) is not None) and view.expire():
+            if form and (getattr(view, "shimmer", False) or getattr(view, "toast_until", None) or getattr(view, "page_start", None) is not None) and view.expire():
                 dirty = True
             if dirty or (form and painter.next_frame is not None and now >= painter.next_frame):
                 if form:
@@ -333,6 +333,8 @@ def run(board, tick=None, *, view=None):
                 wake = deadline if tick is not None else None
                 if form and painter.next_frame is not None:
                     wake = min(wake, painter.next_frame) if wake is not None else painter.next_frame
+                if form and getattr(view, "shimmer", False):
+                    wake = min(wake, now+.033) if wake else now+.033
                 if form and getattr(view, "toast_until", None):
                     wake = min(wake, view.toast_until) if wake else view.toast_until
                 if form and getattr(view, "page_start", None) is not None:

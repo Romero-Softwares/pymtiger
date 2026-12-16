@@ -81,13 +81,14 @@ class Grid:
 
 
 class Card:
-    def __init__(self, title, value, detail=""):
+    def __init__(self, title, value, detail="", *, effects=None):
+        self.effects = effects
         self.title, self.value, self.detail = title, value, detail
 
     def paint(self, frame, t, x, y, w, h, keys):
         if w < 90 or h < 104:
             raise ValueError("Card exige pelo menos 90 × 104")
-        frame.rect(x, y, w, h, t.panel, 14)
+        frame.effect(x, y, w, h, self.effects, 14, fill=t.panel)
         for offset, label, size, color in (
             (27, self.title, 14, t.accent), (h/2+10, self.value, 25, t.text),
             (h-16, self.detail, 14, t.muted)
@@ -98,7 +99,8 @@ class Card:
 
 class Progress:
     """Barra de progresso com fração fixa ou calculada a cada desenho."""
-    def __init__(self, label, value, *, color=None):
+    def __init__(self, label, value, *, color=None, effects=None):
+        self.effects = effects
         self.label, self.value, self.color = label, value, color
 
     def paint(self, frame, t, x, y, w, h, keys):
@@ -109,7 +111,7 @@ class Progress:
             raise ValueError("Progress exige pelo menos 140 × 64")
         color = self.color or t.accent
         mid = y+h/2
-        frame.rect(x, y, w, h, t.panel, 14)
+        frame.effect(x, y, w, h, self.effects, 14, fill=t.panel)
         frame.text(x+18, mid-3, fit(self.label, w-96, 15), t.text, 15)
         frame.text(x+w-18, mid-3, f"{value:.0%}", color, 15, anchor="end")
         frame.rect(x+18, mid+9, w-36, 8, t.line, 4)
@@ -145,8 +147,8 @@ class Table:
 
 class Screen(Dashboard):
     """Uma árvore de componentes ou um dicionário de páginas."""
-    def __init__(self, title, content, *, width=1000, height=560, theme=DARK):
-        super().__init__(title, theme=theme)
+    def __init__(self, title, content, *, width=1000, height=560, theme=DARK, effects=None):
+        super().__init__(title, theme=theme, effects=effects)
         self.width, self.height = width, height
         self.pages = dict(content) if isinstance(content, dict) else {"Início": content}
         if not self.pages:
@@ -156,7 +158,7 @@ class Screen(Dashboard):
     def drawing(self):
         w, h, t = self.width, self.height, self.theme
         frame = Drawing(w, h)
-        frame.rect(0, 0, w, h, t.background)
+        frame.effect(0, 0, w, h, self.effects, fill=t.background)
         frame.text(20, 34, fit(self.title, w-40, 21), t.text, 21, weight=700)
         frame.text(20, 58, fit(self.status, w-40, 14), t.muted, 14)
         page = self.navigation.value if self.navigation else next(iter(self.pages))

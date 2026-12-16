@@ -20,7 +20,8 @@ ICONS = {
 class Instrument:
     """Instrumento extensível. draw recebe a lista de desenho do quadro."""
 
-    def __init__(self, signal, *, icon="pulse"):
+    def __init__(self, signal, *, icon="pulse", effects=None):
+        self.effects = effects
         if icon not in ICONS:
             raise ValueError(f"Ícone desconhecido: {icon}")
         self.signal = signal
@@ -38,7 +39,7 @@ class Instrument:
         title = fit(name, 163, 15)
         parts = Drawing(360, 250)
         parts.add("title", f"{name} • {reading} {s.unit} • {s.state}")
-        parts.rect(1, 1, 358, 248, theme.panel, 14, theme.line)
+        parts.effect(1, 1, 358, 248, self.effects, 14, fill=theme.panel, stroke=theme.line)
         icon = Drawing(20, 20)
         for path in ICONS[self.icon]:
             icon.line(zip(path[::2], path[1::2]), color, 2)

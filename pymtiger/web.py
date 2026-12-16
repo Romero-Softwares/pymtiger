@@ -122,7 +122,8 @@ def layout_html(session):
         if isinstance(item, Field):
             return control(item, fields[item.key], session)
         i = indices[id(item)]
-        return f'<button name="_cmd" value="a{i}"{attributes(session, item)}>{caption(item, item.label)}</button>'
+        from .effects import button_style
+        return f'<button name="_cmd" value="a{i}"{attributes(session, item)}{button_style(item.effects)}>{caption(item, item.label)}</button>'
 
     return visit(session.page.layout)
 
@@ -188,6 +189,7 @@ def dialog_html(session, token):
 
 
 def render(session, token):
+    from .effects import button_style
     page = session.page
     title = esc(session.app.title)
     sidebar = session.app.sidebar and len(session.app.pages) > 1
@@ -202,7 +204,8 @@ def render(session, token):
     parts = [f'<!doctype html><html lang="pt-BR"><meta charset="utf-8">'
              f'<meta name="viewport" content="width=device-width,initial-scale=1">'
              f'<link rel="icon" href="data:image/svg+xml,{quote(icon)}">'
-             f'<title>{title}</title><style>{STYLE}{theme_css(session.theme, session.app.hover_ms, session.app.hover_curve)}</style>{container}<h1>{icon} {title}</h1>',
+             f'<title>{title}</title><style>{STYLE}{theme_css(session.theme, session.app.hover_ms, session.app.hover_curve)}</style>'
+             f'<body{button_style(session.app.effects)}>{container}<h1>{icon} {title}</h1>',
              f'<form method="post"><input type="hidden" name="_token" value="{token}">']
     if len(session.app.pages) > 1:
         navigation = ['<nav aria-label="Páginas">']
@@ -221,7 +224,7 @@ def render(session, token):
     for prefix, title, entries in groups:
         parts.append(f'<details><summary>{esc(title)}</summary>')
         for i, action in enumerate(entries):
-            parts.append(f'<button name="_cmd" value="{prefix}{i}"{attributes(session, action)}>'
+            parts.append(f'<button name="_cmd" value="{prefix}{i}"{attributes(session, action)}{button_style(action.effects)}>'
                          f'{caption(action, action.label)}</button>')
         parts.append('</details>')
     if session.toast:
@@ -236,7 +239,8 @@ def render(session, token):
         parts.extend(control(f, session.values[f.key], session) for f in page.fields if f.key not in page.parents)
         parts.append('</div><div class="actions">')
         for i, action in enumerate(page.actions):
-            parts.append(f'<button name="_cmd" value="a{i}"{attributes(session, action)}>{caption(action, action.label)}</button>')
+            parts.append(f'<button name="_cmd" value="a{i}"{attributes(session, action)}'
+                         f'{button_style(action.effects)}>{caption(action, action.label)}</button>')
         parts.append('</div>')
     role = "alert" if session.error else "status"
     parts.append(f'<p role="{role}" aria-live="polite">{esc(session.message)}</p>')

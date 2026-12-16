@@ -3,18 +3,122 @@ from html import escape
 from math import cos, radians, sin
 
 
+def _lens(x, y, w, h, strength):
+    import base64
+    import struct
+    import zlib
+
+    def chunk(tag, body):
+        return struct.pack(">I", len(body)) + tag + body + struct.pack(">I", zlib.crc32(tag+body))
+
+    n = 129
+    raw = bytearray()
+    for j in range(n):
+        raw.append(0)
+        v = j/64-1
+        for i in range(n):
+            u = i/64-1
+            bend = max(abs(u), abs(v))**2
+            raw.extend((round(127.5*(1-u*bend)), round(127.5*(1-v*bend)), 0))
+    png = (bytes.fromhex("89504e470d0a1a0a")
+           + chunk(b"IHDR", struct.pack(">IIBBBBB", n, n, 8, 2, 0, 0, 0))
+           + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+    data = base64.b64encode(png).decode()
+    scale = 2*min(strength, .45*min(w, h))
+    return (f'<feImage x="{x}" y="{y}" width="{w}" height="{h}" preserveAspectRatio="none" '
+            f'href="data:image/png;base64,{data}" result="lens"/>'
+            f'<feDisplacementMap in="base" in2="lens" scale="{scale}" '
+            'xChannelSelector="R" yChannelSelector="G"/>')
+
+
 class SVG:
     def __init__(self):
         self.parts = []
+        self.groups = []
+        self.layers = []
+        self.layer_start = 0
 
     def push(self, x, y):
+        self.groups.append((x, y))
         self.parts.append(f'<g transform="translate({x} {y})">')
 
     def pop(self):
+        self.groups.pop()
         self.parts.append("</g>")
 
     def raw_svg(self, fragment):
         self.parts.append(fragment)
+
+    def effect(self, x, y, w, h, radius, effect):
+        from .effects import LiquidGlass, PointerGloss, Glass, Reflection, InnerShadow, Shimmer, axis
+        key = f"fx{len(self.parts)}"
+        box = f'x="{x}" y="{y}" width="{w}" height="{h}" rx="{radius}"'
+        if isinstance(effect, InnerShadow):
+            self.parts.append(
+                f'<defs><filter id="{key}" color-interpolation-filters="sRGB">'
+                f'<feGaussianBlur in="SourceAlpha" stdDeviation="{effect.blur}" result="blur"/>'
+                '<feComposite in="SourceGraphic" in2="blur" operator="out"/></filter></defs>'
+                f'<rect {box} fill="{effect.color}" opacity="{effect.opacity}" filter="url(#{key})"/>')
+            return
+        if isinstance(effect, (Glass, Reflection)):
+            # Fecha as translações para referenciar o fundo em coordenadas globais.
+            dx = sum(u for u, v in self.groups)
+            dy = sum(v for u, v in self.groups)
+            self.parts.insert(self.layer_start, f'<g id="{key}src">')
+            self.parts.append('</g>'*(1+len(self.groups)))
+            self.layers.append((key+"src", None))
+            self.parts.append(f'<g id="{key}layer" transform="translate({dx} {dy})">')
+            self.parts.append(f'<defs><clipPath id="{key}clip"><rect {box}/></clipPath>')
+            transform = f'translate({-dx} {-dy})'
+            if isinstance(effect, Reflection):
+                region = x+dx, y+dy-h, x+dx+w, y+dy
+                self.parts.append(
+                    f'<linearGradient id="{key}fade" x2="0%" y2="100%">'
+                    f'<stop stop-color="white" stop-opacity="{effect.opacity}"/>'
+                    '<stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>'
+                    f'<mask id="{key}"><rect {box} fill="url(#{key}fade)"/></mask>')
+                transform = f'translate(0 {2*y}) scale(1 -1) {transform}'
+                attr = "mask"
+            else:
+                lens = _lens(x, y, w, h, effect.strength) if isinstance(effect, LiquidGlass) else ""
+                pad = effect.blur*3
+                region = x+dx-pad, y+dy-pad, x+dx+w+pad, y+dy+h+pad
+                self.parts.append(
+                    f'<filter id="{key}" filterUnits="userSpaceOnUse" x="{x-pad}" y="{y-pad}" '
+                    f'width="{w+2*pad}" height="{h+2*pad}" color-interpolation-filters="sRGB">'
+                    f'<feGaussianBlur stdDeviation="{effect.blur}" result="base"/>{lens}</filter>')
+                attr = "filter"
+            # Não encadeie filtros de painéis que não atingem a região de leitura.
+            left, top, right, bottom = region
+            refs = "".join(
+                f'<use xlink:href="#{name}"/>' for name, bounds in self.layers
+                if bounds is None or (bounds[0] < right and bounds[2] > left
+                                      and bounds[1] < bottom and bounds[3] > top))
+            self.parts.append(
+                f'</defs><g clip-path="url(#{key}clip)"><g {attr}="url(#{key})">'
+                f'<g xmlns:xlink="http://www.w3.org/1999/xlink" transform="{transform}">'
+                f'{refs}</g></g></g></g>')
+            self.layers.append((key+"layer", (x+dx, y+dy, x+dx+w, y+dy+h)))
+            self.layer_start = len(self.parts)
+            for u, v in self.groups:
+                self.parts.append(f'<g transform="translate({u} {v})">')
+            return
+        tag = "radialGradient" if effect.radial else "linearGradient"
+        coords = ""
+        if isinstance(effect, PointerGloss):
+            cx, cy = effect.center
+            coords = f'cx="{cx}" cy="{cy}" data-gloss="1"'
+        if not effect.radial:
+            u, v = axis(effect.angle, w, h)
+            coords = (f'gradientUnits="userSpaceOnUse" x1="{x+(w-u)/2}" y1="{y+(h-v)/2}" '
+                      f'x2="{x+(w+u)/2}" y2="{y+(h+v)/2}"')
+        stops = "".join(f'<stop offset="{t}" stop-color="{color}" stop-opacity="{a}"/>'
+                        for t, color, a in effect.stops())
+        if isinstance(effect, Shimmer) and effect.period:
+            stops += (f'<animateTransform attributeName="gradientTransform" type="translate" '
+                      f'from="{-u} {-v}" to="{u} {v}" dur="{effect.period}s" repeatCount="indefinite"/>')
+        self.parts.append(f'<defs><{tag} id="{key}" {coords}>{stops}</{tag}></defs>'
+                          f'<rect {box} fill="url(#{key})"/>')
 
     def title(self, value):
         self.parts.append(f"<title>{escape(value)}</title>")
@@ -53,7 +157,7 @@ class SVG:
             f'<feGaussianBlur stdDeviation="{blur}"/></filter></defs>'
             f'<g filter="url(#{key})">')
         self.overlay(x, y, width, height, fill, radius, opacity)
-        self.pop()
+        self.parts.append("</g>")
 
     def rect(self, x, y, width, height, fill, radius, stroke, thickness):
         border = f' stroke="{escape(stroke)}" stroke-width="{thickness}"' if stroke else ""
@@ -112,6 +216,29 @@ def render(drawing, font=None):
     body = "".join(target.parts)
     if font is None:
         return body
+    if 'data-gloss="1"' in body:
+        body += """<script><![CDATA[
+        (() => {
+            const svg = document.currentScript?.ownerSVGElement || document.documentElement;
+            for (const g of svg.querySelectorAll('[data-gloss]')) {
+                const box = g.parentNode.nextElementSibling;
+                const origin = [g.getAttribute('cx'), g.getAttribute('cy')];
+                function update(e) {
+                    let [u,v] = origin;
+                    if(e.type === 'pointermove'){
+                        const p = new DOMPoint(e.clientX,e.clientY).matrixTransform(box.getScreenCTM().inverse());
+                        const b = box.getBBox();
+                        const x = (p.x-b.x)/b.width, y = (p.y-b.y)/b.height;
+                        if(x>=0 && x<=1 && y>=0 && y<=1) [u,v]=[x,y];
+                    }
+                    g.setAttribute('cx',u);
+                    g.setAttribute('cy',v);
+                }
+                svg.addEventListener('pointermove',update);
+                svg.addEventListener('pointerleave',update);
+            }
+        })();
+        ]]></script>"""
     w, h = drawing.width, drawing.height
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" '
             f'width="{w}" height="{h}" font-family="Cantarell, {escape(font)}, sans-serif">'

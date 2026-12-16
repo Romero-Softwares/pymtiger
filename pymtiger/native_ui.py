@@ -64,6 +64,8 @@ class Window(Editor):
         self.collapsed = {}
         self.folder = ""
         self.option_index = 0
+        self.static_pixels = {}
+        self.effect_start = monotonic()
         self.reduce_motion = False
         self.page_start = None
         self.popup = None
@@ -222,6 +224,9 @@ class Window(Editor):
             self.refresh(reuse=not self.session._listeners)
             return True
         if hit == self.hover:
+            if self.dynamic_gloss:
+                self.refresh(reuse=True)
+                return True
             return False
         old, self.hover = self.hover, hit
         changed = old and self.session.emit(self.control(old), "leave")
@@ -263,7 +268,7 @@ class Window(Editor):
                 self.open = None
         self.boxes = {}
         d = self.frame = Drawing(self.width, self.height, pixel_font=s.app.pixel_font)
-        d.rect(0, 0, self.width, self.height, BG)
+        d.effect(0, 0, self.width, self.height, s.app.effects, fill=BG)
         self.header = 56 if s.app.sidebar else 0
         self.capacity = max(1, (self.height - 84) // 44)
         self.rail = 204 if self.header and self.width >= 720 and 1 < len(s.app.pages) <= self.capacity else 0
@@ -285,8 +290,9 @@ class Window(Editor):
                 d.shadow(left + inset, y + (4 if raised else 2),
                          width - 2 * inset, 38, "#000000", 0.18 if raised else 0.10,
                          radius=9, blur=2 if raised else 1)
-            d.rect(left, y, width, 38, fill,
-                   9, BLUE if active else LINE, 2 if active else 1)
+            effects = self.control(key).effects if key[0] == "a" and enabled else None
+            d.effect(left, y, width, 38, effects, 9, fill=fill,
+                     stroke=BLUE if active else LINE, thickness=2 if active else 1)
 
         def caption(key, label, left, width, color):
             icon = self.control(key).icon
@@ -471,10 +477,41 @@ class Window(Editor):
                 d.text(left+10, top+21, fit(tip, width-20, 14), WHITE)
         if s.dialog:
             self.draw_dialog(s.dialog)
+        self.update_effects()
         hit = self.hit_test(*self.mouse_position) if self.mouse_position else None
         if hit != self.hover:
             self.hover = hit
             self.refresh(reuse=True)
+
+    def update_effects(self):
+        from .effects import PointerGloss, Shimmer
+        from dataclasses import replace
+        d = self.frame
+        elapsed = monotonic() - self.effect_start
+        self.shimmer = False
+        self.dynamic_gloss = False
+        for index, cmd in enumerate(d.commands):
+            if cmd.operation != "effect":
+                continue
+            effect = cmd.args[-1]
+            if isinstance(effect, PointerGloss) or (isinstance(effect, Shimmer) and effect.period):
+                if not hasattr(d, "dynamic_start"):
+                    d.dynamic_start = index
+                    d.static_pixels = self.static_pixels
+            if isinstance(effect, PointerGloss):
+                self.dynamic_gloss = True
+                if self.mouse_position:
+                    x, y, w, h, radius, effect = cmd.args
+                    u, v = self.mouse_position
+                    if x <= u <= x+w and y <= v <= y+h:
+                        gloss = replace(effect, center=((u-x)/w, (v-y)/h))
+                        d.commands[index] = replace(cmd, args=(*cmd.args[:-1], gloss))
+            elif isinstance(effect, Shimmer):
+                if effect.period and not self.reduce_motion:
+                    self.shimmer = True
+                    phase = (effect.phase + elapsed/effect.period) % 1
+                    current = replace(effect, phase=phase, period=None)
+                    d.commands[index] = replace(cmd, args=(*cmd.args[:-1], current))
 
     def draw_dialog(self, dialog):
         fit = self.fit
@@ -545,7 +582,7 @@ class Window(Editor):
             self.toast_until = None
             self.refresh(reuse=True)
             return True
-        if self.page_start is not None:
+        if self.page_start is not None or self.shimmer:
             self.refresh(reuse=True)
             return True
         return False
@@ -808,15 +845,36 @@ class Window(Editor):
         self.refresh()
 
 
+class CanvasWindow(Window):
+    def __init__(self, drawing, title):
+        from .ui import App, Page
+        self.width, self.height = drawing.width, drawing.height
+        self.content = tuple(drawing.flattened())
+        super().__init__(App(title, Page(title), hover_ms=0))
+
+    def refresh(self, *, reuse=False):
+        super().refresh(reuse=reuse)
+        self.boxes.clear()
+        self.frame.commands.clear()
+        self.frame.rect(0, 0, self.width, self.height, self.background)
+        self.frame.commands.extend(self.content)
+        self.update_effects()
+
+
 def run(app):
+    return show_window(Window(app))
+
+
+def show_window(view):
+    app = view.session.app
     if sys.platform == "win32":
         from .win32_ui import show
-        return show(Window(app))
+        return show(view)
     if sys.platform.startswith("linux"):
         import os
         if os.getenv("WAYLAND_DISPLAY") and not os.getenv("DISPLAY"):
             from .wayland import show
-            return show(Window(app))
+            return show(view)
         from .x11 import run
-        return run(app, view=Window(app))
+        return run(app, view=view)
     raise RuntimeError("Desktop disponível em Windows e Linux X11. Use target='web' neste sistema.")

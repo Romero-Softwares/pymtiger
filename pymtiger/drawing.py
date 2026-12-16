@@ -18,8 +18,37 @@ class Drawing:
         self.height = height
         self.commands = []
 
+    def show_pc(self, title="PyMTiger"):
+        """Exibe o desenho em janela local, sem exportar arquivos."""
+        from .native_ui import CanvasWindow, show_window
+        return show_window(CanvasWindow(self, title))
+
+    def flattened(self, dx=0, dy=0, commands=None):
+        """Traduz grupos para coordenadas da janela nativa."""
+        for cmd in self.commands if commands is None else commands:
+            op, args = cmd.operation, cmd.args
+            if op == "group":
+                x, y, children = args
+                yield from self.flattened(dx+x, dy+y, children)
+            elif op == "raw_svg":
+                raise ValueError("Fragmentos SVG exigem o exportador SVG")
+            elif not dx and not dy:
+                yield cmd
+            elif op in ("line", "bezier", "polygon"):
+                points = tuple((x+dx, y+dy) for x, y in args[0])
+                yield Command(op, (points, *args[1:]))
+            elif op == "segment":
+                x, y, u, v = args[:4]
+                yield Command(op, (x+dx, y+dy, u+dx, v+dy, *args[4:]))
+            else:
+                yield Command(op, (args[0]+dx, args[1]+dy, *args[2:]))
+
     def add(self, operation, *args):
         self.commands.append(Command(operation, args))
+
+    def effect(self, x, y, width, height, effects, radius=0, **style):
+        from .effects import apply
+        apply(self, x, y, width, height, effects, radius, **style)
 
     def text(self, x, y, value, color, size=14, anchor="start", weight=600):
         if self.pixel_font:

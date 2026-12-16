@@ -1,0 +1,189 @@
+from math import isfinite, radians
+from re import fullmatch
+
+from .effects import Material3D
+from .scene import Light3D, _rotate, _scale, _vector
+
+
+def _rgb(color):
+    if not fullmatch("#[0-9a-fA-F]{6}", color):
+        raise ValueError("Cor exige #RRGGBB")
+    return [(c/255)**2.2 for c in bytes.fromhex(color[1:])]
+
+
+def _geometry(scene):
+    models, triangles = [], []
+    for model in scene.models:
+        scale = _scale(model.scale)
+        rotate = _rotate(model.rotation)
+        origin = _vector(model.position)
+        mat = model.material or Material3D()
+        radius = model.mesh.sphere_radius
+        start = len(triangles)
+        if radius and len(set(scale)) == 1:
+            radius *= scale[0]
+        else:
+            radius = 0
+            points = []
+            for point in model.mesh.vertices:
+                offset = rotate(tuple(a*b for a, b in zip(point, scale)))
+                points.append([a+b for a, b in zip(origin, offset)])
+            for face in model.mesh.faces:
+                for j in range(1, len(face)-1):
+                    a, b, c = (points[k] for k in (face[0], face[j], face[j+1]))
+                    triangles.append([*a, 0, *b, 0, *c, 0, 0, 0, 0, 0])
+        models.append([*origin, radius, *_rgb(model.color), mat.metallic,
+                       mat.roughness, mat.transmission, mat.ior, mat.reflectivity,
+                       start, len(triangles), mat.gloss, 0])
+    lights = []
+    for light in scene.lights:
+        if not isinstance(light, Light3D):
+            raise TypeError("Use Light3D")
+        lights.append([*light.position, light.intensity, *_rgb(light.color), 0] + [0]*8)
+    return models + lights + triangles
+
+
+def configuration(scene, width, height, bounces, shadows, animate):
+    if any(type(v) is not int or not 1 <= v <= 4096 for v in (width, height)):
+        raise ValueError("Dimensão entre 1 e 4096")
+    if type(bounces) is not int or not 0 <= bounces <= 8:
+        raise ValueError("Use de 0 a 8 raios secundários por caminho")
+    distance = 5 if scene.distance is None else scene.distance
+    if not isfinite(distance) or distance <= 0:
+        raise ValueError("Distância inválida")
+    rows = _geometry(scene)
+    config = dict(rows=rows or [[0]*16], models=len(scene.models), lights=len(scene.lights),
+                  yaw=radians(scene.yaw), pitch=radians(scene.pitch), distance=distance,
+                  bounces=bounces, shadows=bool(shadows), animate=bool(animate))
+    return config
+
+
+VERTEX = r"""
+void main(){
+    vec2 p=vec2(gl_VertexID==1?3.0:-1.0,gl_VertexID==2?3.0:-1.0);
+    gl_Position=vec4(p,0.,1.);
+}"""
+FRAGMENT = r"""
+precision highp float;
+precision highp int;
+uniform highp sampler2D scene;
+uniform vec3 camera;
+uniform float angle;
+uniform bool shadows;
+out vec4 pixel;
+const int objects=${cfg.models}, lights=${cfg.lights};
+const float eps=.0003;
+vec4 row(int i,int j){return texelFetch(scene,ivec2(j,i),0);}
+mat2 rot(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
+
+// Distância mais curta, com limite até a fonte nos raios de sombra.
+int hit(vec3 o,vec3 d,inout float limit,out vec3 normal){
+    int id=-1;
+    normal=vec3(0);
+    for(int i=0;i<objects;i++){
+        vec4 ball=row(i,0);
+        if(ball.w>0.){
+            vec3 q=o-ball.xyz;
+            float b=dot(q,d), delta=b*b-dot(q,q)+ball.w*ball.w;
+            if(delta<0.) continue;
+            float t=-b-sqrt(delta);
+            if(t<eps) t=-b+sqrt(delta);
+            if(t>eps && t<limit){
+                limit=t;
+                normal=normalize(q+t*d);
+                id=i;
+            }
+        }else{
+            ivec2 bounds=ivec2(row(i,3).xy)+objects+lights;
+            for(int j=bounds.x;j<bounds.y;j++){
+                vec3 a=row(j,0).xyz, e=row(j,1).xyz-a, f=row(j,2).xyz-a;
+                vec3 p=cross(d,f), q=o-a, r=cross(q,e);
+                float det=dot(e,p);
+                if(abs(det)<1e-8) continue;
+                float u=dot(q,p)/det,v=dot(d,r)/det,t=dot(f,r)/det;
+                if(u>=0. && v>=0. && u+v<=1. && t>eps && t<limit){
+                    limit=t;
+                    normal=normalize(cross(e,f));
+                    id=i;
+                }
+            }
+        }
+    }
+    return id;
+}
+vec3 sky(vec3 d){
+    return mix(vec3(.018,.028,.056),vec3(.5,.72,1.),pow(max(0.,d.y*.5+.5),2.));
+}
+vec3 fresnel(vec3 f0,float c){
+    return f0+(1.-f0)*pow(clamp(1.-c,0.,1.),5.);
+}
+float smith(float c,float k){return c/(c*(1.-k)+k);}
+vec3 trace(vec3 o,vec3 d){
+    vec3 result=vec3(0), weight=vec3(1);
+    for(int bounce=0;bounce<=${cfg.bounces};bounce++){
+        float t=1e15;
+        vec3 n;
+        int id=hit(o,d,t,n);
+        if(id<0) return result+weight*sky(d);
+        bool entering=dot(n,d)<0.;
+        if(!entering) n=-n;
+        vec3 p=o+t*d;
+        vec4 base=row(id,1), mat=row(id,2);
+        float rough=max(.045,mat.x), metal=base.w, trans=mat.y*(1.-metal);
+        float nv=max(.0001,-dot(n,d)), f=(mat.z-1.)/(mat.z+1.);
+        vec3 f0=mix(vec3(f*f),base.rgb,metal);
+        vec3 diffuse=base.rgb*(1.-metal)*(1.-mat.y);
+        vec3 radiance=.055*diffuse;
+        for(int i=objects;i<objects+lights;i++){
+            vec4 light=row(i,0);
+            if(i==objects) light.xz=rot(angle)*light.xz;
+            vec3 delta=light.xyz-p;
+            float dist=max(eps,length(delta));
+            vec3 l=delta/dist;
+            float nl=dot(n,l);
+            if(nl<=0.) continue;
+            float visibility=1.;
+            if(shadows){
+                vec3 unused;
+                float end=dist-eps;
+                int blocker=hit(p+n*eps,l,end,unused);
+                if(blocker>=0) visibility=row(blocker,2).y*(1.-row(blocker,1).w);
+            }
+            // Cook-Torrance com GGX, Smith e Fresnel de Schlick.
+            vec3 h=normalize(l-d);
+            float nh=max(0.,dot(n,h)), a2=rough*rough*rough*rough;
+            float den=nh*nh*(a2-1.)+1.;
+            float D=a2/(3.141593*den*den), k=(rough+1.)*(rough+1.)/8.;
+            vec3 F=fresnel(f0,dot(h,l));
+            vec3 spec=D*smith(nl,k)*smith(nv,k)*F/(4.*nl*nv);
+            vec3 incoming=row(i,1).rgb*light.w/(dist*dist);
+            radiance+=visibility*incoming*nl*((1.-F)*diffuse/3.141593+spec*row(id,3).z);
+        }
+        result+=weight*radiance;
+        vec3 reflected=reflect(d,n);
+        vec3 F=fresnel(f0,nv);
+        vec3 through=refract(d,n,entering?1./mat.z:mat.z);
+        if(trans>0. && dot(through,through)>.01){
+            result+=weight*F*sky(reflected);
+            weight*=(1.-F)*trans*(entering?base.rgb:vec3(1));
+            d=through;
+        }else{
+            weight*=trans>0.?vec3(1):mix(F,base.rgb,mat.w*(1.-metal))*(1.-rough*rough);
+            d=reflected;
+        }
+        if(max(weight.r,max(weight.g,weight.b))<.002) return result;
+        o=p+d*(eps*2.);
+    }
+    return result+weight*sky(d);
+}
+void main(){
+    vec2 size=vec2(${canvas.width}.0,${canvas.height}.0);
+    vec2 uv=(2.*gl_FragCoord.xy-size)/size.y;
+    vec3 o=vec3(0,0,camera.z), d=normalize(vec3(uv,-2.25));
+    o.yz=rot(-camera.y)*o.yz;
+    d.yz=rot(-camera.y)*d.yz;
+    o.xz=rot(camera.x)*o.xz;
+    d.xz=rot(camera.x)*d.xz;
+    vec3 c=trace(o,d);
+    pixel=vec4(pow(c/(1.+c),vec3(1./2.2)),1.);
+}"""
