@@ -1,25 +1,15 @@
-# PyMTiger 0.5.0b1
-
-PyMTiger é uma biblioteca livre da **MTD Softwares**, distribuída sob a [licença MIT](LICENSE).
+# PyMTiger
 
 Crie interfaces para Windows, Linux e navegador local com controles desenhados
 pela PyMTiger. A biblioteca também inclui gráficos vetoriais, cenas 3D e painéis
-de telemetria. Requer Python 3.10 ou superior. A API ainda pode mudar durante o beta.
-
-![Controlador MIDI Pulse 16 modelado em 3D na PyMTiger](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/3d/studio.png)
-
-Execute `python exemplo_studio.py` para girar o controlador, separar as peças e trocar a paleta. Veja também os [exemplos de xadrez e armazenamento](#telas-e-modelos-3d).
+de telemetria. Use Python 3.10 ou superior.
 
 ## Instalação e primeiro aplicativo
 
-Após a publicação no PyPI, instale esta versão com
-
 ```console
-python -m pip install pymtiger==0.5.0b1
+python -m pip install pymtiger==0.5.0b2
 ```
 
-Para testar antes da publicação, use `python -m pip install .` na raiz do
-[repositório](https://github.com/Romero-Softwares/pymtiger), onde ficam os exemplos.
 Salve o código abaixo em `ola.py` e execute `python ola.py`.
 
 ```python
@@ -40,7 +30,10 @@ if __name__ == "__main__":
 Abra http://127.0.0.1:8000/, digite seu nome e clique em **Saudar**.
 Encerre com Ctrl+C. Use `app.run("desktop")` para abrir uma janela local.
 No Linux com X11, instale as bibliotecas do sistema X11, Cairo e librsvg.
-Wayland direto e acessibilidade ainda são experimentais.
+
+## Exemplos de uso
+
+Os scripts citados a seguir estão no [repositório de exemplos](https://github.com/Romero-Softwares/pymtiger/tree/v0.5.0b2). Baixe o projeto e execute os comandos na pasta que contém os arquivos `exemplo_*.py`.
 
 ## Ícones vetoriais próprios
 
@@ -218,17 +211,19 @@ a interface exibe a mensagem, preserva os campos e descarta as mudanças
 no estado. Efeitos externos da função não são revertidos. Uma ação bem-sucedida
 ou a troca de página restaura os valores iniciais dos campos.
 
-O servidor de desenvolvimento usa formulários HTML e cookies, sem JavaScript.
+O servidor local usa formulários HTML e cookies, sem JavaScript.
 `app.wsgi()` cria o aplicativo WSGI. As sessões em memória expiram após
 uma hora de inatividade, com limite de 256 por processo. Reiniciar perde os
 dados. Abas do mesmo navegador compartilham a sessão. Esta prévia é para
 uso local, sem autenticação ou armazenamento permanente.
 
-## Motor vetorial
-
-Biblioteca gráfica para aplicações, cenas 3D e supervisão industrial em Python 3.10+, sem dependências obrigatórias. Os componentes registram operações de desenho em Python. O renderizador padrão gera SVG. A visualização interativa usa o navegador local, sem JavaScript. [Roteiro de desenvolvimento](ROTEIRO.md).
-
 ## Telas e modelos 3D
+
+### Controlador MIDI
+
+![Controlador MIDI Pulse 16 modelado em 3D na PyMTiger](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/3d/studio.png)
+
+Execute `python exemplo_studio.py` para girar o controlador, separar as peças e trocar a paleta.
 
 ### Coleção de xadrez
 
@@ -334,11 +329,11 @@ app.run()
 
 O cálculo em Python usa iluminação por face e ordenação pela profundidade média. Malhas que se cruzam ou faces extensas podem aparecer na ordem errada. Prefira modelos pequenos. Superfícies personalizadas de `Drawing.replay` precisam implementar `polygon(points, fill, stroke)` para cenas 3D.
 
+## Painéis e telemetria
+
 ![Amostra do painel](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/preview.png)
 
-## Instalação e uso
-
-Execute `python exemplo_processos.py` para simular abastecimento e transporte. No Windows, instale `python -m pip install ".[qt]"` e execute `python exemplo_processos.py --backend qt`. No Linux com X11, use `python3 exemplo_processos.py --backend x11`. A API da versão 0.2 continua disponível. O módulo opcional `pymtiger.qt` requer PySide6.
+Execute `python exemplo_motor.py` e selecione **Alarme** ou **Perder sinal** para observar as mudanças no medidor e no gráfico.
 
 ### Componentes e telemetria
 
@@ -358,12 +353,12 @@ queue.drain()
 board.run(queue.drain)
 ```
 
-- Cada grupo começa em nova linha. Use `pump`, `valve`, `motor` ou `pipe`. O seletor percorre opções no navegador e X11. No Qt usa lista suspensa. Registre as ações antes de abrir a janela. Em aplicações Qt existentes, incorpore `pymtiger.qt.Window(board, tick)`. O exemplo permite editar a cor de destaque em memória.
+- Cada grupo começa em nova linha. Use `pump`, `valve`, `motor` ou `pipe`. O seletor percorre opções no navegador e X11. No Qt usa lista suspensa. Registre as ações antes de abrir a janela. Em aplicações Qt existentes, incorpore `pymtiger.qt.Window(board, tick)`.
 - Use uma fila por sinal. Produtores chamam `put`. A interface chama `drain` periodicamente mesmo sem dados. A fila descarta a chegada mais antiga quando cheia e contabiliza em `dropped`. Sem fila, chame `expire()` em cada ciclo. O navegador só executa o ciclo durante consultas.
-- Horários Unix em segundos devem crescer por sinal. Amostras futuras, duplicadas ou anteriores são recusadas. Qualidade `bad`, `uncertain`, valor ausente ou idade maior ou igual a `ttl` geram lacuna. A qualidade padrão é `good`. Consulte `latest` para metadados e `value` para a leitura válida. O gráfico espaça pontos por amostra.
-- O alarme de 90 com histerese 3 permanece até cair abaixo de 87 dentro da escala. Reconhecer mantém o alarme ativo. A mudança de estado limpa o reconhecimento. O registro `events` é limitado por `capacity` e fica em memória. O exemplo simula dados e modos de forma independente.
 
-Na raiz, execute `python -m pip install .`. O pacote funciona sem o arquivo app.py.
+### Exportar um painel em SVG
+
+Salve o código em `motor.py` e execute `python motor.py` para gerar `motor.svg` na pasta atual.
 
 ```python
 from pymtiger import DARK, Dashboard, Gauge, Signal, Trend
@@ -388,278 +383,3 @@ painel.button("Simular alarme", lambda: rpm.push(2900))
 painel.button("Restaurar", lambda: rpm.push(1500))
 painel.run()
 ```
-
-Execute `python app.py` para seis instrumentos com carga ajustável. Pare com Ctrl+C. A página solicita atualização a cada segundo e `run(tick)` chama a função durante as consultas. Sem página aberta não há aquisição contínua. O servidor escuta apenas em loopback. Use somente com dados simulados e callbacks confiáveis.
-
-## Controle liga/desliga (0.3 em desenvolvimento)
-
-Execute `python exemplo_controles.py` ou, no Linux, `python3 exemplo_controles.py --backend x11`. Desligar o simulador congela o histórico e mantém a última leitura visível. Ao religar, a sequência continua da próxima amostra.
-
-```python
-from pymtiger import Dashboard
-
-painel = Dashboard("Controles")
-controle = painel.toggle("Simulador", print, checked=True)
-controle.set_checked(False)  # imprime False
-painel.run()
-```
-
-`painel.toggle` retorna um `Toggle`. Consulte `controle.checked` para ler o estado. O callback opcional recebe um booleano apenas quando o estado muda, inclusive por `set_checked`. A criação não dispara o callback. Use nomes únicos para ações no mesmo painel. A exportação SVG inclui apenas os instrumentos e o cabeçalho.
-
-## Janela Linux experimental (0.3 em desenvolvimento)
-
-Execute `python3 exemplo_solar.py --backend x11` em uma sessão Linux com X11 ou XWayland e DISPLAY configurado. No código, use `painel.run(backend="x11")` ou `painel.run(atualizar, backend="x11")`. O padrão continua sendo o navegador.
-
-A janela usa libX11, Cairo com suporte Xlib, GObject e librsvg 2.46+ pelo ctypes. No Ubuntu, os pacotes são `libx11-6 libcairo2 librsvg2-2` (GObject faz parte de GLib). Não usa servidor HTTP. O painel é dimensionado proporcionalmente e centralizado. As ações aparecem abaixo dos instrumentos.
-
-- Tab e Shift+Tab percorrem os botões. Enter e Espaço ativam o foco.
-- Pressione e solte o botão esquerdo sobre a mesma ação para ativá-la. Esc fecha a janela.
-- O callback periódico roda a cada segundo na thread da janela. Mantenha as operações curtas.
-- O painel solar usa X11. Para aplicações de formulário com `App`, consulte a opção Wayland abaixo.
-
-### Galeria no desktop
-
-Use `python exemplo_galeria.py` ou acrescente `--pixel` para experimentar a fonte própria. Com
-`App(..., pixel_font=True)` ou `Drawing(320, 200, pixel_font=True)`, a PyMTiger mede e desenha
-glifos proporcionais em matriz base 5×7 como retângulos. A fonte usa maiúsculas, minúsculas,
-normalização Unicode NFC, números, acentos do português, setas horizontais, símbolos monetários e
-pontuação básica. Caracteres ausentes aparecem como interrogação. O padrão usa fontes do sistema.
-
-No Linux, `python3 exemplo_galeria.py --wayland` ou `app.run("wayland")` solicita Wayland via SDL2.
-Em Ubuntu use os pacotes `libsdl2-2.0-0`, `libcairo2`, `librsvg2-2` e um plugin de decoração libdecor
-quando o compositor não fornecer bordas. Sem decoração, use Alt+F4 para fechar. O modo desktop
-seleciona Wayland automaticamente apenas com WAYLAND_DISPLAY definido e DISPLAY ausente.
-O desenho usa Cairo/librsvg e a apresentação da textura tenta aceleração com fallback por software.
-Para testar em sessão gráfica use `PYMTIGER_TEST_WAYLAND=1 python3 -m unittest discover -s tests -p test_wayland.py -v`.
-
-### Opções experimentais do desktop
-
-- `python3 exemplo_galeria.py --wayland-direct --pixel` abre a galeria via socket Wayland, xdg-shell e wl_shm. Também disponível em `app.run("wayland-direct")`. Requer Linux, libxkbcommon, Cairo e librsvg. Dispensa SDL2. A área de transferência é interna, sem IME, repetição de teclas ou negociação de escala fracionária. Use `sidebar=True` para exibir os botões de janela.
-- `PYMTIGER_GPU_FRAME=1` ativa OpenCL com `pixel_font=True` em Win32 e nos dois caminhos Wayland. A GPU recebe retângulos, glifos, elipses, polígonos, traços, curvas subdivididas, transparências, sombras e degradês. As sombras usam aproximação por distância. Quadros com SVG bruto ou fonte do sistema seguem o renderizador padrão. X11 mantém Cairo. Se o driver falhar, o desenho continua em CPU.
-- `PYMTIGER_UIA=1` expõe a árvore experimental do Windows com nome, função, limites e foco. Os anúncios de foco independem dessa opção. `PYMTIGER_ATSPI=1` registra a árvore Linux via D-Bus e emite eventos de foco e marcação. Requer sessão AT-SPI ativa, python3-dbus e python3-gi. As árvores omitem o conteúdo dos campos de texto e ainda não implementam todos os padrões de ação e edição dos leitores de tela.
-- `page_ms=160` em `App` define a duração da entrada da página em milissegundos. Use zero para desativar. No Windows a preferência do sistema por menos movimento também é respeitada.
-- A fonte inclui formas gregas, cirílicas e símbolos matemáticos. O editor agrupa acentos, bandeiras, modificadores de pele e sequências emoji com ZWJ. Um grupo editável pode não ter glifo próprio. O indicador ‹ marca o início oculto da linha.
-- `Tabs("tema", "Tema", ("Dia", "Noite"), content={"Dia": Field("nome", "Nome"), "Noite": "Fundo escuro"})` aceita texto, campo ou sequência de campos por aba. Use chaves únicas na página. Os valores permanecem ao alternar. O envio inclui todas as abas e exige preenchimento somente na ativa. Abas aninhadas não são aceitas.
-- No desktop, use + e − na árvore ou setas esquerda e direita para recolher e expandir ramos.
-- `FilePicker("doc", "Documento", "dados", recursive=True)` cria um catálogo inicial. No desktop abra o seletor, use as setas e Enter ou clique em uma pasta. Escolha `../` para voltar. Na web os caminhos continuam em lista plana.
-- `ImageView` lê PPM P3 e PNG RGB/RGBA de 8 bits sem entrelaçamento, até 4 milhões de pixels e 32 MiB. A transparência é composta sobre branco.
-
-## Extensões e migração
-
-Em 0.2, substitua o argumento de janela e o posicionamento manual por `Dashboard("Processo", Gauge(sinal), Tank(nivel), columns=2)`. O tema pertence ao painel. Use DARK, LIGHT ou VIOLET. Para novos ícones, registre uma lista de linhas com pares x,y em uma grade de 20 unidades, por exemplo `ICONS["cruz"] = [(2,10,18,10), (10,2,10,18)]`.
-
-### Lista de desenho em desenvolvimento para 0.3
-
-Execute `python exemplo_solar.py` para explorar o instrumento Bateria e simular sol, nuvens, noite e perda de sinal. O exemplo usa a API abaixo.
-
-```python
-from pymtiger import Instrument
-
-class Indicador(Instrument):
-    def draw(self, parts, theme, color, reading, key):
-        parts.rect(20, 70, 320, 100, theme.background, 8)
-        parts.text(180, 130, reading, color, 32, "middle")
-```
-
-Cada instrumento ocupa 360 × 250 unidades. Reserve a região de x=16 a 344 e y=48 a 234 para o conteúdo. Use `parts.segment(x1, y1, x2, y2, cor)` para uma reta e `parts.line([(x1, y1), (x2, y2)], cor)` para uma sequência de pontos.
-
-`painel.drawing()` captura o quadro atual com largura, altura e comandos. Para implementar outra saída, use `quadro.replay(destino)`. O destino recebe chamadas de desenho na ordem de composição. Os métodos `push(x, y)` e `pop()` deslocam e restauram a origem. Consulte as assinaturas em [svg.py](pymtiger/svg.py). Extensões antigas que usam `parts.append(svg)` ou `parts.extend(fragmentos)` exigem suporte a `raw_svg`. Use somente fragmentos confiáveis.
-
-## Expiração e carga de telemetria
-
-Chame `Inbox.drain()` a cada atualização, mesmo com a fila vazia. Se usar
-`Telemetry` diretamente, chame `expire()` no ciclo do painel. Ao atingir o
-prazo `ttl`, `acknowledge()` também expira a leitura, registra uma única
-transição para **Sem dados** e retorna `False`. Um novo alarme após a
-reconexão exige novo reconhecimento.
-
-Use `fila.stats()` para obter um `InboxStats` imutável. Os campos
-`pending` e `in_flight` contam itens aguardando e itens do lote em curso.
-`peak_pending` registra a ocupação máxima. Os totais acumulados distinguem
-`accepted` (inclui leituras registradas como sem dados), `rejected` (horário
-futuro, repetido ou fora de ordem) e `dropped` (fila cheia ou parte não
-processada de um lote interrompido por exceção). A exceção é propagada.
-Use um único consumidor por sinal.
-
-Na raiz do projeto, execute `python -m tools.carga_telemetria --segundos 30`
-para uma verificação curta ou use `--segundos 3600` para uma hora.
-O ensaio simula 100 sinais a 10 Hz na mesma thread. O JSON informa o tempo
-de criação, enfileiramento e consumo de cada lote em média e no pico.
-O processo retorna código 1 se faltar uma amostra ou se algum lote terminar
-depois do prazo de 100 ms em relação ao cronograma. Os bytes medidos por
-`tracemalloc` cobrem alocações Python após criar as filas em execução isolada.
-Acrescente `--instrumentos 12` para gerar um SVG com 12 componentes
-`Metric` por lote. A média e o pico do SVG são detalhados separadamente
-e estão incluídos no tempo do lote. Aceita de 0 (padrão) a 100 instrumentos.
-O ensaio exclui pintura em tela, rede e aquisição concorrente.
-
-O fluxo `Testes PyMTiger` em GitHub Actions prevê Python 3.10 e 3.13,
-com X11 via Xvfb no Linux e Qt fora da tela no Windows. O acionamento
-manual também executa uma hora de carga com 12 instrumentos no Windows.
-
-## Transições e repintura
-
-Use `App("Painel", Page("Início"), hover_ms=160)` para ajustar a duração
-da transição ao passar o ponteiro. O padrão é 120 ms e zero desativa
-a animação. A opção `hover_curve` aceita `linear`, `ease-in`, `ease-out`
-(padrão) e `ease-in-out`. Windows e Linux X11 interpolam as cores dos
-controles e a posição, largura e opacidade da sombra dos botões de ação.
-A web usa a curva CSS correspondente na sombra e no contorno. Windows e
-web respeitam a preferência por movimento reduzido. No X11, use
-`hover_ms=0` para desativar as transições.
-
-Para desenhar um gradiente linear no motor próprio, use
-
-```python
-from pymtiger.drawing import Drawing
-
-painel = Drawing(320, 80)
-painel.gradient(0, 0, 320, 80, "#1c71d8", "#26a269", horizontal=True)
-painel.overlay(12, 12, 296, 56, "#000000", opacity=0.25, radius=10)
-```
-
-Em SVG, X11 e nos formulários Windows, `overlay` aplica uma cor sobre
-o conteúdo já desenhado. A opacidade varia de 0 (invisível) a 1 (opaco).
-O exemplo escurece o gradiente dentro de um retângulo arredondado.
-
-Para projetar uma sombra, desenhe-a antes do painel, com o deslocamento desejado.
-
-```python
-painel.shadow(12, 16, 296, 56, opacity=0.18, radius=10, blur=2)
-painel.rect(12, 12, 296, 56, "#ffffff", radius=10)
-```
-
-Use coordenadas e dimensões inteiras. O parâmetro `blur` é o desvio padrão
-gaussiano em pixels lógicos, de 0 a 32. Zero mantém a borda nítida.
-Reserve uma margem de três vezes o valor de `blur` em cada lado.
-No Windows, o motor calcula e reutiliza a máscara de transparência.
-Em SVG e X11, o desenho usa o filtro `feGaussianBlur`.
-
-### Gradientes com transparência
-
-O sentido padrão é de cima para baixo. O desenho usa até 64 faixas opacas
-por padrão. Ajuste `steps` de 1 a 256 para controlar a quantidade de
-retângulos. Se houver apenas uma faixa, ela recebe a cor inicial.
-
-Use `steps=None` para um gradiente contínuo em SVG e X11 ou uma amostra
-por pixel lógico do eixo no Windows. A opacidade varia de 0 a 1.
-Se omitir `end_opacity`, toda a área usa `opacity`.
-
-```python
-painel.gradient(0, 0, 320, 80, "#1c71d8", "#26a269",
-                horizontal=True, steps=None, opacity=1, end_opacity=0)
-```
-
-### Efeitos em GPU no Windows (experimental)
-
-Para ativar o cálculo OpenCL das máscaras com `blur >= 8` e dos gradientes
-com `steps=None` e eixo de 512 a 8 milhões de pixels lógicos, defina
-`$env:PYMTIGER_GPU = "1"` no PowerShell antes de iniciar o aplicativo.
-O driver precisa oferecer uma GPU OpenCL. O primeiro efeito elegível pode
-demorar enquanto o driver compila o código. Se a inicialização ou o cálculo
-falhar, a biblioteca registra um aviso e usa a CPU pelo restante do processo.
-O padrão é CPU. Desfoques menores continuam na CPU pelo custo da transferência.
-O motor guarda em cache as máscaras e as faixas BGRA pré-multiplicadas.
-No Windows, o compositor da PyMTiger mistura sobreposições, sombras e
-gradientes suaves diretamente em uma superfície BGRA de 32 bits. Com
-`PYMTIGER_GPU=1`, regiões visíveis de pelo menos 4096 pixels físicos usam
-OpenCL quando disponível. O recorte mantém a posição original da camada.
-No Windows, o rasterizador próprio em CPU desenha retângulos opacos com
-bordas internas, cantos suavizados, linhas, polilinhas e segmentos diretamente
-em BGRA. O tracejado alterna 5 unidades lógicas de traço e 5 de espaço.
-O GDI ainda cuida do texto, da transformação de coordenadas e da cópia
-para a janela. O Linux continua usando o caminho SVG/X11.
-Para exigir uma GPU real nos testes, defina `$env:PYMTIGER_TEST_GPU = "1"`.
-
-### Formas vetoriais em Drawing
-
-```python
-from pymtiger.drawing import Drawing
-
-painel = Drawing(180, 60)
-painel.circle(20, 30, 12, "#1c71d8")
-painel.ellipse(60, 30, 18, 10, "#26a269")
-painel.polygon([(88, 42), (102, 16), (116, 42)], "#f5c211", "#a76c00", 2)
-painel.bezier([(128, 38), (140, 4), (156, 56), (172, 22)], "#613583", 2)
-```
-
-O círculo e a elipse recebem o centro e os raios em unidades lógicas.
-O polígono fecha automaticamente e usa a regra par-ímpar. Use `fill=None`
-com `stroke` para desenhar apenas o contorno. A curva recebe três pontos
-para Bézier quadrática ou quatro para cúbica, incluindo início e fim.
-O Windows rasteriza essas formas em CPU. A saída SVG preserva os vetores.
-
-
-No Windows, mudanças locais de retângulos, como o destaque de um campo,
-usam um bitmap temporário limitado à área invalidada. Alterações de texto,
-mudanças na quantidade de comandos e redimensionamentos usam pintura
-completa. A lista de desenho ainda é gerada para cada mudança de estado.
-Nos formulários X11, o Cairo limita a pintura à região alterada. Antes de
-gerar o SVG, o motor descarta retângulos, faixas de gradiente, sobreposições
-e sombras fora dessa região, considerando bordas e desfoque. Textos são
-preservados. Grupos e fragmentos SVG personalizados mantêm o documento
-completo para preservar referências entre elementos. Ao reexibir ou redimensionar
-a janela, a pintura é completa. Os painéis da API anterior mantêm o
-desenho integral.
-
-## Galeria de controles
-
-Execute `python exemplo_galeria.py` no desktop ou `python exemplo_galeria.py --web`
-para usar o navegador local. Em Aparência, escolha o tema e a cor e pressione
-Aplicar. O menu Arquivo oferece a mesma ação. Clique com o botão direito para
-abrir o menu de contexto. Na web, use Mais opções.
-
-Os controles ficam em `pymtiger.ui` e aceitam `tooltip="Texto de ajuda"`.
-Declare os campos em `Page(fields=...)` ou dentro de `Grid`.
-
-| Componente | Comportamento |
-| --- | --- |
-| Switch | Valor booleano |
-| RadioButton, Tabs | Seleção única. Tabs é um seletor segmentado. Use Page para alternar conteúdo |
-| TreeView | Caminhos separados por /, com níveis sempre expandidos |
-| Slider, ProgressBar | Inteiros com minimum, maximum e step. O formulário entrega strings. ProgressBar é somente leitura |
-| DatePicker, Calendar | Data ISO, setas por dia ou semana e botões de mês |
-| TextArea | Enter insere linha. A janela exibe até cinco linhas por vez |
-| ColorPicker | Paleta configurável com cores hexadecimais |
-| FilePicker | Lista os nomes dos arquivos regulares da pasta fornecida na criação. Sem subpastas ou upload. Na web esses nomes ficam visíveis aos clientes |
-| ImageView | Miniaturas PPM P3 com até 96 pixels no maior eixo antes da ampliação |
-| VectorView | Recebe uma função de desenho com argumentos drawing, x, y, largura e altura |
-
-Use `menus=MenuBar(Arquivo=(salvar,))` e `context=ContextMenu(salvar)` com
-objetos Action. A ação pode retornar `Toast("Salvo")` para exibir um aviso
-durante três segundos. Esc fecha o menu. As setas percorrem as opções.
-
-No desktop, Shift com setas seleciona texto. Ctrl+A/C/X/V/Z/Y seleciona tudo,
-copia, recorta, cola, desfaz e refaz. O Windows integra a área de transferência
-do sistema. No X11, a cópia é interna ao processo e a entrada UTF-8 depende do
-método de entrada XIM. Arrastar de um campo para outro copia o valor textual
-inteiro para o destino editável e permite desfazer.
-
-### Estado e janelas
-
-```python
-from pymtiger.ui import Action, App, Page, TextArea, Toast
-
-def salvar(estado, valores):
-    estado.update(valores)
-    return Toast("Salvo")
-
-pagina = Page("Notas", fields=(TextArea("texto", "Texto", remember=True),),
-              actions=(Action("Salvar", salvar),))
-app = App("Caderno", pagina, storage="notas.json")
-if __name__ == "__main__":
-    app.run()
-```
-
-O arquivo JSON é opcional. A substituição ocorre após a confirmação da ação.
-Com remember=True o campo recupera o valor da chave correspondente no estado.
-Use um arquivo por sessão independente. Escritas concorrentes no mesmo arquivo
-não são combinadas. Para abrir outra janela, use `outra_app.open_window()`
-dentro da proteção de entrada do exemplo. No Windows a janela usa outra thread.
-No Linux usa um processo spawn e requer funções e objetos serializáveis.
-
-## Validação
-
-Execute `python exemplo_motor.py` para testar a biblioteca isoladamente, sem recarga automática. Selecione **Atenção**, **Alarme**, **Perder sinal** e **Carga normal**. Confira o estado no cabeçalho e no medidor. A perda de sinal abre uma lacuna na curva. Encerre com Ctrl+C.
-
-`python -m unittest discover -s tests -v` funciona sem monitor. Para incluir a janela real no Linux, use `PYMTIGER_TEST_X11=1 python3 -m unittest discover -s tests -v`. O teste envia eventos apenas à janela criada pelo exemplo e fecha com Esc. Os exemplos usam dados simulados.

@@ -1,4 +1,6 @@
-include app.py exemplo_*.py ROTEIRO.md
+include app.py exemplo_*.py
+exclude ROTEIRO.md
+include docs/3d/*.png
 include tools/*.py
 include tests/*.py
 include preview.png preview.svg
