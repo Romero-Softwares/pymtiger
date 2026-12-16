@@ -1,5 +1,10 @@
 name: Testes PyMTiger
-"on": [push, pull_request, workflow_dispatch]
+"on":
+  push:
+  pull_request:
+  workflow_dispatch:
+  release:
+    types: [published]
 permissions:
   contents: read
 jobs:
@@ -11,6 +16,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+      - name: Conferir tag da release
+        if: github.event_name == 'release'
+        run: |
+          python - <<'PY'
+          import os, tomllib
+          with open("pyproject.toml", "rb") as f:
+              version = tomllib.load(f)["project"]["version"]
+          if os.environ["GITHUB_REF_NAME"] != f"v{version}":
+              raise SystemExit(f"A tag deve ser v{version}")
+          PY
       - run: python -m pip install build twine
       - run: python -m build
       - run: python -m twine check --strict dist/*
@@ -20,6 +35,28 @@ jobs:
           .venv/bin/python -m pip install --no-index dist/*.whl
           .venv/bin/python -m pip check
           .venv/bin/python -I tools/conferir_pacote.py
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'release'
+        with:
+          name: distribuicoes
+          path: dist/
+          if-no-files-found: error
+  publicar:
+    if: github.event_name == 'release' && github.event.action == 'published' && github.repository == 'Romero-Softwares/pymtiger'
+    needs: [distribuicao, suite]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/pymtiger/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: distribuicoes
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
   suite:
     strategy:
       fail-fast: false
