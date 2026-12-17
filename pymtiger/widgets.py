@@ -5,16 +5,7 @@ from .svg import render
 from .core import DARK
 from .process import fit
 
-# Traços vetoriais em uma grade de 20 unidades.
-ICONS = {
-    "pulse": [(1, 10, 5, 10, 8, 2, 12, 18, 15, 10, 19, 10)],
-    "flow": [(1, 6, 15, 6, 11, 2), (19, 14, 5, 14, 9, 18)],
-    "heat": [(7, 12, 7, 4, 10, 1, 13, 4, 13, 12, 15, 16, 12, 19, 8, 19, 5, 16, 7, 12),
-             (10, 9, 10, 16)],
-    "level": [(2, 2, 2, 18, 18, 18, 18, 2), (5, 10, 8, 8, 12, 11, 15, 9)],
-    "motor": [(4, 5, 16, 5, 16, 15, 4, 15, 4, 5), (16, 10, 20, 10), (1, 18, 18, 18)],
-    "trend": [(1, 16, 7, 8, 11, 12, 19, 3), (12, 3, 19, 3, 19, 10)],
-}
+from .icons import ICONS, validate_icon
 
 
 class Instrument:
@@ -22,8 +13,7 @@ class Instrument:
 
     def __init__(self, signal, *, icon="pulse", effects=None):
         self.effects = effects
-        if icon not in ICONS:
-            raise ValueError(f"Ícone desconhecido: {icon}")
+        validate_icon(icon)
         self.signal = signal
         self.icon = icon
 
@@ -41,8 +31,7 @@ class Instrument:
         parts.add("title", f"{name} • {reading} {s.unit} • {s.state}")
         parts.effect(1, 1, 358, 248, self.effects, 14, fill=theme.panel, stroke=theme.line)
         icon = Drawing(20, 20)
-        for path in ICONS[self.icon]:
-            icon.line(zip(path[::2], path[1::2]), color, 2)
+        icon.icon(0, 0, self.icon, color)
         parts.group(18, 15, icon)
         parts.text(47, 30, title, theme.text, 15)
         parts.text(342, 30, s.state, color, 13, "end")

@@ -128,6 +128,12 @@ class Drawing:
         if rx and ry:
             self.add("ellipse", x, y, rx, ry, fill)
 
+    def image(self, x, y, width, height, picture):
+        from .picture import Picture
+        if not isinstance(picture, Picture):
+            picture = Picture(picture)
+        picture.draw(self, x, y, width, height)
+
     def icon(self, x, y, name, color, size=20):
         """Desenha um símbolo a partir do canto superior esquerdo."""
         draw_icon(self, x, y, name, color, size)

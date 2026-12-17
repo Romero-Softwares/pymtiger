@@ -81,7 +81,9 @@ class Grid:
 
 
 class Card:
-    def __init__(self, title, value, detail="", *, effects=None):
+    def __init__(self, title, value, detail="", *, effects=None, image=None):
+        from .picture import Picture
+        self.image = image if image is None or isinstance(image, Picture) else Picture(image)
         self.effects = effects
         self.title, self.value, self.detail = title, value, detail
 
@@ -89,6 +91,10 @@ class Card:
         if w < 90 or h < 104:
             raise ValueError("Card exige pelo menos 90 × 104")
         frame.effect(x, y, w, h, self.effects, 14, fill=t.panel)
+        if self.image is not None:
+            size = min(w/3, h-24)
+            self.image.draw(frame, x+w-size-12, y+(h-size)/2, size, size)
+            w -= size
         for offset, label, size, color in (
             (27, self.title, 14, t.accent), (h/2+10, self.value, 25, t.text),
             (h-16, self.detail, 14, t.muted)

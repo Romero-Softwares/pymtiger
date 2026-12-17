@@ -3,7 +3,7 @@ import struct
 import zlib
 
 
-def decode(data):
+def decode(data, *, rgba=False):
     if not data.startswith(b"\x89PNG\r\n\x1a\n"):
         raise ValueError("Assinatura PNG inválida")
     offset = 8
@@ -60,7 +60,12 @@ def decode(data):
                 else:
                     delta = (0, a, b, (a+b)//2)[kind]
                 row[i] = (byte + delta) & 255
-        if channels == 3:
+        if rgba and channels == 3:
+            expanded = bytearray(b"\xff" * (4 * width))
+            for c in range(3):
+                expanded[c::4] = row[c::3]
+            rgb.extend(expanded)
+        elif rgba or channels == 3:
             rgb.extend(row)
         else:
             for i in range(0, stride, 4):

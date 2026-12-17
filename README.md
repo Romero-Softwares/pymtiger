@@ -7,7 +7,7 @@ de telemetria. Use Python 3.10 ou superior.
 ## Instalação e primeiro aplicativo
 
 ```console
-python -m pip install pymtiger==0.5.0b5
+python -m pip install pymtiger==0.5.0b6
 ```
 
 Salve o código abaixo em `ola.py` e execute `python ola.py`.
@@ -159,6 +159,36 @@ Os símbolos acompanham a cor do texto. No desktop, botões com menos de
 Em um `Drawing`, use `painel.icon(12, 8, "search", "#3584e4", size=24)`.
 As coordenadas indicam o canto superior esquerdo e o tamanho padrão é 20.
 Consulte `pymtiger.icons.ICON_NAMES` para listar os símbolos disponíveis.
+
+### Catálogo e imagens locais
+
+Consulte a [galeria de ícones](docs/icones.svg) ou use `ICON_GROUPS["business"]`
+para listar os nomes por categoria. Use os mesmos nomes em instrumentos,
+ações, páginas e janelas. Para um símbolo específico do seu programa,
+passe a `icon=` um `Icon` com uma ou mais polilinhas na grade de 0 a 24.
+
+```python
+from pymtiger import Card, Dashboard, Drawing, Icon, Picture, Row, Screen
+from pymtiger.ui import ImageView
+
+marca = Icon([(3, 19), (12, 4), (21, 19)], [(8, 14), (16, 14)])
+foto = Picture("produto.png", fit="cover")
+tela = Screen("Estoque", Row(foto, Card("Produto", "A12", image=foto)))
+tela.save("estoque.svg")
+painel = Dashboard("Catálogo", foto)
+campo = ImageView("produto", "Foto do produto", foto)
+bloco = Drawing(240, 160)
+bloco.image(0, 0, 240, 160, foto)
+bloco.icon(8, 8, marca, "#ffffff", 32)
+```
+
+`Picture` lê arquivo ou bytes uma vez. Aceita PNG RGB/RGBA de 8 bits sem
+entrelaçamento e PPM P3 até 4 milhões de pixels e 32 MiB. Preserva o alfa
+do PNG. O encaixe padrão `contain` mostra tudo, `cover` recorta o centro
+para preencher a área e `stretch` ajusta cada eixo separadamente.
+A amostragem por vizinho mais próximo usa até 192 pontos no maior eixo
+por padrão. Ajuste `resolution` de 1 a 1024. Valores altos em fotografias
+podem gerar muitos comandos de desenho e arquivos SVG grandes.
 
 ## Ícone da janela e diálogos
 

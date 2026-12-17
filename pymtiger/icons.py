@@ -1,5 +1,6 @@
 """Símbolos originais em uma grade de 24 unidades, sem fontes externas."""
 from math import isfinite
+from .icon_catalog import CATALOG
 
 
 # Cada sequência representa um traço independente.
@@ -31,11 +32,40 @@ _STROKES = {
              ((8, 20), (8, 13), (16, 13), (16, 20)), ((9, 4), (9, 8), (14, 8))),
     "search": (((15, 15), (21, 21)),),
 }
+# Traços vetoriais em uma grade de 20 unidades.
+ICONS = {
+    "pulse": [(1, 10, 5, 10, 8, 2, 12, 18, 15, 10, 19, 10)],
+    "flow": [(1, 6, 15, 6, 11, 2), (19, 14, 5, 14, 9, 18)],
+    "heat": [(7, 12, 7, 4, 10, 1, 13, 4, 13, 12, 15, 16, 12, 19, 8, 19, 5, 16, 7, 12),
+             (10, 9, 10, 16)],
+    "level": [(2, 2, 2, 18, 18, 18, 18, 2), (5, 10, 8, 8, 12, 11, 15, 9)],
+    "motor": [(4, 5, 16, 5, 16, 15, 4, 15, 4, 5), (16, 10, 20, 10), (1, 18, 18, 18)],
+    "trend": [(1, 16, 7, 8, 11, 12, 19, 3), (12, 3, 19, 3, 19, 10)],
+}
+
+
+ICON_GROUPS = {"interface": tuple(_STROKES), "industrial": tuple(ICONS)}
+for category, symbols in CATALOG.items():
+    ICON_GROUPS[category] = tuple(symbols)
+    _STROKES.update(symbols)
+for name, lines in ICONS.items():
+    _STROKES[name] = tuple(tuple((x*1.2, y*1.2) for x, y in zip(line[::2], line[1::2]))
+                           for line in lines)
 ICON_NAMES = tuple(sorted(_STROKES))
 
 
+class Icon:
+    """Símbolo local formado por polilinhas em uma grade de 24 unidades."""
+    def __init__(self, *paths):
+        self.paths = tuple(tuple((x, y) for x, y in path) for path in paths)
+        if not self.paths or any(len(path) < 2 for path in self.paths) or any(
+                not 0 <= v <= 24 for path in self.paths for point in path for v in point):
+            raise ValueError("Informe traços com dois ou mais pontos na grade 0..24")
+
+
+
 def validate_icon(name):
-    if name not in ICON_NAMES:
+    if not isinstance(name, Icon) and name not in ICON_NAMES:
         raise ValueError(f"Ícone desconhecido {name!r}. Opções disponíveis: {', '.join(ICON_NAMES)}")
 
 
@@ -48,7 +78,7 @@ def draw_icon(drawing, x, y, name, color, size):
     def points(path):
         return tuple((x + u * scale, y + v * scale) for u, v in path)
 
-    for path in _STROKES[name]:
+    for path in (name.paths if isinstance(name, Icon) else _STROKES[name]):
         drawing.line(points(path), color, 2.4 * scale)
     if name == "list":
         for v in (5, 12, 19):

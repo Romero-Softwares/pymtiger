@@ -286,51 +286,21 @@ class ImageView(Field):
     """Miniatura RGB em formato PPM P3 ou PNG."""
     height = 180
 
-    @staticmethod
-    def _ppm(source):
-        tokens = iter(" ".join(line.partition("#")[0] for line in
-                              source.decode("ascii").splitlines()).split())
-        if next(tokens, "") != "P3":
-            raise ValueError("Esperado PPM P3")
-        width, height, maximum = (int(next(tokens, "0")) for _ in range(3))
-        if min(width, height, maximum) < 1 or width*height > 4000000:
-            raise ValueError("Dimensões inválidas")
-        data = bytes(round(int(v)*255/maximum) for v in tokens)
-        if len(data) != width*height*3:
-            raise ValueError("Imagem incompleta")
-        return width, height, data
-
     def __init__(self, key, label, path):
-        from pathlib import Path
-        from .png import decode
-        with Path(path).open("rb") as file:
-            source = file.read(32*1024*1024+1)
-        if len(source) > 32*1024*1024:
-            raise ValueError("Imagem maior que 32 MiB")
-        reader = decode if source.startswith(b"\x89PNG\r\n\x1a\n") else self._ppm
-        width, height, data = reader(source)
-        scale = min(1, 96/max(width, height))
-        cols, rows = max(1, round(width*scale)), max(1, round(height*scale))
-        pixels = []
-        for y in range(rows):
-            row = []
-            for x in range(cols):
-                i = 3*((y*height//rows)*width + x*width//cols)
-                row.append("#"+data[i:i+3].hex())
-            pixels.append(tuple(row))
-        object.__setattr__(self, "pixels", tuple(pixels))
+        from .picture import Picture
+        picture = path if isinstance(path, Picture) else Picture(path, resolution=96)
+        object.__setattr__(self, "picture", picture)
         super().__init__(key, label, enabled=False)
 
+    @property
+    def pixels(self):
+        w, h = self.picture.width, self.picture.height
+        scale = min(1, 96/max(w, h))
+        rows = self.picture._rows(max(1, round(w*scale)), max(1, round(h*scale)), w, h)
+        return tuple(tuple("#"+pixel[:3].hex() for pixel in row) for row in rows)
+
     def draw(self, drawing, x, y, w, h):
-        rows, cols = len(self.pixels), len(self.pixels[0])
-        scale = min(w/cols, h/rows)
-        x += round((w-cols*scale)/2)
-        y += round((h-rows*scale)/2)
-        for j, row in enumerate(self.pixels):
-            for i, color in enumerate(row):
-                left, top = round(i*scale), round(j*scale)
-                drawing.rect(x+left, y+top, round((i+1)*scale)-left,
-                             round((j+1)*scale)-top, color)
+        self.picture.draw(drawing, x, y, w, h)
 
 
 class VectorView(ImageView):
