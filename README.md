@@ -7,7 +7,7 @@ de telemetria. Use Python 3.10 ou superior.
 ## Instalação e primeiro aplicativo
 
 ```console
-python -m pip install pymtiger==0.5.0b3
+python -m pip install pymtiger==0.5.0b4
 ```
 
 Salve o código abaixo em `ola.py` e execute `python ola.py`.
@@ -31,13 +31,77 @@ Abra http://127.0.0.1:8000/, digite seu nome e clique em **Saudar**.
 Encerre com Ctrl+C. Use `app.run("desktop")` para abrir uma janela local.
 No Linux com X11, instale as bibliotecas do sistema X11, Cairo e librsvg.
 
+## Slides, paralaxe e conteúdo dinâmico
+
+No código-fonte local, execute `python exemplo_slides.py` para abrir a apresentação
+no PC. Use `--qt` com PySide6 ou `--web` para gerar `slides.html` e `slides.svg`.
+As setas e os cliques nas metades da tela mudam de slide. Espaço pausa ou
+retoma o avanço automático. Na web, clique na apresentação para dar foco
+ao teclado ou arraste para navegar.
+
+```python
+from pymtiger import Drawing, Slides
+
+fundo = Drawing(800, 400)
+fundo.rect(0, 0, 800, 400, "#142340")
+titulo = Drawing(800, 400)
+titulo.text(80, 190, "Produção", "#ffffff", 36)
+resumo = Drawing(800, 400)
+resumo.text(80, 190, "Turno A", "#68efd2", 36)
+slides = Slides(800, 400, duration=0.6, interval=5)
+slides.add(fundo, (titulo, 18)).add(resumo)
+slides.show_pc()
+```
+
+Cada par adicional contém o desenho e o deslocamento máximo por eixo em pixels.
+Valores negativos invertem a paralaxe. Os tempos são em segundos. Use
+`vertical=True` para movimento vertical, `interval=0` para navegação manual
+ou `reduced_motion=True` para desativar movimento e avanço automático.
+
+Use `slides.go(1)`, `slides.step(-1)` e `slides.replace(0, novo)` para controlar
+a apresentação em Python. As fontes podem ser desenhos, objetos com
+`drawing()` como Screen, Dashboard e Scene3D, ou funções sem argumentos
+que retornem uma dessas fontes. PC e Qt consultam as fontes visíveis a cada
+quadro. Mantenha essas funções rápidas. Os slides centralizam o conteúdo em
+tamanho lógico original e usam a projeção vetorial das cenas 3D. Os controles
+dos painéis e o renderizador 3D OpenGL/WebGL ficam fora da apresentação.
+
+As exportações capturam os dados Python no momento da geração. Na página HTML,
+`document.querySelector("svg").slides` oferece `next()`, `previous()`, `pause()`,
+`pause(false)` e `replace(indice, elementoSVG)` para inserir um SVG confiável
+em execução. Abra o SVG diretamente em um navegador com scripts habilitados.
+Em visualizadores sem scripts, apenas o slide selecionado aparece.
+
 ## Exemplos de uso
 
 Os scripts citados a seguir estão no [repositório de exemplos](https://github.com/Romero-Softwares/pymtiger/tree/main). Baixe o projeto e execute os comandos na pasta que contém os arquivos `exemplo_*.py`.
 
-Para experimentar os recursos da branch principal, execute
-`python -m pip install -e ".[pc]"` na raiz do projeto. O estúdio 3D requer
-OpenGL 3.3. Os desenhos 2D no Windows dispensam o extra `pc`.
+Os exemplos da branch principal rodam diretamente na raiz do projeto com Python,
+sem instalar pacotes adicionais. O estúdio 3D tenta usar OpenGL 3.3 via
+`ctypes` no Windows (WGL) e no Linux (GLX com X11 ou XWayland).
+Se o OpenGL estiver indisponível, o modo padrão `driver="auto"` emite um
+aviso e usa o driver por software da PyMTiger. Use `driver="opengl"` para
+exigir aceleração via OpenGL ou `python exemplo_optica.py --cpu` para testar
+diretamente o traçador de raios em Python.
+
+~~~python
+from exemplo_optica import studio
+from pymtiger.png import png
+from pathlib import Path
+
+cena = studio()
+rgba = cena.render_pc(width=320, height=200, driver="cpu")
+Path("estudio-cpu.png").write_bytes(png(320, 200, rgba))
+cena.show_pc(driver="cpu", animate=True)
+~~~
+
+Arraste para girar, use a roda para aproximar e pressione espaço para
+pausar ou retomar a luz. Na CPU, a prévia usa até 72 pixels no lado maior
+durante o movimento e 180 em repouso. A captura por CPU dispensa janela e
+OpenGL, usa a resolução solicitada e retorna RGBA de baixo para cima.
+Resoluções altas e malhas complexas podem demorar.
+
+A integração opcional com aplicativos Qt usa o PySide6 do aplicativo.
 
 ### Materiais e luz
 
@@ -341,7 +405,7 @@ Screen("Catálogo", Grid(vaso, bola)).run()
 
 `Mesh.lathe` gira o perfil ao redor de Y e fecha as bases. Informe pares (raio, altura) com alturas estritamente crescentes. O raio pode ser zero nas pontas, com ao menos um raio positivo no perfil. Use no mínimo três segmentos por volta e, na esfera, duas faixas entre os polos.
 
-Execute `python exemplo_studio.py` para configurar um controlador MIDI virtual, separar as peças e consultar a composição. Use `--backend qt` com o extra Qt instalado ou `--backend x11` no Linux com X11.
+Execute `python exemplo_studio.py` para configurar um controlador MIDI virtual, separar as peças e consultar a composição. Use `--backend qt` em ambientes com PySide6 ou `--backend x11` no Linux com X11.
 
 ```python
 from pymtiger import Card, Mesh, Row, Scene3D, Screen, Table
@@ -507,17 +571,16 @@ Nos botões HTML com CSS o vidro usa desfoque e o brilho permanece estático.
 
 ### Modo PC sem navegador
 
-Na pasta do projeto, instale o suporte OpenGL 3.3 e abra os exemplos.
+Na pasta do projeto, abra os exemplos.
 
 ```powershell
-python -m pip install -e ".[pc]"
 python exemplo_optica.py
 python exemplo_optica.py --vidro
 python exemplo_efeitos.py
 ```
 
 No Windows, o desenho 2D
-usa GDI e dispensa o extra `pc`. O brilho acompanha o mouse e
+usa GDI. O brilho acompanha o mouse e
 `Shimmer(period=2)` faz um ciclo a cada dois segundos quando as
 animações do sistema estão habilitadas.
 
@@ -549,7 +612,7 @@ cena.show_pc(width=960, height=600, bounces=4, shadows=True, animate=False)
 
 Arraste para girar a câmera,
 use a roda para zoom e pressione espaço para alternar a órbita da primeira
-luz. A câmera aponta para a origem. O modo PC usa OpenGL e o HTML usa WebGL 2. Ambos calculam
+luz. A câmera aponta para a origem. O modo PC usa OpenGL ou CPU e o HTML usa WebGL 2. Ambos calculam
 luzes pontuais, sombras duras e materiais Cook–Torrance por pixel.
 `drawing()` e `Screen.save()` mantêm o modo vetorial por face.
 
@@ -565,5 +628,4 @@ luzes pontuais, sombras duras e materiais Cook–Torrance por pixel.
   usam interseção analítica. Outras malhas são trianguladas.
 - Execute `python exemplo_optica.py --web` para gerar `estudio.html` e `vidro.svg`.
 - Consulte o [código do vidro e do estúdio](https://github.com/Romero-Softwares/pymtiger/blob/main/exemplo_optica.py).
-- Para recriar as três capturas em `docs/pc` no Windows, instale
-  `python -m pip install -e ".[pc]" Pillow` e execute `python -m tools.galeria_pc`.
+- Para recriar as três capturas em `docs/pc` no Windows, execute `python -S -m tools.galeria_pc`.

@@ -32,6 +32,26 @@ class Drawing:
                 yield from self.flattened(dx+x, dy+y, children)
             elif op == "raw_svg":
                 raise ValueError("Fragmentos SVG exigem o exportador SVG")
+            elif op == "title":
+                continue
+            elif op == "rect" and args[4] in (None, "none"):
+                x, y, w, h, _, _, stroke, thickness = args
+                if stroke:
+                    x, y = x+dx, y+dy
+                    points = ((x, y), (x+w, y), (x+w, y+h), (x, y+h), (x, y))
+                    yield Command("line", (points, stroke, thickness, False))
+            elif op == "arc":
+                from math import cos, sin, radians, ceil
+                x, y, radius, start, sweep, color, thickness = args
+                count = max(1, ceil(abs(sweep)/4))
+                angles = (radians(start + sweep*i/count) for i in range(count+1))
+                points = tuple((x+dx+radius*cos(a), y+dy+radius*sin(a)) for a in angles)
+                yield Command("line", (points, color, thickness, False))
+            elif op == "gradient_rect":
+                x, y, w, h, radius, top, bottom, key = args
+                if round(h) > 0:
+                    yield Command("smooth_gradient", (x+dx, round(y+dy), w, round(h),
+                                                      top, bottom, 1., 1., False))
             elif not dx and not dy:
                 yield cmd
             elif op in ("line", "bezier", "polygon"):

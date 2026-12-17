@@ -41,6 +41,7 @@ if __name__ == "__main__":
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--vidro", action="store_true")
     modes.add_argument("--web", action="store_true")
+    modes.add_argument("--cpu", action="store_true", help="Usar o driver 3D por software")
     args = parser.parse_args()
     if args.web:
         Path("estudio.html").write_text(studio().html(animate=True), encoding="utf8")
@@ -48,4 +49,4 @@ if __name__ == "__main__":
     elif args.vidro:
         glass_drawing().show_pc("Liquid Glass")
     else:
-        studio().show_pc(animate=True)
+        studio().show_pc(animate=True, driver="cpu" if args.cpu else "auto")

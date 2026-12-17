@@ -195,7 +195,7 @@ def show(view, *, once=False):
                     synced = wire.allocate()
                     send(1, 0, synced)
                     configured = False
-            timeout = 0.016 if view.page_start is not None else (0.04 if accessibility else 0.2)
+            timeout = 0.016 if view.page_start is not None or getattr(view, "shimmer", False) else (0.04 if accessibility else 0.2)
             if not select([sock], [], [], timeout)[0]:
                 view.expire()
                 continue

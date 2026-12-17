@@ -2,11 +2,11 @@ import unittest
 import sys
 from unittest.mock import patch
 from dataclasses import replace
-from importlib.util import find_spec
+import os
 
 from exemplo_optica import studio
 from pymtiger.optics import configuration
-from pymtiger.pc import Renderer
+from pymtiger.pc import show, View
 
 
 class CanvasTests(unittest.TestCase):
@@ -42,41 +42,52 @@ class CanvasTests(unittest.TestCase):
             gdi.DeleteDC(dc)
 
 
-@unittest.skipUnless(find_spec("glfw") and find_spec("moderngl"), "Requer o extra pc")
-class NativeWindow(unittest.TestCase):
-    def test_window(self):
-        import glfw
-        create = glfw.create_window
+class Controls(unittest.TestCase):
+    def test_camera(self):
+        cfg = configuration(studio(), 200, 120, 4, True, False)
+        view = View(cfg, 200, 120)
+        before = cfg["yaw"], cfg["distance"]
+        view.drag = 10, 10
+        view.move(30, 500)
+        view.zoom(1)
+        self.assertGreater(cfg["yaw"], before[0])
+        self.assertLess(cfg["distance"], before[1])
+        self.assertEqual(cfg["pitch"], 1.56)
+        view.toggle()
+        self.assertTrue(cfg["animate"])
 
-        def hidden(*args):
-            glfw.window_hint(glfw.VISIBLE, glfw.FALSE)
-            return create(*args)
 
-        with patch.object(glfw, "create_window", hidden), patch.object(
-                glfw, "window_should_close", side_effect=[False, True]):
-            studio().show_pc(width=256, height=160, animate=True)
-
-
-@unittest.skipUnless(find_spec("moderngl"), "Requer o extra pc")
+@unittest.skipUnless(os.getenv("PYMTIGER_TEST_GL") == "1", "OpenGL 3.3")
 class NativeGPU(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "win32", "WGL")
+    def test_window(self):
+        from pymtiger.wgl import user, gdi
+        swap = gdi.SwapBuffers
+        handles = []
+
+        def present(dc):
+            result = swap(dc)
+            user.PostMessageW(handles[0], 0x10, 0, 0)
+            return result
+
+        with patch.object(user, "ShowWindow", side_effect=lambda hwnd, mode: handles.append(hwnd)), \
+                patch.object(gdi, "SwapBuffers", side_effect=present) as frames:
+            studio().show_pc(width=256, height=160, animate=True)
+            frames.assert_called_once()
+
+    @unittest.skipUnless(sys.platform == "win32", "GDI")
+    def test_png_channels_and_orientation(self):
+        from tools.galeria_pc import png
+        from pymtiger.png import decode
+        for bgr in (True, False):
+            data = png(1, 2, bytes([0, 0, 255, 0, 255, 0, 0, 0]), bgr=bgr)
+            self.assertEqual(decode(data), (1, 2, bytes([255, 0, 0, 0, 0, 255])))
+
     def test_optics(self):
-        import moderngl
-        ctx = moderngl.create_standalone_context()
-        self.addCleanup(ctx.release)
-        size = (176, 110)
-        target = ctx.simple_framebuffer(size)
-        self.addCleanup(target.release)
-        target.use()
         scene = studio()
 
         def pixels(shadows=True, bounces=4, phase=0):
-            renderer = Renderer(ctx, configuration(scene, *size, bounces, shadows, True))
-            try:
-                renderer.draw(*size, phase)
-                self.assertEqual(ctx.error, "GL_NO_ERROR")
-                return target.read()
-            finally:
-                renderer.close()
+            return show(scene, 176, 110, bounces, shadows, True, capture=True, phase=phase)
 
         base = pixels()
         self.assertGreater(len(set(base)), 100)

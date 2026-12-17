@@ -243,10 +243,18 @@ class Scene3D:
         self.models.append(model)
         return model
 
-    def show_pc(self, *, width=800, height=500, bounces=4, shadows=True, animate=False):
-        """Abre uma janela OpenGL local com camera interativa."""
+    def show_pc(self, *, width=800, height=500, bounces=4, shadows=True, animate=False,
+                driver="auto"):
+        """Abre uma janela interativa com driver auto, opengl ou cpu."""
         from .pc import show
-        return show(self, width, height, bounces, shadows, animate)
+        return show(self, width, height, bounces, shadows, animate, driver=driver)
+
+    def render_pc(self, *, width=320, height=200, bounces=4, shadows=True, phase=0.,
+                  driver="auto"):
+        """Devolve bytes RGBA de baixo para cima, sem abrir janela visível."""
+        from .pc import show
+        return show(self, width, height, bounces, shadows, False, capture=True,
+                    phase=phase, driver=driver)
 
     def html(self, *, width=800, height=500, bounces=4, shadows=True, animate=False):
         """Página WebGL 2 autônoma com iluminação por pixel."""

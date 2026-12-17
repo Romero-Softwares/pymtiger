@@ -1,0 +1,114 @@
+"""Cada janela possui seu contexto, que libera todos os objetos ao fechar."""
+import ctypes as c
+from math import exp
+from time import monotonic
+
+I, U, F, P, S = c.c_int, c.c_uint, c.c_float, c.c_void_p, c.c_char_p
+
+
+class View:
+    def __init__(self, cfg, width, height):
+        self.cfg = cfg
+        self.width, self.height = width, height
+        self.drag = None
+        self.phase = 0.
+        self.last = monotonic()
+        self.running = self.dirty = True
+
+    def move(self, x, y):
+        if self.drag is not None:
+            a, b = self.drag
+            self.cfg["yaw"] += (x-a)*.009
+            self.cfg["pitch"] = max(-1.56, min(1.56, self.cfg["pitch"]+(y-b)*.009))
+            self.drag = x, y
+            self.dirty = True
+
+    def zoom(self, delta):
+        d = self.cfg["distance"] * exp(-.1*delta)
+        self.cfg["distance"] = max(.05, min(10000, d))
+        self.dirty = True
+
+    def toggle(self):
+        self.cfg["animate"] = not self.cfg["animate"]
+        self.last = monotonic()
+
+    def paint(self, renderer, swap):
+        active = self.cfg["animate"] and self.width and self.height
+        now = monotonic()
+        if active:
+            self.phase += .65*(now-self.last)
+        self.last = now
+        if self.width and self.height and (active or self.dirty):
+            renderer.draw(self.width, self.height, self.phase)
+            swap()
+            self.dirty = False
+        return bool(active)
+
+
+class Renderer:
+    def __init__(self, bind, cfg, vertex, fragment):
+        self.bind, self.cfg = bind, cfg
+        limit = I()
+        bind("glGetIntegerv", None, U, P)(0x0D33, c.byref(limit))
+        rows = cfg["rows"]
+        if len(rows) > limit.value:
+            raise RuntimeError("Malha excede o limite de textura da GPU")
+        program = bind("glCreateProgram", U)()
+        for kind, source in ((0x8B31, vertex), (0x8B30, fragment)):
+            shader = bind("glCreateShader", U, U)(kind)
+            code = S(source.encode())
+            bind("glShaderSource", None, U, I, P, P)(shader, 1, c.byref(code), None)
+            bind("glCompileShader", None, U)(shader)
+            self.check("Shader", shader, 0x8B81)
+            bind("glAttachShader", None, U, U)(program, shader)
+            bind("glDeleteShader", None, U)(shader)
+        bind("glLinkProgram", None, U)(program)
+        self.check("Program", program, 0x8B82)
+        bind("glUseProgram", None, U)(program)
+        location = bind("glGetUniformLocation", I, U, S)
+        self.loc = {k: location(program, k.encode()) for k in ("resolution", "camera", "angle", "shadows")}
+        vao, tex = U(), U()
+        bind("glGenVertexArrays", None, I, P)(1, c.byref(vao))
+        bind("glBindVertexArray", None, U)(vao)
+        bind("glGenTextures", None, I, P)(1, c.byref(tex))
+        target = 0x0DE1
+        bind("glBindTexture", None, U, U)(target, tex)
+        for param in (0x2800, 0x2801):
+            bind("glTexParameteri", None, U, U, I)(target, param, 0x2600)
+        data = (F * (16*len(rows)))(*(v for row in rows for v in row))
+        bind("glTexImage2D", None, U, I, I, I, I, I, U, U, P)(
+            target, 0, 0x8814, 4, len(rows), 0, 0x1908, 0x1406, data)
+        self.viewport = bind("glViewport", None, I, I, I, I)
+        self.resolution = bind("glUniform2f", None, I, F, F)
+        self.camera = bind("glUniform3f", None, I, F, F, F)
+        self.angle = bind("glUniform1f", None, I, F)
+        self.shadows = bind("glUniform1i", None, I, I)
+        self.render = bind("glDrawArrays", None, U, I, I)
+        self.error = bind("glGetError", U)
+
+    def check(self, kind, obj, param):
+        ok = I()
+        self.bind("glGet"+kind+"iv", None, U, U, P)(obj, param, c.byref(ok))
+        if not ok.value:
+            log = c.create_string_buffer(4096)
+            self.bind("glGet"+kind+"InfoLog", None, U, I, P, P)(obj, len(log), None, log)
+            raise RuntimeError("OpenGL 3.3: " + log.value.decode(errors="replace"))
+
+    def draw(self, width, height, phase):
+        self.viewport(0, 0, width, height)
+        self.resolution(self.loc["resolution"], width, height)
+        self.camera(self.loc["camera"], *(self.cfg[k] for k in ("yaw", "pitch", "distance")))
+        self.angle(self.loc["angle"], phase)
+        self.shadows(self.loc["shadows"], self.cfg["shadows"])
+        self.render(4, 0, 3)
+        error = self.error()
+        if error:
+            raise RuntimeError(f"OpenGL: erro {error:#x}")
+
+    def read(self, width, height):
+        buf = c.create_string_buffer(width*height*4)
+        self.bind("glReadPixels", None, I, I, I, I, U, U, P)(
+            0, 0, width, height, 0x1908, 0x1401, buf)
+        if self.error():
+            raise RuntimeError("Falha ao ler pixels OpenGL")
+        return buf.raw

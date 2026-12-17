@@ -129,7 +129,7 @@ def show(view, *, once=False):
                 previous = view.frame
                 if once:
                     return "accelerated" if gpu else "software"
-            if api.SDL_WaitEventTimeout(event, 16 if view.page_start is not None else 100):
+            if api.SDL_WaitEventTimeout(event, 16 if view.page_start is not None or getattr(view, "shimmer", False) else 100):
                 if not dispatch(view, event.raw, api):
                     return
                 if event.raw[:4] == struct.pack("=I", 0x200):

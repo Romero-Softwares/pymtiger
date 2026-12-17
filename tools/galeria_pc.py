@@ -1,13 +1,11 @@
-"""Windows com OpenGL 3.3, extra pc e Pillow. Execute python -m tools.galeria_pc."""
+"""Windows com OpenGL 3.3. Execute python -m tools.galeria_pc."""
 from pathlib import Path
-
-import moderngl
-from PIL import Image
+from pymtiger.png import png
 
 from exemplo_efeitos import desenho
 from exemplo_optica import glass_drawing, studio
 from pymtiger.native_ui import CanvasWindow
-from pymtiger.pc import Renderer, configuration
+from pymtiger.pc import show
 from pymtiger.win32_ui import I, P, c, draw_region, gdi
 
 
@@ -26,7 +24,7 @@ def painel(drawing):
         draw_region(dc, view.frame, (0, 0, w, h))
         gdi.GdiFlush()
         pixels = c.string_at(bits, w * h * 4)
-        return Image.frombytes("RGB", (w, h), pixels, "raw", "BGRX")
+        return png(w, h, pixels, bgr=True)
     finally:
         gdi.SelectObject(dc, old)
         gdi.DeleteObject(bitmap)
@@ -35,21 +33,12 @@ def painel(drawing):
 
 def estudio():
     w, h = 960, 600
-    ctx = moderngl.create_standalone_context(require=330)
-    try:
-        frame = ctx.simple_framebuffer((w, h))
-        frame.use()
-        renderer = Renderer(ctx, configuration(studio(), w, h, 4, True, False))
-        renderer.draw(w, h, 0)
-        image = Image.frombytes("RGB", (w, h), frame.read())
-        return image.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
-    finally:
-        ctx.release()
+    return png(w, h, show(studio(), w, h, 4, True, False, capture=True))
 
 
 if __name__ == "__main__":
     folder = Path("docs/pc")
     folder.mkdir(parents=True, exist_ok=True)
-    painel(desenho()).save(folder / "materiais.png")
-    painel(glass_drawing()).save(folder / "vidro.png")
-    estudio().save(folder / "estudio.png")
+    (folder / "materiais.png").write_bytes(painel(desenho()))
+    (folder / "vidro.png").write_bytes(painel(glass_drawing()))
+    (folder / "estudio.png").write_bytes(estudio())

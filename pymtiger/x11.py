@@ -334,7 +334,8 @@ def run(board, tick=None, *, view=None):
                 if form and painter.next_frame is not None:
                     wake = min(wake, painter.next_frame) if wake is not None else painter.next_frame
                 if form and getattr(view, "shimmer", False):
-                    wake = min(wake, now+.033) if wake else now+.033
+                    deadline_frame = now + getattr(view, "frame_ms", 33)/1000
+                    wake = min(wake, deadline_frame) if wake else deadline_frame
                 if form and getattr(view, "toast_until", None):
                     wake = min(wake, view.toast_until) if wake else view.toast_until
                 if form and getattr(view, "page_start", None) is not None:

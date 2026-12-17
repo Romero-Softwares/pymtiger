@@ -49,6 +49,14 @@ class SVG:
     def raw_svg(self, fragment):
         self.parts.append(fragment)
 
+    def framebuffer(self, width, height, w, h, data):
+        from base64 import b64encode
+        from .png import png
+        encoded = b64encode(png(w, h, data)).decode("ascii")
+        self.parts.append(f'<image xmlns:xlink="http://www.w3.org/1999/xlink" '
+                          f'width="{width}" height="{height}" preserveAspectRatio="none" '
+                          f'xlink:href="data:image/png;base64,{encoded}"/>')
+
     def effect(self, x, y, w, h, radius, effect):
         from .effects import LiquidGlass, PointerGloss, Glass, Reflection, InnerShadow, Shimmer, axis
         key = f"fx{len(self.parts)}"

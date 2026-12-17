@@ -1,0 +1,80 @@
+import os
+import sys
+import unittest
+from unittest.mock import patch
+
+from exemplo_optica import studio
+from pymtiger.software_window import region
+
+
+class SoftwareTests(unittest.TestCase):
+    def setUp(self):
+        self.scene = studio()
+
+    def render(self, driver="cpu", **options):
+        return self.scene.render_pc(width=48, height=30, driver=driver, **options)
+
+    def test_selection(self):
+        with patch("pymtiger.pc._opengl", side_effect=RuntimeError("sem GL")) as gl:
+            cpu = self.render()
+            gl.assert_not_called()
+            with self.assertWarnsRegex(RuntimeWarning, "sem GL"):
+                self.assertEqual(cpu, self.render("auto"))
+            with self.assertRaisesRegex(RuntimeError, "sem GL"):
+                self.render("opengl")
+            with self.assertRaises(ValueError):
+                self.render("desconhecido")
+            with self.assertRaises(ValueError):
+                self.render("auto", bounces=9)
+            self.assertEqual(gl.call_count, 2)
+
+    def test_optics(self):
+        from dataclasses import replace
+        data = self.render()
+        self.assertEqual(len(data), 48*30*4)
+        self.assertEqual(set(data[3::4]), {255})
+        self.assertNotEqual(data, self.render(shadows=False))
+        self.assertNotEqual(data, self.render(bounces=0))
+        self.assertNotEqual(data, self.render(phase=1))
+        glass = self.scene.models[2]
+        glass.material = replace(glass.material, ior=1.1)
+        self.assertNotEqual(data, self.render())
+
+    def test_window(self):
+        with patch("pymtiger.native_ui.show_window") as show:
+            self.scene.show_pc(width=48, height=30, driver="cpu")
+        window = show.call_args.args[0]
+        self.assertIn(b"data:image/png;base64,", window.svg)
+        data = self.render()
+        top_left = data[-48*4:][:4]
+        self.assertEqual(region(window.frame, (0, 0, 1, 1), 1),
+                         top_left[:3][::-1]+b"\xff")
+        before = window.frame.commands
+        window.pointer(0, 0, None, True)
+        self.assertTrue(window.mouse_move(15, 5))
+        window.pointer(15, 5, None, False)
+        self.assertNotEqual(before, window.frame.commands)
+        window.wheel(-60)
+        self.assertLess(window.view.cfg["distance"], 6)
+        window.key(" ")
+        self.assertTrue(window.expire())
+        window.key(" ")
+        self.assertFalse(window.expire())
+
+    @unittest.skipUnless(sys.platform == "win32", "GDI")
+    def test_gdi_frame(self):
+        from pymtiger.win32_ui import gdi, draw_region
+        with patch("pymtiger.native_ui.show_window") as show:
+            self.scene.show_pc(width=48, height=30, driver="cpu")
+        dc = gdi.CreateCompatibleDC(None)
+        try:
+            draw_region(dc, show.call_args.args[0].frame, (0, 0, 48, 30))
+        finally:
+            gdi.DeleteDC(dc)
+
+    @unittest.skipUnless(os.getenv("PYMTIGER_TEST_GL") == "1", "OpenGL 3.3")
+    def test_opengl_parity(self):
+        cpu, gpu = self.render(), self.render("opengl")
+        self.assertEqual(len(cpu), len(gpu))
+        self.assertLess(sum(abs(a-b) for a, b in zip(cpu, gpu))/len(cpu), 2)
+

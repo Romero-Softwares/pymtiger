@@ -5,13 +5,14 @@ from .scene import Scene3D, Mesh, Light3D
 from .process import Equipment, Selector
 from .telemetry import Sample, Telemetry, Transition, Inbox, InboxStats
 from .drawing import Drawing, Command
+from .slides import Slides
 from .dashboard import Dashboard
 # Carregue o submódulo antes de expor a função pública de mesmo nome.
 from . import gradient as _gradient_module
 from .core import DARK, LIGHT, VIOLET, Signal, Theme, gradient
 from .widgets import Instrument, Gauge, Metric, Tank, Trend, ICONS
 
-__all__ = ["Drawing", "Command", "Dashboard", "Instrument", "DARK", "LIGHT", "VIOLET", "Signal", "Theme", "gradient",
+__all__ = ["Drawing", "Command", "Slides", "Dashboard", "Instrument", "DARK", "LIGHT", "VIOLET", "Signal", "Theme", "gradient",
            "Gauge", "Metric", "Tank", "Trend", "ICONS", "Toggle",
            "LiquidGlass", "PointerGloss", "Glass", "Gloss", "Glow", "Metal", "Reflection", "Gradient", "InnerShadow", "Shimmer", "Material3D",
            "Equipment", "Selector", "Sample", "Telemetry", "Transition", "Inbox", "InboxStats",

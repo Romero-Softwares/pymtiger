@@ -68,3 +68,22 @@ def decode(data):
                 rgb.extend(255-((255-v)*alpha+127)//255 for v in row[i:i+3])
         previous = row
     return width, height, rgb
+
+
+def png(w, h, pixels, *, bgr=False):
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+
+    rows = bytearray()
+    # GDI entrega BGRX de cima para baixo e OpenGL entrega RGBA de baixo para cima.
+    for y in (range(h) if bgr else reversed(range(h))):
+        source = pixels[y*w*4:(y+1)*w*4]
+        row = bytearray(w*3)
+        for channel in range(3):
+            offset = 2-channel if bgr else channel
+            row[channel::3] = source[offset::4]
+        rows.append(0)
+        rows.extend(row)
+    header = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
+            + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))

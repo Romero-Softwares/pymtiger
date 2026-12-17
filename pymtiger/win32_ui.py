@@ -265,7 +265,11 @@ def draw_region(target, frame, bounds, dpi=96):
         x0, y0, x1, y1 = scale_bounds(bounds, dpi, 96)
         # Recompõe as camadas na ordem original, inclusive sob controles arredondados.
         from .gpu_frame import pixels
-        accelerated = pixels(frame, bounds, dpi/96)
+        if len(frame.commands) == 1 and frame.commands[0].operation == "framebuffer":
+            from .software_window import region
+            accelerated = region(frame, bounds, dpi/96)
+        else:
+            accelerated = pixels(frame, bounds, dpi/96)
         if accelerated:
             c.memmove(bits, accelerated, len(accelerated))
         commands = () if accelerated else frame.commands
@@ -477,7 +481,7 @@ def _show(view):
                 return 0
             if msg == 15:
                 if view.shimmer and not view.reduce_motion:
-                    user.SetTimer(hwnd, 4, 33, None)
+                    user.SetTimer(hwnd, 4, getattr(view, "frame_ms", 33), None)
                 paint(hwnd, displayed, dpi=dpi)
                 return 0
             if msg == 0x0318:  # WM_PRINTCLIENT
