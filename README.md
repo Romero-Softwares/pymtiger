@@ -7,7 +7,7 @@ de telemetria. Use Python 3.10 ou superior.
 ## Instalação e primeiro aplicativo
 
 ```console
-python -m pip install pymtiger==0.5.0b4
+python -m pip install pymtiger==0.5.0b5
 ```
 
 Salve o código abaixo em `ola.py` e execute `python ola.py`.
@@ -34,7 +34,7 @@ No Linux com X11, instale as bibliotecas do sistema X11, Cairo e librsvg.
 ## Slides, paralaxe e conteúdo dinâmico
 
 No código-fonte local, execute `python exemplo_slides.py` para abrir a apresentação
-no PC. Use `--qt` com PySide6 ou `--web` para gerar `slides.html` e `slides.svg`.
+no PC. Use `--web` para gerar `slides.html` e `slides.svg`.
 As setas e os cliques nas metades da tela mudam de slide. Espaço pausa ou
 retoma o avanço automático. Na web, clique na apresentação para dar foco
 ao teclado ou arraste para navegar.
@@ -61,7 +61,7 @@ ou `reduced_motion=True` para desativar movimento e avanço automático.
 Use `slides.go(1)`, `slides.step(-1)` e `slides.replace(0, novo)` para controlar
 a apresentação em Python. As fontes podem ser desenhos, objetos com
 `drawing()` como Screen, Dashboard e Scene3D, ou funções sem argumentos
-que retornem uma dessas fontes. PC e Qt consultam as fontes visíveis a cada
+que retornem uma dessas fontes. As janelas nativas consultam as fontes visíveis a cada
 quadro. Mantenha essas funções rápidas. Os slides centralizam o conteúdo em
 tamanho lógico original e usam a projeção vetorial das cenas 3D. Os controles
 dos painéis e o renderizador 3D OpenGL/WebGL ficam fora da apresentação.
@@ -101,7 +101,7 @@ durante o movimento e 180 em repouso. A captura por CPU dispensa janela e
 OpenGL, usa a resolução solicitada e retorna RGBA de baixo para cima.
 Resoluções altas e malhas complexas podem demorar.
 
-A integração opcional com aplicativos Qt usa o PySide6 do aplicativo.
+A b5 usa apenas a biblioteca padrão do Python para instalar, construir e executar o pacote. As janelas e a acessibilidade usam recursos do sistema operacional. Os atalhos `show_qt()` e `backend="qt"` agora abrem janelas próprias, sem incorporação em aplicativos externos.
 
 ### Materiais e luz
 
@@ -405,7 +405,7 @@ Screen("Catálogo", Grid(vaso, bola)).run()
 
 `Mesh.lathe` gira o perfil ao redor de Y e fecha as bases. Informe pares (raio, altura) com alturas estritamente crescentes. O raio pode ser zero nas pontas, com ao menos um raio positivo no perfil. Use no mínimo três segmentos por volta e, na esfera, duas faixas entre os polos.
 
-Execute `python exemplo_studio.py` para configurar um controlador MIDI virtual, separar as peças e consultar a composição. Use `--backend qt` em ambientes com PySide6 ou `--backend x11` no Linux com X11.
+Execute `python exemplo_studio.py` para configurar um controlador MIDI virtual, separar as peças e consultar a composição. Use `--backend pc` para a janela nativa ou `--backend x11` no Linux com X11.
 
 ```python
 from pymtiger import Card, Mesh, Row, Scene3D, Screen, Table
@@ -454,7 +454,7 @@ queue.drain()
 board.run(queue.drain)
 ```
 
-- Cada grupo começa em nova linha. Use `pump`, `valve`, `motor` ou `pipe`. O seletor percorre opções no navegador e X11. No Qt usa lista suspensa. Registre as ações antes de abrir a janela. Em aplicações Qt existentes, incorpore `pymtiger.qt.Window(board, tick)`.
+- Cada grupo começa em nova linha. Use `pump`, `valve`, `motor` ou `pipe`. O seletor percorre opções no navegador e nas janelas nativas. Registre as ações antes de abrir a janela.
 - Use uma fila por sinal. Produtores chamam `put`. A interface chama `drain` periodicamente mesmo sem dados. A fila descarta a chegada mais antiga quando cheia e contabiliza em `dropped`. Sem fila, chame `expire()` em cada ciclo. O navegador só executa o ciclo durante consultas.
 
 ### Exportar um painel em SVG

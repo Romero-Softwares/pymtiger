@@ -145,14 +145,14 @@ class Dashboard:
         return HTTPServer(("127.0.0.1", 0), Handler)
 
     def run(self, tick=None, *, backend="browser"):
-        if backend == "qt":
+        if backend in ("pc", "qt"):
             from .qt import run
             return run(self, tick)
         if backend == "x11":
             from .x11 import run
             return run(self, tick)
         if backend != "browser":
-            raise ValueError("Use browser, qt ou x11")
+            raise ValueError("Use browser, pc ou x11")
         with self.server(tick) as server:
             url = f"http://127.0.0.1:{server.server_port}/"
             print(url, flush=True)

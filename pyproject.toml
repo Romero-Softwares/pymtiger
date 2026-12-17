@@ -1,10 +1,11 @@
 [build-system]
-requires = ["setuptools>=77.0.3"]
-build-backend = "setuptools.build_meta"
+requires = []
+build-backend = "backend"
+backend-path = ["."]
 
 [project]
 name = "pymtiger"
-version = "0.5.0b4"
+version = "0.5.0b5"
 authors = [{name = "MTD Softwares"}]
 license = "MIT"
 license-files = ["LICENSE"]
@@ -24,6 +25,3 @@ classifiers = [
 [project.urls]
 Repository = "https://github.com/Romero-Softwares/pymtiger"
 Issues = "https://github.com/Romero-Softwares/pymtiger/issues"
-
-[tool.setuptools]
-packages = ["pymtiger"]

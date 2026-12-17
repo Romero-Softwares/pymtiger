@@ -1,4 +1,3 @@
-import os
 import unittest
 from functools import partial
 from unittest.mock import patch
@@ -139,18 +138,18 @@ class ProcessTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             Selector(["A", "A"])
 
-    @unittest.skipUnless(os.getenv("PYMTIGER_TEST_QT") == "1", "Requer PySide6")
-    def test_qt(self):
-        from pymtiger.qt import QApplication, Window
-        app = QApplication.instance() or QApplication([])
+    def test_native_panel(self):
+        from pymtiger.qt import Window, edit_color
         board, tick = criar_painel()
         window = Window(board, tick)
-        window.show()
-        app.processEvents()
-        self.assertTrue(window.canvas.renderer().isValid())
-        window.controls["Receber dados"].click()
+        ElementTree.fromstring(window.svg)
+        x, y, _ = window.panel.buttons["Receber dados"]
+        for down in (True, False):
+            window.pointer(x + 5, y + 5, None, down)
         self.assertFalse(board.actions["Receber dados"].checked)
-        window.controls["Bomba"].activated.emit(3)
+        window.activate("Bomba", 3)
         self.assertEqual(board.actions["Bomba"].value, "Falha")
-        window.close()
-        self.assertFalse(window.timer.isActive())
+        edit_color(board)
+        for key in (*"123abc", "Return"):
+            window.key(key)
+        self.assertEqual(board.theme.accent, "#123abc")

@@ -1,12 +1,9 @@
-"""Execute python -m tools.conferir_orbita com o extra qt instalado."""
+"""Execute python -m tools.conferir_orbita."""
 import re
-import sys
+from xml.etree import ElementTree
 from pathlib import Path
 from threading import Thread
 from urllib.request import ProxyHandler, build_opener
-
-from PySide6.QtGui import QGuiApplication, QImage, QPainter
-from PySide6.QtSvg import QSvgRenderer
 
 from exemplo_orbita import criar_tela
 
@@ -35,27 +32,18 @@ def conferir(url, root, app):
                 html = response.read().decode()
         if expected not in html:
             raise RuntimeError(f"{name} sem {expected}")
-        output = root / f"orbita-{name}.png"
+        output = root / f"orbita-{name}.svg"
         svg = html[html.index("<svg"):html.rindex("</svg>") + 6]
         if name == "inicio":
             initial_faces = re.findall(r"<polygon[^>]+>", svg)
         elif name == "giro" and re.findall(r"<polygon[^>]+>", svg) == initial_faces:
             raise RuntimeError("Girar 30° não alterou a cena inicial")
-        renderer = QSvgRenderer(svg.encode())
-        if not renderer.isValid():
-            raise ValueError(f"SVG inválido em {name}")
-        image = QImage(app.width, app.height, QImage.Format_ARGB32)
-        image.fill(0)
-        with QPainter(image) as painter:
-            renderer.render(painter)
-        if not image.save(str(output)):
-            raise OSError(output)
+        ElementTree.fromstring(svg)
+        output.write_text(svg, encoding="utf-8")
         print(output.name, expected)
 
 
 def main():
-    platform = "windows" if sys.platform == "win32" else "offscreen"
-    gui = QGuiApplication(["orbita", "-platform", platform])
     root = Path(".test-env").resolve()
     root.mkdir(exist_ok=True)
     app = criar_tela()

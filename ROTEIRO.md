@@ -20,7 +20,7 @@ A prévia inclui transporte Wayland direto experimental sem SDL2, abas com campo
 
 ## Entrega 0.5.0.dev1
 
-- Disponíveis em prévia os símbolos de processo, seletor, grupos, telemetria, fila, transições e janela Qt opcional com edição de cor. Consulte `exemplo_processos.py`.
+- Disponíveis em prévia os símbolos de processo, seletor, grupos, telemetria, fila, transições e janela nativa com edição de cor. Consulte `exemplo_processos.py`.
 - Pendências para estabilização incluem métricas reais de fonte, leitor de tela, ensaio contínuo de uma hora com latência e memória, comparação de imagens e confirmação da matriz de testes no GitHub Actions.
 
 Objetivo: criar interfaces industriais componíveis em Python. A aplicação fornece dados e ações. A biblioteca define componentes, desenho, disposição, temas e eventos. A superfície de exibição fica isolada.

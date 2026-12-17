@@ -26,13 +26,12 @@ jobs:
           if os.environ["GITHUB_REF_NAME"] != f"v{version}":
               raise SystemExit(f"A tag deve ser v{version}")
           PY
-      - run: python -m pip install build twine
-      - run: python -m build
-      - run: python -m twine check --strict dist/*
+      - run: python -S backend.py
+      - run: python -m pip wheel --no-index --wheel-dir rebuilt dist/*.tar.gz
       - name: Conferir instalação do wheel gerado a partir do sdist
         run: |
           python -m venv .venv
-          .venv/bin/python -m pip install --no-index dist/*.whl
+          .venv/bin/python -m pip install --no-index rebuilt/*.whl
           .venv/bin/python -m pip check
           .venv/bin/python -I tools/conferir_pacote.py
       - uses: actions/upload-artifact@v4
@@ -70,7 +69,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m pip install .
+      - run: python -m pip install --no-index .
       - run: python -m unittest discover -s tests -v
       - if: runner.os == 'Linux'
         run: |
@@ -80,13 +79,6 @@ jobs:
           xvfb-run -a python -m unittest discover -s tests -p test_desktop.py -v
         env:
           PYMTIGER_TEST_X11: "1"
-      - if: runner.os == 'Windows'
-        run: python -m pip install "PySide6>=6.5"
-      - if: runner.os == 'Windows'
-        run: python -m unittest discover -s tests -p test_process.py -v
-        env:
-          PYMTIGER_TEST_QT: "1"
-          QT_QPA_PLATFORM: offscreen
   carga:
     if: github.event_name == 'workflow_dispatch'
     runs-on: windows-latest

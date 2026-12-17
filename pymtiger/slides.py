@@ -110,8 +110,7 @@ class Slides:
         return show_window(SlideWindow(self, title))
 
     def show_qt(self, title="PyMTiger"):
-        from .slide_window import show_qt
-        return show_qt(self, title)
+        return self.show_pc(title)
 
     def svg(self):
         from .slide_web import export

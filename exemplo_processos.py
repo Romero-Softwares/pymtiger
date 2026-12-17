@@ -47,10 +47,10 @@ def criar_painel():
 
 if __name__ == "__main__":
     parser = ArgumentParser()
-    parser.add_argument("--backend", choices=("browser", "qt", "x11"), default="browser")
+    parser.add_argument("--backend", choices=("browser", "pc", "qt", "x11"), default="browser")
     backend = parser.parse_args().backend
     board, tick = criar_painel()
-    if backend == "qt":
+    if backend in ("pc", "qt"):
         from pymtiger.qt import edit_color
         board.button("Cor de destaque", lambda: edit_color(board))
     board.run(tick, backend=backend)

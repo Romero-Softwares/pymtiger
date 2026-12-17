@@ -1,4 +1,4 @@
-"""Execute com --web para exportar ou --qt para usar PySide6."""
+"""Execute com --web para exportar."""
 from math import sin
 from pathlib import Path
 import sys
@@ -39,7 +39,5 @@ if __name__ == "__main__":
     if "--web" in sys.argv:
         Path("slides.html").write_text(deck.html(), encoding="utf-8")
         Path("slides.svg").write_text(deck.svg(), encoding="utf-8")
-    elif "--qt" in sys.argv:
-        deck.show_qt()
     else:
         deck.show_pc()

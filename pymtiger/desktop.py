@@ -48,7 +48,11 @@ class Desktop:
             if isinstance(action, Selector):
                 caption = fit(label, width * 0.4 - 12, 15) + " · " + fit(action.value, width * 0.6 - 34, 15)
             frame.text(x + width / 2, y + 24, caption, theme.text, 15, "middle")
-        self.svg = render(frame, theme.font).encode()
+        self.frame = frame
+
+    @property
+    def svg(self):
+        return render(self.frame, self.board.theme.font).encode()
 
     def viewport(self, width, height):
         scale = min(width / self.width, height / self.height)

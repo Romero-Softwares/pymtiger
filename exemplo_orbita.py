@@ -97,5 +97,5 @@ def criar_tela():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--backend", default="browser", choices=("browser", "qt", "x11"))
+    parser.add_argument("--backend", default="browser", choices=("browser", "pc", "qt", "x11"))
     criar_tela().run(backend=parser.parse_args().backend)

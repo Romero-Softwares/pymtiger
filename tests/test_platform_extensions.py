@@ -26,26 +26,17 @@ class PlatformExtensions(unittest.TestCase):
 
     @unittest.skipUnless(os.getenv("PYMTIGER_ATSPI") == "1", "Sessão AT-SPI")
     def test_atspi(self):
-        import dbus
+        from pymtiger._bus import accessibility_bus
         import time
         from concurrent.futures import ThreadPoolExecutor
         from pymtiger.atspi import attach, ROOT, ACCESS, PROPS
 
         def query(owner):
-            bus = dbus.SessionBus(private=True)
-            try:
-                address = bus.get_object("org.a11y.Bus", "/org/a11y/bus").GetAddress(
-                    dbus_interface="org.a11y.Bus", timeout=2)
-                conn = dbus.bus.BusConnection(address)
-                try:
-                    root = conn.get_object(owner, ROOT, introspect=False)
-                    children = root.GetChildren(dbus_interface=ACCESS, timeout=2)
-                    child = conn.get_object(*children[0], introspect=False)
-                    return len(children), child.Get(ACCESS, "Name", dbus_interface=PROPS, timeout=2)
-                finally:
-                    conn.close()
-            finally:
-                bus.close()
+            with ExitStack() as resources:
+                conn = accessibility_bus(resources)
+                children, = conn.call(owner, ROOT, ACCESS, "GetChildren")
+                name, = conn.call(*children[0], PROPS, "Get", "ss", ACCESS, "Name")
+                return len(children), name
 
         with ExitStack() as stack, ThreadPoolExecutor(1) as pool:
             update = attach(self.view, stack)

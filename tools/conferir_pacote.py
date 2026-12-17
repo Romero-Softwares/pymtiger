@@ -13,6 +13,7 @@ def main():
     dist = distribution(project["name"])
     assert dist.version == project["version"], dist.version
     assert not dist.requires, dist.requires
+    assert not dist.metadata.get_all("Provides-Extra")
     package = Path(pymtiger.__file__).resolve().parent
     assert package != root / "pymtiger", "Importação feita a partir do código local"
     for source in (root / "pymtiger").glob("*.py"):

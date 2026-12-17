@@ -67,115 +67,88 @@ def snapshot(view):
 def attach(view, resources):
     if os.getenv("PYMTIGER_ATSPI") != "1":
         return None
-    import dbus
-    import dbus.service
-    from dbus.mainloop.glib import DBusGMainLoop
-    from gi.repository import GLib
-    loop = DBusGMainLoop()
-    session = dbus.SessionBus(private=True, mainloop=loop)
-    resources.callback(session.close)
-    bus = session.get_object("org.a11y.Bus", "/org/a11y/bus")
-    address = bus.GetAddress(dbus_interface="org.a11y.Bus")
-    conn = dbus.bus.BusConnection(address, mainloop=loop)
-    resources.callback(conn.close)
-    owner = conn.get_unique_name()
-    method = dbus.service.method
+    from ._bus import accessibility_bus
+    conn = accessibility_bus(resources)
+    owner = conn.owner
+    nodes = snapshot(view)
+    app_id = 0
+    parent, = conn.call("org.a11y.atspi.Registry", ROOT, "org.a11y.atspi.Socket",
+                        "Embed", "(so)", (owner, ROOT))
 
-    class Tree(dbus.service.FallbackObject):
-        parent = NULL
-        app_id = 0
-        nodes = {}
-
-        def node(self, path):
-            if path == ROOT:
-                dialog = view.session.dialog
-                title = dialog.title + " " + dialog.message if dialog else view.session.app.title
-                return title, (75, "application"), 1 << 30
-            return self.nodes[path]
-
-        @method(PROPS, in_signature="s", out_signature="a{sv}", path_keyword="path")
-        def GetAll(self, interface, path=None):
-            if interface == APP:
-                return dict(ToolkitName="PyMTiger", Version="0.5", AtspiVersion="2.1",
-                            Id=dbus.Int32(self.app_id))
-            name = self.node(path)[0]
-            parent = self.parent if path == ROOT else (owner, ROOT)
-            return dict(Name=name, Description="", Parent=dbus.Struct(parent, signature="so"),
-                        ChildCount=dbus.Int32(len(self.nodes) if path == ROOT else 0),
-                        Locale="", AccessibleId=path.rsplit("/", 1)[-1])
-
-        @method(PROPS, in_signature="ss", out_signature="v", path_keyword="path")
-        def Get(self, interface, prop, path=None):
-            return self.GetAll(interface, path)[prop]
-
-        @method(PROPS, in_signature="ssv", out_signature="")
-        def Set(self, interface, prop, value):
-            if interface == APP and prop == "Id":
-                self.app_id = int(value)
-
-        @method(ACCESS, out_signature="a(so)", path_keyword="path")
-        def GetChildren(self, path=None):
-            return [(owner, p) for p in self.nodes] if path == ROOT else []
-
-        @method(ACCESS, in_signature="i", out_signature="(so)", path_keyword="path")
-        def GetChildAtIndex(self, index, path=None):
-            children = self.GetChildren(path)
-            return children[index] if 0 <= index < len(children) else NULL
-
-        @method(ACCESS, out_signature="i", path_keyword="path")
-        def GetIndexInParent(self, path=None):
-            return -1 if path == ROOT else list(self.nodes).index(path)
-
-        @method(ACCESS, out_signature="(so)")
-        def GetApplication(self):
-            return owner, ROOT
-
-        @method(ACCESS, out_signature="as", path_keyword="path")
-        def GetInterfaces(self, path=None):
-            return [ACCESS, APP] if path == ROOT else [ACCESS]
-
-        @method(ACCESS, out_signature="u", path_keyword="path")
-        def GetRole(self, path=None):
-            return self.node(path)[1][0]
-
-        @method(ACCESS, out_signature="s", path_keyword="path")
-        def GetRoleName(self, path=None):
-            return self.node(path)[1][1]
-
-        @method(ACCESS, out_signature="au", path_keyword="path")
-        def GetState(self, path=None):
-            return [self.node(path)[2], 0]
-
-        @method(ACCESS, out_signature="a{ss}")
-        def GetAttributes(self):
-            return {}
-
-        @method(ACCESS, out_signature="a(ua(so))")
-        def GetRelationSet(self):
-            return []
-
-    tree = Tree(conn, BASE)
-    resources.callback(tree.remove_from_connection)
-    tree.nodes = snapshot(view)
-    registry = conn.get_object("org.a11y.atspi.Registry", ROOT, introspect=False)
-    tree.parent = registry.Embed((owner, dbus.ObjectPath(ROOT)),
-                                 dbus_interface="org.a11y.atspi.Socket", signature="(so)")
-    context = GLib.MainContext.default()
+    def reply(fields, wire):
+        nonlocal app_id
+        path, interface, method = fields[1], fields[2], fields[3]
+        root = path == ROOT
+        if root:
+            dialog = view.session.dialog
+            name = dialog.title + " " + dialog.message if dialog else view.session.app.title
+            role, state = (75, "application"), 1 << 30
+        else:
+            name, role, state = nodes[path]
+        if interface == PROPS:
+            target = wire.get("s")
+            if target == APP:
+                props = dict(ToolkitName=("s", "PyMTiger"), Version=("s", "0.5"),
+                             AtspiVersion=("s", "2.1"), Id=("i", app_id))
+            elif target == ACCESS:
+                props = dict(Name=("s", name), Description=("s", ""),
+                             Parent=("(so)", parent if root else (owner, ROOT)),
+                             ChildCount=("i", len(nodes) if root else 0), Locale=("s", ""),
+                             AccessibleId=("s", path.rsplit("/", 1)[-1]))
+            else:
+                raise KeyError(target)
+            if method == "GetAll":
+                return "a{sv}", props.items()
+            if method == "Get":
+                return "v", props[wire.get("s")]
+            if method == "Set" and target == APP and wire.get("s") == "Id":
+                app_id = int(wire.get("v"))
+                return ("",)
+        if interface != ACCESS:
+            raise KeyError(interface)
+        if method in ("GetChildren", "GetChildAtIndex"):
+            children = [(owner, p) for p in nodes] if root else []
+            if method == "GetChildren":
+                return "a(so)", children
+            index = wire.get("i")
+            return "(so)", children[index] if 0 <= index < len(children) else NULL
+        if method == "GetIndexInParent":
+            return "i", -1 if root else list(nodes).index(path)
+        return {
+            "GetApplication": ("(so)", (owner, ROOT)),
+            "GetInterfaces": ("as", [ACCESS, APP] if root else [ACCESS]),
+            "GetRole": ("u", role[0]), "GetRoleName": ("s", role[1]),
+            "GetState": ("au", [state, 0]), "GetAttributes": ("a{ss}", []),
+            "GetRelationSet": ("a(ua(so))", []),
+        }[method]
 
     def update():
+        nonlocal nodes
+        import struct
         current = snapshot(view)
         for path, (_, _, state) in current.items():
-            old = tree.nodes.get(path, ("", (), 0))[2]
+            old = nodes.get(path, ("", (), 0))[2]
             for bit, label in ((12, "focused"), (4, "checked")):
                 if (old ^ state) & (1 << bit):
-                    signal = dbus.lowlevel.SignalMessage(path, "org.a11y.atspi.Event.Object",
-                                                         "StateChanged")
-                    signal.append(label, int(bool(state & (1 << bit))), 0, "", {},
-                                  signature="siiva{sv}")
-                    conn.send_message(signal)
-        tree.nodes = current
+                    conn.send(4, {1: ("o", path), 2: ("s", "org.a11y.atspi.Event.Object"),
+                                  3: ("s", "StateChanged")}, "siiva{sv}", label,
+                              int(bool(state & (1 << bit))), 0, ("s", ""), [])
+        nodes = current
         for _ in range(32):
-            if not context.iteration(False):
+            message = conn.receive()
+            if not message:
                 break
+            kind, serial, fields, wire = message
+            if kind != 1:
+                continue
+            dest = {5: ("u", serial), 6: ("s", fields[7])}
+            try:
+                result = reply(fields, wire)
+            except (KeyError, ValueError, TypeError, IndexError, struct.error):
+                dest[4] = ("s", "org.freedesktop.DBus.Error.InvalidArgs")
+                conn.send(3, dest, "s", "Consulta inválida")
+            else:
+                conn.send(2, dest, *result)
+
     update.owner = owner
     return update

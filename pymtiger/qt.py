@@ -1,91 +1,84 @@
-"""Janela opcional para aplicações PySide6."""
-from functools import partial
+"""Entradas legadas para o painel nativo."""
+from time import monotonic
 
-from PySide6.QtCore import Qt, QTimer, QByteArray
-from PySide6.QtSvgWidgets import QSvgWidget
-from PySide6.QtWidgets import (QApplication, QColorDialog, QComboBox, QDialog,
-                               QGridLayout, QPushButton, QVBoxLayout)
-
-from .controls import Toggle
+from .desktop import Desktop
+from .drawing import Drawing
+from .native_ui import CanvasWindow, show_window
 from .process import Selector
 
 
-class Window(QDialog):
+class Window(CanvasWindow):
+    frame_ms = 100
+
     def __init__(self, board, tick=None):
-        super().__init__()
-        self.board = board
+        self.panel = Desktop(board)
         self.tick = tick
-        self.setWindowTitle(board.title)
-        layout = QVBoxLayout(self)
-        self.canvas = QSvgWidget()
-        self.canvas.setMinimumSize(200, 120)
-        layout.addWidget(self.canvas, 1)
-        grid = QGridLayout()
-        layout.addLayout(grid)
-        self.controls = {}
-        for i, (name, action) in enumerate(board.actions.items()):
-            if isinstance(action, Selector):
-                widget = QComboBox()
-                widget.addItems([f"{name} · {option}" for option in action.options])
-                widget.activated.connect(partial(self.activate, name))
-                widget.setToolTip(name)
-            else:
-                widget = QPushButton(name.replace("&", "&&"))
-                widget.setAutoDefault(False)
-                widget.setCheckable(isinstance(action, Toggle))
-                widget.clicked.connect(partial(self.activate, name))
-            widget.setAccessibleName(name)
-            grid.addWidget(widget, i // 3, i % 3)
-            self.controls[name] = widget
-        self.timer = QTimer(self)
-        self.timer.timeout.connect(self.advance)
+        self.deadline = monotonic() + 1
+        self.offset = 0
+        super().__init__(Drawing(self.panel.width, self.panel.height), board.title)
+
+    def refresh(self, *, reuse=False):
+        super().refresh(reuse=reuse)
+        now = monotonic()
+        if self.tick and now >= self.deadline:
+            self.deadline = now + 1
+            self.tick()
+        panel = self.panel
+        panel.refresh()
+        self.offset = min(max(0, panel.height - self.height), max(0, self.offset))
+        self.frame.commands.extend(panel.frame.flattened(0, -self.offset))
+        board = panel.board
+        if hasattr(board, "_color_field"):
+            self.frame.rect(0, 0, self.width, 48, board.theme.panel)
+            self.frame.text(12, 30, "Hex #" + board._color_input + "   Enter / Esc",
+                            board.theme.text, 16)
+        self.update_effects()
+        self.shimmer = self.shimmer or bool(self.tick)
+
+    def wheel(self, delta):
+        self.offset += delta * 48
         self.refresh()
-        self.resize(900, 680)
 
-    def showEvent(self, event):
-        super().showEvent(event)
-        if self.tick:
-            self.timer.start(1000)
+    def pointer(self, x, y, size, down):
+        panel = self.panel
+        if not hasattr(panel.board, "_color_field"):
+            panel.pointer(x, y + self.offset, (panel.width, panel.height), down)
+            self.refresh()
 
-    def hideEvent(self, event):
-        self.timer.stop()
-        super().hideEvent(event)
-
-    def advance(self):
-        self.tick()
+    def key(self, name, shift=False):
+        board = self.panel.board
+        if hasattr(board, "_color_field"):
+            if name in ("Return", "KP_Enter") and len(board._color_input) == 6:
+                board.theme = board.theme.customize(**{board._color_field: "#" + board._color_input})
+                name = "Escape"
+            if name == "Escape":
+                del board._color_field, board._color_input
+            elif name == "BackSpace":
+                board._color_input = board._color_input[:-1]
+            elif len(name) == 1 and name.lower() in "0123456789abcdef":
+                board._color_input = (board._color_input + name)[:6]
+        else:
+            self.panel.key("space" if name == " " else name, shift)
+            if self.panel.focus:
+                y = self.panel.buttons[self.panel.focus][1]
+                self.offset = min(y, max(self.offset, y + 38 - self.height))
         self.refresh()
 
     def activate(self, name, index=None):
-        action = self.board.actions[name]
-        if isinstance(action, Selector):
+        action = self.panel.board.actions[name]
+        if isinstance(action, Selector) and index is not None:
             action.select(action.options[index])
         else:
             action()
         self.refresh()
 
-    def refresh(self):
-        for name, widget in self.controls.items():
-            action = self.board.actions[name]
-            if isinstance(action, Toggle):
-                widget.setChecked(action.checked)
-                widget.setText(name.replace("&", "&&") + " · " + action.state_text)
-            elif isinstance(action, Selector):
-                widget.setCurrentIndex(action.options.index(action.value))
-        self.canvas.load(QByteArray(self.board.svg().encode()))
-        self.canvas.renderer().setAspectRatioMode(Qt.AspectRatioMode.KeepAspectRatio)
-        self.canvas.setAccessibleName(self.board.title + " " + self.board.status)
-
 
 def edit_color(board, field="accent"):
-    from PySide6.QtGui import QColor
     if field not in vars(board.theme) or field == "font":
         raise ValueError("Cor desconhecida")
-    color = QColorDialog.getColor(QColor(getattr(board.theme, field)), title=field)
-    if color.isValid():
-        board.theme = board.theme.customize(**{field: color.name()})
+    board._color_field = field
+    board._color_input = ""
 
 
 def run(board, tick):
-    app = QApplication.instance() or QApplication([])
-    window = Window(board, tick)
-    return window.exec()
+    return show_window(Window(board, tick))
