@@ -4,6 +4,10 @@ Crie interfaces para Windows, Linux e navegador local com controles desenhados
 pela PyMTiger. A biblioteca também inclui gráficos vetoriais, cenas 3D e painéis
 de telemetria. Use Python 3.10 ou superior.
 
+![Vidro fosco, metal, neon e um anel 3D com reflexo](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/pc/materiais.png)
+
+Execute `python exemplo_efeitos.py` para ver os efeitos em movimento.
+
 ## Instalação e primeiro aplicativo
 
 ```console
@@ -105,9 +109,7 @@ A b5 usa apenas a biblioteca padrão do Python para instalar, construir e execut
 
 ### Materiais e luz
 
-![Painel com vidro fosco sobre três círculos, metal, neon e um anel com reflexo](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/pc/materiais.png)
-
-Para recriar a coluna esquerda, desenhe os círculos antes de aplicar o vidro.
+Para recriar a coluna esquerda da imagem de abertura, desenhe os círculos antes de aplicar o vidro.
 Assim, o desfoque afeta o fundo e o texto continua nítido. O último efeito
 move uma faixa de luz pelo botão a cada 2,4 segundos.
 
@@ -462,7 +464,11 @@ O cálculo em Python usa iluminação por face e ordenação pela profundidade m
 
 ## Painéis e telemetria
 
-![Amostra do painel](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/preview.png)
+![Estação de bombeamento com instrumentos sobre painéis em gradiente](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/preview.png)
+
+No Windows, execute `python -c "from tools.galeria_pc import exemplos; exemplos()"`
+na raiz do repositório para recriar o painel em PNG e SVG e as três imagens 3D.
+O gerador usa os dados simulados de `app.py` e os acabamentos de `exemplo_acabamento.py`.
 
 Execute `python exemplo_motor.py` e selecione **Alarme** ou **Perder sinal** para observar as mudanças no medidor e no gráfico.
 

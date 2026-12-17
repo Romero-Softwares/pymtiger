@@ -2,6 +2,7 @@
 import argparse
 
 from pymtiger import AdaptiveRow, Card, Column, Mesh, Progress, Scene3D, Screen, Table
+from exemplo_acabamento import FUNDO, PAINEL, polir
 
 
 def criar_tela():
@@ -47,9 +48,10 @@ def criar_tela():
     def usage():
         return samples[period.value]
 
-    meters = [Progress(label, lambda i=i: usage()[i]/100, color=colors[i])
+    polir(scene)
+    meters = [Progress(label, lambda i=i: usage()[i]/100, color=colors[i], effects=PAINEL)
               for i, label in enumerate(volumes)]
-    total = Card("ESPAÇO LIVRE", lambda: f"{300-sum(usage())} GB", "300 GB de capacidade")
+    total = Card("ESPAÇO LIVRE", lambda: f"{300-sum(usage())} GB", "300 GB de capacidade", effects=PAINEL)
     table = Table(("Volume", "Usado", "Livre"),
                   lambda: [(name, f"{n} GB", f"{100-n} GB") for name, n in zip(volumes, usage())])
     summary = Column(total, *meters, weights=(1.5, 1, 1, 1))
@@ -64,6 +66,7 @@ def criar_tela():
         "Torres": AdaptiveRow(towers, summary, weights=(3, 2)),
         "Distribuição": AdaptiveRow(shares, breakdown, weights=(3, 2)),
     })
+    app.effects = FUNDO
     status = "Simulação / 100 GB cada"
     angle = 0
     app.status = f"{status} / Giro 0°"

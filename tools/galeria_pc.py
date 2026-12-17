@@ -36,7 +36,28 @@ def estudio():
     return png(w, h, show(studio(), w, h, 4, True, False, capture=True))
 
 
+def exemplos():
+    from app import Demo
+    from exemplo_acabamento import FUNDO, PAINEL
+    import exemplo_orbita
+    import exemplo_studio
+    import exemplo_xadrez
+
+    board = Demo().board
+    board.effects = FUNDO
+    for widget in board.widgets:
+        widget.effects = PAINEL
+    board.save("preview.svg")
+    Path("preview.png").write_bytes(painel(board.drawing()))
+    folder = Path("docs/3d")
+    folder.mkdir(parents=True, exist_ok=True)
+    for module in (exemplo_orbita, exemplo_studio, exemplo_xadrez):
+        name = module.__name__.removeprefix("exemplo_")
+        (folder / f"{name}.png").write_bytes(painel(module.criar_tela().drawing()))
+
+
 if __name__ == "__main__":
+    exemplos()
     folder = Path("docs/pc")
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "materiais.png").write_bytes(painel(desenho()))

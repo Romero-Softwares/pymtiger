@@ -150,7 +150,7 @@ class Surface:
         gdi.SelectObject(self.dc, old)
 
     def _map(self, points):
-        coords = (w.POINT * len(points))(*points)
+        coords = (w.POINT * len(points))(*((round(x), round(y)) for x, y in points))
         if not gdi.LPtoDP(self.dc, coords, len(points)) or not gdi.GdiFlush():
             raise c.WinError()
         array = c.c_ubyte * (4*self.size[0]*self.size[1])

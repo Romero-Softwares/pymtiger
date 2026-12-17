@@ -2,6 +2,7 @@
 import argparse
 
 from pymtiger import Card, Column, Mesh, Row, Scene3D, Screen, Table
+from exemplo_acabamento import FUNDO, PAINEL, polir
 
 
 def criar_tela():
@@ -33,14 +34,16 @@ def criar_tela():
         for model, (x, y, z) in movable:
             model.position = (x, y + (.85 if enabled else 0), z)
 
-    summary = Column(Card("MODELO", "Pulse 16", "Controlador MIDI"),
-                     Card("ACABAMENTO", lambda: finish.value, "12 pads  /  4 encoders"),
-                     Card("VISTA", lambda: f"{scene.yaw % 360}°", "Projeção ortográfica"))
+    polir(scene)
+    summary = Column(Card("MODELO", "Pulse 16", "Controlador MIDI", effects=PAINEL),
+                     Card("ACABAMENTO", lambda: finish.value, "12 pads  /  4 encoders", effects=PAINEL),
+                     Card("VISTA", lambda: f"{scene.yaw % 360}°", "Projeção ortográfica", effects=PAINEL))
     parts = Table(("Componente", "Quantidade", "Material"),
                   [("Base", 16, "Alumínio"), ("Pad", 12, "Silicone"), ("Encoder", 4, "ABS")])
     board = Screen("Forma    /    Estúdio de produto",
                    {"Modelo": Row(scene, summary, weights=(2,1)),
                     "Peças": Column(parts, Card("TOTAL", "32 peças", "Série Pulse"), weights=(2,1))})
+    board.effects = FUNDO
     board.status = "Coleção 01     /     Instrumentos digitais"
     finish = board.selector("Paleta", palettes, recolor)
     recolor(finish.value)

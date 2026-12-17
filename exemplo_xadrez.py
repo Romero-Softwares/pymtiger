@@ -3,6 +3,7 @@ import argparse
 from math import cos, sin, tau
 
 from pymtiger import Card, Column, Grid, Mesh, Scene3D, Screen
+from exemplo_acabamento import FUNDO, PAINEL, polir
 
 
 def criar_tela():
@@ -28,9 +29,11 @@ def criar_tela():
             scene.add(Mesh.sphere(radius), color=color,
                       position=(0, profile[-1][1] + radius, 0))
         scenes.append(scene)
-        tiles.append(Column(scene, Card("CONJUNTO", name, detail), weights=(3, 1)))
+        polir(scene)
+        tiles.append(Column(scene, Card("CONJUNTO", name, detail, effects=PAINEL), weights=(3, 1)))
 
     app = Screen("Gambito    /    Coleção de xadrez", Grid(*tiles, columns=3), height=620)
+    app.effects = FUNDO
     app.status = "Estudo de formas    /    Série 01"
 
     angles = {"Perfil": 12, "Elevada": 38, "Topo": 90}
