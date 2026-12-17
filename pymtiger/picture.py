@@ -29,7 +29,9 @@ def _ppm(source):
 
 class Picture:
     """PNG ou PPM P3 de arquivo ou bytes. Decodifica apenas na criação."""
-    def __init__(self, source, *, fit="contain", resolution=192):
+    def __init__(self, source, *, fit="contain", resolution=192, border=None):
+        from .borders import check_border
+        self.border = check_border(border)
         if fit not in ("contain", "cover", "stretch"):
             raise ValueError("Use contain, cover ou stretch")
         if type(resolution) is not int or not 1 <= resolution <= 1024:
@@ -80,6 +82,7 @@ class Picture:
                     else:
                         frame.overlay(*box, color, pixel[3]/255)
                 i = end
+        frame.border(x, y, w, h, self.border)
 
     def paint(self, frame, theme, x, y, w, h, keys):
         self.draw(frame, x, y, w, h)

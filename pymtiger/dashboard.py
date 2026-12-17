@@ -5,6 +5,7 @@ from secrets import token_urlsafe
 from time import monotonic
 import webbrowser
 
+from .borders import check_border
 from .controls import Toggle
 from .core import DARK
 from .drawing import Drawing
@@ -14,7 +15,9 @@ from .process import Selector, fit
 
 
 class Dashboard:
-    def __init__(self, title, *widgets, columns=3, theme=DARK, effects=None):
+    def __init__(self, title, *widgets, columns=3, theme=DARK, effects=None, border=None):
+        self.border = check_border(border)
+        self.button_borders = {}
         self.effects = effects
         self.button_effects = {}
         if type(columns) is not int or columns < 1:
@@ -37,7 +40,8 @@ class Dashboard:
         self.button(caption, control)
         return control
 
-    def button(self, caption, callback, *, effects=None):
+    def button(self, caption, callback, *, effects=None, border=None):
+        self.button_borders[caption] = check_border(border)
         self.button_effects[caption] = effects
         self.actions[caption] = callback
 
@@ -76,6 +80,7 @@ class Dashboard:
                 tile = Drawing(360, 250)
                 tile.append(widget.svg(t, key=i))
             frame.group(x, y, tile)
+        frame.border(0, 0, width, height, self.border)
         return frame
 
     def save(self, path):
@@ -96,6 +101,8 @@ class Dashboard:
             return f'<button formaction="/{token}/{i}"{attrs}{style}>{label}</button>'
 
         buttons = "".join(button(i, *item) for i, item in enumerate(self.actions.items()))
+        borders = "".join(self.button_borders[name].css(f'button[formaction$="/{i}"]')
+                          for i, name in enumerate(self.actions) if self.button_borders.get(name))
         reload = '<meta http-equiv="refresh" content="1">' if refresh else ""
         return (f'<!doctype html><html lang="pt-BR"><meta charset="utf-8">{reload}'
                 f'<title>{escape(self.title)}</title><style>'
@@ -104,7 +111,7 @@ class Dashboard:
                 f'button{{background:{t.panel};color:{t.text};border:1px solid {t.line};'
                 'border-radius:8px;padding:10px 16px;margin:4px;cursor:pointer;font:600 15px system-ui}'
                 f'button[aria-pressed="true"]{{border-color:{t.accent}}}'
-                f'button:hover,button:focus{{outline:2px solid {t.accent}}}</style>'
+                f'button:hover,button:focus{{outline:2px solid {t.accent}}}{borders}</style>'
                 f'<body><form method="post">{buttons}</form>{self.svg()}</body></html>')
 
     def server(self, tick=None):

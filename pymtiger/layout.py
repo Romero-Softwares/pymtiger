@@ -2,6 +2,7 @@
 from itertools import count
 from math import isfinite
 
+from .borders import check_border
 from .core import DARK
 from .dashboard import Dashboard
 from .drawing import Drawing
@@ -80,8 +81,25 @@ class Grid:
                    y + row * (height + self.gap), width, height, keys)
 
 
+class Panel:
+    def __init__(self, child, *, border=None, padding=12, effects=None):
+        self.child = child
+        self.border = check_border(border)
+        if not isfinite(padding) or padding < 0:
+            raise ValueError("Espaçamento inválido")
+        self.padding, self.effects = padding, effects
+
+    def paint(self, frame, t, x, y, w, h, keys):
+        p = self.padding
+        frame.effect(x, y, w, h, self.effects,
+                     min(self.border.corners) if self.border else 14, fill=t.panel)
+        _paint(self.child, frame, t, x+p, y+p, w-2*p, h-2*p, keys)
+        frame.border(x, y, w, h, self.border)
+
+
 class Card:
-    def __init__(self, title, value, detail="", *, effects=None, image=None):
+    def __init__(self, title, value, detail="", *, effects=None, image=None, border=None):
+        self.border = check_border(border)
         from .picture import Picture
         self.image = image if image is None or isinstance(image, Picture) else Picture(image)
         self.effects = effects
@@ -90,7 +108,8 @@ class Card:
     def paint(self, frame, t, x, y, w, h, keys):
         if w < 90 or h < 104:
             raise ValueError("Card exige pelo menos 90 × 104")
-        frame.effect(x, y, w, h, self.effects, 14, fill=t.panel)
+        frame.effect(x, y, w, h, self.effects, min(self.border.corners) if self.border else 14, fill=t.panel)
+        frame.border(x, y, w, h, self.border)
         if self.image is not None:
             size = min(w/3, h-24)
             self.image.draw(frame, x+w-size-12, y+(h-size)/2, size, size)
@@ -105,7 +124,8 @@ class Card:
 
 class Progress:
     """Barra de progresso com fração fixa ou calculada a cada desenho."""
-    def __init__(self, label, value, *, color=None, effects=None):
+    def __init__(self, label, value, *, color=None, effects=None, border=None):
+        self.border = check_border(border)
         self.effects = effects
         self.label, self.value, self.color = label, value, color
 
@@ -117,7 +137,8 @@ class Progress:
             raise ValueError("Progress exige pelo menos 140 × 64")
         color = self.color or t.accent
         mid = y+h/2
-        frame.effect(x, y, w, h, self.effects, 14, fill=t.panel)
+        frame.effect(x, y, w, h, self.effects, min(self.border.corners) if self.border else 14, fill=t.panel)
+        frame.border(x, y, w, h, self.border)
         frame.text(x+18, mid-3, fit(self.label, w-96, 15), t.text, 15)
         frame.text(x+w-18, mid-3, f"{value:.0%}", color, 15, anchor="end")
         frame.rect(x+18, mid+9, w-36, 8, t.line, 4)
@@ -127,7 +148,8 @@ class Progress:
 
 
 class Table:
-    def __init__(self, headers, rows):
+    def __init__(self, headers, rows, *, border=None):
+        self.border = check_border(border)
         self.headers = tuple(headers)
         if not self.headers:
             raise ValueError("Tabela sem colunas")
@@ -138,7 +160,8 @@ class Table:
         width = w / len(self.headers)
         if width < 55 or h < 32 * (len(rows)+1):
             raise ValueError("Espaço insuficiente para a tabela")
-        frame.rect(x, y, w, h, t.panel, 14)
+        frame.rect(x, y, w, h, t.panel, min(self.border.corners) if self.border else 14)
+        frame.border(x, y, w, h, self.border)
         step = min(52, h / (len(rows)+1))
         for i, row in enumerate((self.headers, *rows)):
             if len(row) != len(self.headers):
@@ -153,8 +176,8 @@ class Table:
 
 class Screen(Dashboard):
     """Uma árvore de componentes ou um dicionário de páginas."""
-    def __init__(self, title, content, *, width=1000, height=560, theme=DARK, effects=None):
-        super().__init__(title, theme=theme, effects=effects)
+    def __init__(self, title, content, *, width=1000, height=560, theme=DARK, effects=None, border=None):
+        super().__init__(title, theme=theme, effects=effects, border=border)
         self.width, self.height = width, height
         self.pages = dict(content) if isinstance(content, dict) else {"Início": content}
         if not self.pages:
@@ -169,4 +192,5 @@ class Screen(Dashboard):
         frame.text(20, 58, fit(self.status, w-40, 14), t.muted, 14)
         page = self.navigation.value if self.navigation else next(iter(self.pages))
         _paint(self.pages[page], frame, t, 20, 78, w-40, h-98, count())
+        frame.border(0, 0, w, h, self.border)
         return frame

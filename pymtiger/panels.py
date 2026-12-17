@@ -61,8 +61,9 @@ def paint(view, key, field, label, x, y, w, fit):
     if isinstance(field, TreeView):
         h = 32 * len(field.visible(collapsed))
     view.boxes[key] = x, y, w, 38 if isinstance(field, Tabs) else h
-    d.rect(x, y, w, h, t.hover if active else t.surface, 9,
-           t.accent if active else t.line, 2 if active else 1)
+    border = view.control_border(key)
+    d.rect(x, y, w, h, t.hover if active else t.surface, min(border.corners) if border else 9,
+           None if border else t.accent if active else t.line, 2 if active else 1)
     if isinstance(field, ImageView):
         field.draw(d, x+4, y+4, w-8, h-8)
     elif isinstance(field, Switch):
@@ -112,4 +113,5 @@ def paint(view, key, field, label, x, y, w, fit):
                 d.circle(left+16, top+16, 9, t.accent if selected else t.line)
                 d.circle(left+16, top+16, 4 if selected else 7, t.surface)
                 d.text(left+32, top+21, fit(text, width-40, 14), t.ink)
+    d.border(x, y, w, h, border)
     return y+h+13

@@ -11,7 +11,7 @@ Execute `python exemplo_efeitos.py` para ver os efeitos em movimento.
 ## Instalação e primeiro aplicativo
 
 ```console
-python -m pip install pymtiger==0.5.0b6
+python -m pip install pymtiger==0.5.0b7
 ```
 
 Salve o código abaixo em `ola.py` e execute `python ola.py`.
@@ -138,6 +138,51 @@ Veja o [código do painel completo](https://github.com/Romero-Softwares/pymtiger
 Continue com [vidro líquido](#vidro-líquido-e-brilho-interativo) e
 [iluminação 3D](#cena-3d-interativa-no-pc-e-na-web).
 
+## Bordas personalizadas
+
+Execute `python exemplo_bordas.py` para gerar a galeria `bordas.svg`.
+Veja os [135 ícones com os 15 estilos de borda](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/icones-bordas.png).
+
+```python
+from pymtiger import Border, Button, Card, Panel, Screen
+from pymtiger.ui import App, Field, Page
+
+borda = Border("neon", color="#00ffff", width=3, radius=16, glow=8,
+               focus=Border("double", "#fbbf24", width=6, radius=16),
+               pressed=Border("inset", "#38bdf8", width=3))
+produto = Card("Produto", "R$ 150", border=borda)
+Screen("Loja", Panel(produto, padding=20, border=Border("dashed"))).save("loja.svg")
+
+nome = Field("nome", "Nome", border=borda)
+salvar = Button("Salvar", lambda estado, dados: estado.update(dados), border=borda)
+app = App("Cadastro", Page("Cliente", fields=(nome,), actions=(salvar,)))
+```
+
+O parâmetro `border` também funciona em `Picture`, `Icon`, `Drawing.icon`,
+`Progress`, `Table`, `Dashboard`, `Dashboard.button`, `Action`, `Dialog` e
+`MessageBox`. Omitir o parâmetro mantém o padrão do componente.
+`Border("none")` remove o contorno. `Button` é uma especialização de `Action`
+com callback opcional. Sem callback, a ação não altera os dados.
+
+Use `solid`, `dashed`, `dotted`, `double`, `rounded`, `gradient`, `neon`,
+`glass`, `metallic`, `inset`, `outset`, `groove`, `ridge`, `animated` ou `none`.
+
+- `width=(2, 0, 4, 1)` define topo, direita, base e esquerda.
+  `radius=(16, 4, 16, 4)` começa no canto superior esquerdo e segue no sentido horário.
+  Um número aplica a mesma medida a todos os lados ou cantos.
+- `colors=("#22d3ee", "#a78bfa", "#fb7185")` define o degradê.
+  Use cores `#RRGGBB`, `opacity` entre 0 e 1 e `glow` de 0 a 128.
+- Os controles aceitam outras bordas em `disabled`, `pressed`, `focus` e
+  `hover`, nessa ordem de prioridade. Cada variante substitui toda a borda.
+- `animated` pulsa entre a primeira e a última cor, com `speed` em ciclos por
+  segundo. Formulários nativos e HTML atualizam a animação automaticamente.
+  Desenhos estáticos e exportações SVG registram uma fase. Use
+  `desenho.border(x, y, largura, altura, borda, phase=0.5)` para fixá-la.
+
+A moldura não recorta a imagem. Os raios individuais afetam o contorno,
+enquanto o preenchimento nativo usa o menor raio. Nos controles HTML,
+gradientes usam `border-image` e podem aparecer com cantos retos.
+
 ## Ícones vetoriais próprios
 
 Execute `python exemplo_universal.py` no desktop ou acrescente `--web`.
@@ -161,6 +206,24 @@ Os símbolos acompanham a cor do texto. No desktop, botões com menos de
 Em um `Drawing`, use `painel.icon(12, 8, "search", "#3584e4", size=24)`.
 As coordenadas indicam o canto superior esquerdo e o tamanho padrão é 20.
 Consulte `pymtiger.icons.ICON_NAMES` para listar os símbolos disponíveis.
+
+### Ícones preenchidos em 3D
+
+Use `Icon3D` com qualquer nome de `ICON_NAMES` em desenhos, ações, páginas,
+janelas e instrumentos. A string simples mantém o estilo padrão.
+
+```python
+from pymtiger import Drawing, Icon3D
+
+painel = Drawing(128, 64)
+painel.icon(8, 8, "home", "#3584e4", 48)
+painel.icon(72, 8, Icon3D("home"), "#3584e4", 48)
+```
+
+O relevo é vetorial, com luz e sombra simuladas. Use cores `#RRGGBB`.
+Na web, os tons derivados da cor do texto usam CSS `color-mix()`.
+Veja a [galeria 3D](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/icones-3d.png) ou gere o SVG com
+`python exemplo_icones_3d.py`.
 
 ### Catálogo e imagens locais
 

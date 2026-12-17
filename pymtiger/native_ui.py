@@ -240,6 +240,12 @@ class Window(Editor):
         self.mouse_position = self.hover = None
         self.refresh(reuse=not changed)
 
+    def control_border(self, key):
+        border = getattr(self.control(key), "border", None)
+        if border:
+            return border.resolve(disabled=not self.enabled(key), pressed=self.pressed == key,
+                                  focus=self.focus == key, hover=self.hover == key)
+
     def refresh(self, *, reuse=False):
         fit = self.fit
         s = self.session
@@ -268,6 +274,7 @@ class Window(Editor):
                 self.open = None
         self.boxes = {}
         d = self.frame = Drawing(self.width, self.height, pixel_font=s.app.pixel_font)
+        d.reduce_motion = self.reduce_motion
         d.effect(0, 0, self.width, self.height, s.app.effects, fill=BG)
         self.header = 56 if s.app.sidebar else 0
         self.capacity = max(1, (self.height - 84) // 44)
@@ -291,8 +298,11 @@ class Window(Editor):
                          width - 2 * inset, 38, "#000000", 0.18 if raised else 0.10,
                          radius=9, blur=2 if raised else 1)
             effects = self.control(key).effects if key[0] == "a" and enabled else None
-            d.effect(left, y, width, 38, effects, 9, fill=fill,
-                     stroke=BLUE if active else LINE, thickness=2 if active else 1)
+            border = self.control_border(key)
+            d.effect(left, y, width, 38, effects, min(border.corners) if border else 9,
+                     fill=fill, stroke=None if border else BLUE if active else LINE,
+                     thickness=2 if active else 1)
+            d.border(left, y, width, 38, border)
 
         def caption(key, label, left, width, color):
             icon = self.control(key).icon
@@ -488,7 +498,7 @@ class Window(Editor):
         from dataclasses import replace
         d = self.frame
         elapsed = monotonic() - self.effect_start
-        self.shimmer = False
+        self.shimmer = getattr(d, "animated_border", False) and not self.reduce_motion
         self.dynamic_gloss = False
         for index, cmd in enumerate(d.commands):
             if cmd.operation != "effect":
@@ -525,7 +535,9 @@ class Window(Editor):
         x, y = (self.width-width)//2, (self.height-height)//2
         d.overlay(0, 0, self.width, self.height, "#101018", 0.42)
         d.shadow(x, y+4, width, height, "#000000", 0.22, radius=16, blur=8)
-        d.rect(x, y, width, height, t.surface, 16, t.line)
+        d.rect(x, y, width, height, t.surface,
+               min(dialog.border.corners) if dialog.border else 16, None if dialog.border else t.line)
+        d.border(x, y, width, height, dialog.border)
         color = dialog.color(t)
         d.circle(x+32, y+30, 17, color)
         d.icon(x+21, y+19, dialog.icon, "#ffffff", 22)

@@ -1,8 +1,9 @@
 """Shared application model for web and desktop views."""
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, field as data_field
 from typing import Callable
 from re import fullmatch
+from .borders import Border, check_border
 from .repaint import CURVES
 from .icons import validate_icon
 
@@ -118,6 +119,7 @@ class Field(Control):
     checkbox: bool = False
     default: str | bool = ""
     remember: bool = False
+    border: Border | None = data_field(default=None, kw_only=True)
 
     @property
     def height(self):
@@ -129,6 +131,7 @@ class Field(Control):
 
     def __post_init__(self):
         super().__post_init__()
+        check_border(self.border)
         if not self.key.isidentifier() or self.key.startswith("_"):
             raise ValueError("Chave de campo inválida")
         if self.checkbox and self.options:
@@ -286,11 +289,11 @@ class ImageView(Field):
     """Miniatura RGB em formato PPM P3 ou PNG."""
     height = 180
 
-    def __init__(self, key, label, path):
+    def __init__(self, key, label, path, *, border=None):
         from .picture import Picture
         picture = path if isinstance(path, Picture) else Picture(path, resolution=96)
         object.__setattr__(self, "picture", picture)
-        super().__init__(key, label, enabled=False)
+        super().__init__(key, label, enabled=False, border=border)
 
     @property
     def pixels(self):
@@ -305,9 +308,9 @@ class ImageView(Field):
 
 class VectorView(ImageView):
     """Desenho próprio com origem e dimensões do conteúdo."""
-    def __init__(self, key, label, painter):
+    def __init__(self, key, label, painter, *, border=None):
         object.__setattr__(self, "draw", painter)
-        Field.__init__(self, key, label, enabled=False)
+        Field.__init__(self, key, label, enabled=False, border=border)
 
 
 def MenuBar(**groups):
@@ -327,14 +330,23 @@ class Toast:
 class Action(Control):
     label: str
     callback: Callable
+    border: Border | None = data_field(default=None, kw_only=True)
     validate: bool = True
     icon: str | None = None
     effects: object = None
 
     def __post_init__(self):
+        check_border(self.border)
         super().__post_init__()
         if self.icon is not None:
             validate_icon(self.icon)
+
+
+class Button(Action):
+    def __init__(self, label, callback=None, **kwargs):
+        if callback is None:
+            callback = lambda state, values: None
+        super().__init__(label, callback, **kwargs)
 
 
 @dataclass(frozen=True)
@@ -393,8 +405,10 @@ class Dialog:
     buttons: tuple[str, ...] = ("Cancelar", "Confirmar")
     on_confirm: Callable | None = None
     icon: str = "question"
+    border: Border | None = data_field(default=None, kw_only=True)
 
     def __post_init__(self):
+        check_border(self.border)
         validate_icon(self.icon)
         if not isinstance(self.buttons, tuple) or len(self.buttons) not in (1, 2):
             raise ValueError("Use um ou dois botões")
@@ -408,10 +422,10 @@ class Dialog:
 
 
 class MessageBox(Dialog):
-    def __init__(self, title, message, kind="info"):
+    def __init__(self, title, message, kind="info", *, border=None):
         if kind not in ("info", "warning", "error", "success"):
             raise ValueError("Tipo de mensagem inválido")
-        super().__init__(title, message, ("OK",), icon=kind)
+        super().__init__(title, message, ("OK",), icon=kind, border=border)
 
 
 class Session:

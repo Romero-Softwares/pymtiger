@@ -1,6 +1,7 @@
 """Lista de desenho em coordenadas locais, sem dependência de janela."""
 from dataclasses import dataclass
 from math import isfinite
+from .borders import check_border
 from .colors import mix
 from .icons import draw_icon
 
@@ -134,9 +135,18 @@ class Drawing:
             picture = Picture(picture)
         picture.draw(self, x, y, width, height)
 
-    def icon(self, x, y, name, color, size=20):
+    def border(self, x, y, width, height, border, *, phase=None):
+        if check_border(border):
+            if border.style == "animated" and phase is None:
+                self.animated_border = True
+                if getattr(self, "reduce_motion", False):
+                    phase = 0
+            border.draw(self, x, y, width, height, phase=phase)
+
+    def icon(self, x, y, name, color, size=20, *, border=None):
         """Desenha um símbolo a partir do canto superior esquerdo."""
         draw_icon(self, x, y, name, color, size)
+        self.border(x, y, size, size, border if border is not None else getattr(name, "border", None))
 
     def circle(self, x, y, radius, fill):
         if not all(map(isfinite, (x, y, radius))) or radius < 0:

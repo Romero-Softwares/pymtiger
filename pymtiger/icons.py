@@ -56,12 +56,30 @@ ICON_NAMES = tuple(sorted(_STROKES))
 
 class Icon:
     """Símbolo local formado por polilinhas em uma grade de 24 unidades."""
-    def __init__(self, *paths):
+    def __init__(self, *paths, border=None):
+        from .borders import check_border
+        self.border = check_border(border)
         self.paths = tuple(tuple((x, y) for x, y in path) for path in paths)
         if not self.paths or any(len(path) < 2 for path in self.paths) or any(
                 not 0 <= v <= 24 for path in self.paths for point in path for v in point):
             raise ValueError("Informe traços com dois ou mais pontos na grade 0..24")
 
+
+
+class Icon3D(Icon):
+    """Versão preenchida e em relevo de um símbolo do catálogo."""
+
+    def __init__(self, name, *, border=None):
+        from .icon_catalog import ring
+        if not isinstance(name, str) or name not in _STROKES:
+            raise ValueError(f"Ícone desconhecido {name!r}")
+        paths = _STROKES[name]
+        if name == "list":
+            paths += tuple(ring(3, y, 1.4) for y in (5, 12, 19))
+        elif name == "search":
+            paths += (ring(10, 10, 7),)
+        super().__init__(*paths, border=border)
+        self.name = name
 
 
 def validate_icon(name):
@@ -73,6 +91,9 @@ def draw_icon(drawing, x, y, name, color, size):
     validate_icon(name)
     if not all(map(isfinite, (x, y, size))) or size <= 0:
         raise ValueError("Posição inválida ou tamanho de ícone não positivo")
+    if isinstance(name, Icon3D):
+        from .icons3d import draw_relief
+        return draw_relief(drawing, x, y, name, color, size)
     scale = size / 24
 
     def points(path):
@@ -101,5 +122,12 @@ def window_pixels(name, color):
     buf = bytearray(32 * 32 * 4)
     raster.rect(buf, (32, 32), (0, 0, 32, 32), color, 7)
     for cmd in drawing.commands:
-        getattr(raster, cmd.operation)(buf, (32, 32), *cmd.args)
+        if cmd.operation == "overlay":
+            from .compositor import blend
+            x, y, w, h, fill, radius, alpha = cmd.args
+            pixel = bytes.fromhex(fill[1:])[::-1] + bytes([255])
+            blend(buf, (32, 32), tuple(map(round, (x, y, x+w, y+h))),
+                  pixel, (1, 1), round(alpha*255), round(radius))
+        else:
+            getattr(raster, cmd.operation)(buf, (32, 32), *cmd.args)
     return buf

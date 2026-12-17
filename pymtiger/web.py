@@ -35,6 +35,18 @@ def attributes(session, item):
 
 
 def control(field, value, session):
+    html = _control(field, value, session)
+    if field.border:
+        tag = ("svg" if isinstance(field, ImageView) else
+               "progress" if isinstance(field, ProgressBar) else
+               "fieldset" if isinstance(field, RadioButton) else
+               "textarea" if isinstance(field, TextArea) else
+               "select" if field.options else "input")
+        html = html.replace("<"+tag, f'<{tag} data-field="{esc(field.key)}"', 1)
+    return html
+
+
+def _control(field, value, session):
     name = f'name="{esc(field.key)}"' + attributes(session, field)
     label = esc(field.label)
     if isinstance(field, ImageView):
@@ -196,6 +208,15 @@ def render(session, token):
     container = '<main class="sidebar">' if sidebar else '<main>'
     if session.dialog:
         container = container.replace("<main", "<main inert")
+    borders = [f.border.css(f'[data-field="{f.key}"]') for f in page.fields if f.border]
+    groups = [("a", page.actions), ("c", page.context)]
+    groups.extend((f"m{i}_", entries) for i, (_, entries) in enumerate(page.menus))
+    for prefix, actions in groups:
+        borders.extend(a.border.css(f'button[value="{prefix}{i}"]')
+                       for i, a in enumerate(actions) if a.border)
+    if session.dialog and session.dialog.border:
+        borders.append(session.dialog.border.css('section[role="dialog"]'))
+    border_css = "".join(borders)
     badge = Drawing(32, 32)
     badge.rect(0, 0, 32, 32, session.theme.accent, 8)
     badge.icon(4, 4, session.app.icon, "#ffffff", 24)
@@ -204,7 +225,7 @@ def render(session, token):
     parts = [f'<!doctype html><html lang="pt-BR"><meta charset="utf-8">'
              f'<meta name="viewport" content="width=device-width,initial-scale=1">'
              f'<link rel="icon" href="data:image/svg+xml,{quote(icon)}">'
-             f'<title>{title}</title><style>{STYLE}{theme_css(session.theme, session.app.hover_ms, session.app.hover_curve)}</style>'
+             f'<title>{title}</title><style>{STYLE}{theme_css(session.theme, session.app.hover_ms, session.app.hover_curve)}{border_css}</style>'
              f'<body{button_style(session.app.effects)}>{container}<h1>{icon} {title}</h1>',
              f'<form method="post"><input type="hidden" name="_token" value="{token}">']
     if len(session.app.pages) > 1:
