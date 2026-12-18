@@ -1,0 +1,149 @@
+"""Editor offline, componentes e extensões explicitamente habilitadas."""
+from base64 import b64encode
+from html import escape
+from importlib.metadata import entry_points
+import json
+import logging
+from pathlib import Path
+
+from . import Dashboard, Gauge, Metric, Tank, Trend
+
+
+def configure(level="INFO", filename=None):
+    """Configura apenas o logger pymtiger."""
+    logger = logging.getLogger("pymtiger")
+    logger.setLevel(level)
+    handler = logging.FileHandler(filename, encoding="utf8") if filename else logging.StreamHandler()
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    for old in logger.handlers[:]:
+        if getattr(old, "_pymtiger", False):
+            logger.removeHandler(old)
+            old.close()
+    handler._pymtiger = True
+    logger.addHandler(handler)
+    logger.propagate = False
+    return logger
+
+
+class TigerError(Exception):
+    """Erro de execução de uma operação supervisionada."""
+
+
+def run(action, *args, **kwargs):
+    """Registra e encadeia uma falha sem capturar interrupções."""
+    try:
+        return action(*args, **kwargs)
+    except Exception as error:
+        logging.getLogger("pymtiger").error("Falha em %s (%s)", getattr(action, "__name__", "ação"),
+                                           type(error).__name__)
+        raise TigerError("Falha na operação") from error
+
+
+class Studio:
+    """Catálogo local de instrumentos e layouts salvos em JSON."""
+    def __init__(self):
+        self.components = {cls.__name__: cls for cls in (Metric, Gauge, Tank, Trend)}
+        self.enabled = {}
+
+    def register(self, name, factory):
+        if not name or name in self.components or not callable(factory):
+            raise ValueError("Componente duplicado ou inválido")
+        self.components[name] = factory
+
+    def plugins(self):
+        return sorted(ep.name for ep in entry_points(group="pymtiger.components"))
+
+    def enable(self, name):
+        ep, = entry_points(group="pymtiger.components", name=name)
+        self.register(name, run(ep.load))
+        self.enabled[name] = ep
+
+    def disable(self, name):
+        del self.enabled[name]
+        del self.components[name]
+
+    def dashboard(self, path, signals):
+        layout = json.loads(Path(path).read_text("utf8"))
+        columns = layout["columns"]
+        if type(columns) is not int or not 1 <= columns <= 6:
+            raise ValueError("Use de uma a seis colunas")
+        widgets = [self.components[kind](signals[key]) for kind, key in layout["items"]]
+        return Dashboard(layout["title"], *widgets, columns=columns)
+
+    def editor(self, path, signals):
+        options = []
+        for kind, factory in self.components.items():
+            for key, signal in signals.items():
+                svg = Dashboard(key, factory(signal), columns=1).svg()
+                image = b64encode(svg.encode()).decode()
+                value = escape(json.dumps([kind, key]))
+                options.append(f'<option data-img="{image}" value="{value}">{escape(kind)} · {escape(key)}</option>')
+        Path(path).write_text(_EDITOR.replace("OPTIONS", "".join(options)), "utf8")
+
+
+_EDITOR = """<!doctype html><html lang="pt-BR"><meta charset=utf-8>
+<title>PyMTiger | Editor</title>
+<style>
+body{background:#10151e;color:#edf4ff;font:16px system-ui;margin:4vw}
+header,article{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+button,input,select{font:inherit;background:#233244;color:inherit;border:1px solid #567;
+border-radius:7px;padding:10px}button{cursor:pointer}button:hover,:focus-visible{outline:3px solid #51dfc3}
+#save{color:#10151e;background:#51dfc3;font-weight:bold}
+main{display:grid;gap:16px;margin:24px 0;overflow:auto}article{background:#192431;padding:12px;border-radius:12px}
+img{width:100%}h1{font-weight:500}output{display:block;margin-top:16px}
+</style><h1>PyMTiger · Editor de painéis</h1>
+<header><input id="title" aria-label="Título" value="Operação">
+<label>Colunas <input type=number min=1 max=6 value=2 id="cols"></label>
+<select aria-label="Instrumento e sinal" id="pick">OPTIONS</select>
+<button id="add">Adicionar</button><button id="save">Salvar JSON</button>
+<label>Abrir JSON <input id="load" type=file accept=".json"></label></header>
+<output role=status></output><main></main>
+<script>
+const $=id=>document.getElementById(id), grid=document.querySelector('main'),
+statusLine=document.querySelector('output'), choices=Array.from($('pick').options)
+let items=[],drag
+function draw(focus){
+ grid.replaceChildren()
+ grid.style.gridTemplateColumns='repeat('+Math.min(6,Math.max(1,+$('cols').value||1))+',minmax(220px,1fr))'
+ items.forEach((option,i)=>{
+  const card=document.createElement('article'),img=new Image()
+  img.src='data:image/svg+xml;base64,'+option.dataset.img
+  img.alt=option.text
+  card.append(img)
+  card.draggable=true
+  card.ondragstart=e=>{drag=i;e.dataTransfer.setData('text/plain',String(i))}
+  card.ondragend=()=>drag=undefined
+  card.ondragover=e=>e.preventDefault()
+  card.ondrop=e=>{e.preventDefault();if(drag!=null){move(drag,i);drag=undefined}}
+  for(const [text,j] of [['Anterior',i-1],['Próximo',i+1],['Remover',null]]){
+   const button=document.createElement('button')
+   button.textContent=text
+   button.disabled=j!==null&&(j<0||j>=items.length)
+   button.onclick=()=>move(i,j)
+   card.append(button)
+  }
+  grid.append(card)
+ })
+ statusLine.textContent=items.length+' instrumentos · Arraste ou use os botões para reordenar.'
+ if(focus!=null)(grid.children[focus]?.querySelector('button:enabled')||$('add')).focus()
+}
+function move(i,j){let [item]=items.splice(i,1);if(j!==null)items.splice(j,0,item);draw(j??i)}
+$('add').onclick=()=>{if($('pick').selectedIndex>=0)items.push(choices[$('pick').selectedIndex]);draw()}
+$('cols').oninput=()=>draw()
+$('save').onclick=()=>{
+ if(!$('cols').reportValidity()||!+$('cols').value)return
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify({title:$('title').value,columns:+$('cols').value,
+ items:items.map(o=>JSON.parse(o.value))})],{type:'application/json'}))
+ a.download='painel.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+$('load').onchange=async e=>{
+ try{
+ const data=JSON.parse(await e.target.files[0].text())
+ const next=data.items.map(([k,s])=>choices.find(o=>{const [a,b]=JSON.parse(o.value);return a===k&&b===s}))
+ if(next.includes(undefined)||!Number.isInteger(data.columns)||data.columns<1||data.columns>6)throw Error()
+ items=next;$('title').value=data.title;$('cols').value=data.columns;draw()
+ }catch{statusLine.textContent='Arquivo inválido ou instrumento indisponível.'}
+}
+draw()
+</script></html>"""

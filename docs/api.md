@@ -1,0 +1,375 @@
+# API 1.0.0
+
+Assinaturas públicas e descrições disponíveis no código. Veja também o [guia de uso](v1.md).
+
+## pymtiger
+
+- `AdaptiveRow(*children, breakpoint=640, weights=None, stacked_weights=None, gap=16)` — Empilha os filhos quando a largura lógica fica abaixo do limite.
+    - `paint(self, frame, theme, x, y, w, h, keys)`
+- `AnalyzedTelemetry(name, unit, low, high, *, window=8, sigma=3, **options)` — Estatísticas cumulativas e média móvel reiniciada após lacunas.
+    - `accept(self, sample)`
+    - `acknowledge(self)`
+    - `expire(self)`
+    - `push(self, value)`
+    - `ratio(self, value)`
+    - `state`
+    - `value`
+- `Bloom(threshold: float = 0.7, blur: int = 6, intensity: float = 1) -> None` — Espalha a luz das camadas anteriores acima do limiar de luminância.
+- `BloomFilter(capacity: int, false_positive_rate: float = 0.01)` — Filtro particionado para chaves str, bytes ou int, distintas por tipo.
+    - `add(self, key: str | bytes | int) -> bool` — Retorna True se a chave era certamente nova, False se talvez repetida.
+    - `clear(self)` — Esquece todas as chaves sem mudar o dimensionamento.
+    - `estimated_false_positive_rate` — Probabilidade estimada de uma chave ausente passar na consulta.
+    - `size_bytes` — Bytes do vetor de bits, sem o custo dos objetos Python.
+    - `update(self, keys: Iterable[str | bytes | int]) -> None` — Insere um fluxo de chaves sem materializar o lote.
+- `Border(style: str = 'solid', color: str = '#38bdf8', width: float | tuple = 1, radius: float | tuple = 0, glow: float = 0, opacity: float = 1, colors: tuple = (), speed: float = 1, hover: 'Border | None' = None, focus: 'Border | None' = None, pressed: 'Border | None' = None, disabled: 'Border | None' = None) -> None`
+    - `corners`
+    - `css(self, selector)` — Regras de um controle, incluindo as variantes de estado.
+    - `draw(self, frame, x, y, w, h, *, phase=None)`
+    - `palette`
+    - `resolve(self, *, disabled=False, pressed=False, focus=False, hover=False)`
+- `Button(label, callback=None, **kwargs)` — Action(label: str, callback: Callable, validate: bool = True, icon: str | None = None, effects: object = None, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', style: pymtiger.ui.ButtonStyle | None = None, border: pymtiger.borders.Border | None = None)
+- `Card(title, value, detail='', *, effects=None, image=None, border=None)`
+    - `paint(self, frame, t, x, y, w, h, keys)`
+- `Column(*children, weights=None, gap=16)`
+    - `paint(self, frame, theme, x, y, w, h, keys)`
+- `Command(operation: str, args: tuple) -> None`
+- `DARK`
+- `Dashboard(title, *widgets, columns=3, theme=Theme(background='#10151e', panel='#1b2330', line='#334155', text='#f1f5fc', muted='#afbed2', accent='#51dfc3', secondary='#81acff', warning='#ffc568', danger='#ff8293', font='Segoe UI'), effects=None, border=None)`
+    - `button(self, caption, callback, *, effects=None, border=None)`
+    - `drawing(self)`
+    - `group(self, title, *widgets)`
+    - `html(self, token, refresh=False)`
+    - `run(self, tick=None, *, backend='browser')`
+    - `save(self, path)`
+    - `selector(self, caption, options, on_change=None, *, initial=None)`
+    - `server(self, tick=None)`
+    - `svg(self)`
+    - `toggle(self, caption, on_change=None, *, checked=False)`
+- `Drawing(width, height, *, pixel_font=False)`
+    - `add(self, operation, *args)`
+    - `append(self, fragment)` — Compatibilidade com extensões SVG da versão 0.2.
+    - `background_layer(self)` — Camada desenhada antes do conteúdo, em ordem de inserção.
+    - `bezier(self, points, color, thickness=1, dashed=False)`
+    - `border(self, x, y, width, height, border, *, phase=None)`
+    - `circle(self, x, y, radius, fill)`
+    - `effect(self, x, y, width, height, effects, radius=0, **style)`
+    - `ellipse(self, x, y, rx, ry, fill)`
+    - `extend(self, fragments)`
+    - `flattened(self, dx=0, dy=0, commands=None)` — Traduz grupos para coordenadas da janela nativa.
+    - `gradient(self, x, y, width, height, start, end, *, horizontal=False, steps=64, opacity=1, end_opacity=None)` — Gradiente linear em faixas inteiras, vertical por padrão.
+    - `gradient_panel(self, x, y, width, height, top, bottom, radius=15, *, border='#40617e', shadow='#000410', highlight='#547692')`
+    - `group(self, x, y, drawing)`
+    - `icon(self, x, y, name, color, size=20, *, border=None)` — Desenha um símbolo a partir do canto superior esquerdo.
+    - `image(self, x, y, width, height, picture)`
+    - `line(self, points, color, thickness=1, dashed=False)`
+    - `overlay(self, x, y, width, height, fill, opacity, radius=0)` — Sobrepõe uma cor às camadas anteriores com opacidade de 0 a 1.
+    - `polygon(self, points, fill, stroke=None, thickness=1)`
+    - `rect(self, x, y, width, height, fill, radius=0, stroke=None, thickness=1)`
+    - `replay(self, target)` — Envia as operações em ordem para uma superfície de desenho.
+    - `segment(self, x1, y1, x2, y2, color, thickness=1, dashed=False)`
+    - `shadow(self, x, y, width, height, fill='#000000', opacity=0.18, radius=0, blur=2)` — Sombra gaussiana com desvio padrão em pixels lógicos.
+    - `shimmer_strip(self, x, y, width, height, radius, effect)`
+    - `show_pc(self, title='PyMTiger')` — Exibe o desenho em janela local, sem exportar arquivos.
+    - `text(self, x, y, value, color, size=14, anchor='start', weight=600)`
+- `Equipment(name, kind, mode='Desconhecido')`
+    - `drawing(self, theme=Theme(background='#10151e', panel='#1b2330', line='#334155', text='#f1f5fc', muted='#afbed2', accent='#51dfc3', secondary='#81acff', warning='#ffc568', danger='#ff8293', font='Segoe UI'), *, key=0)`
+    - `mode`
+- `Gauge(signal, *, icon='pulse', effects=None)` — Instrumento extensível. draw recebe a lista de desenho do quadro.
+    - `curve(self, parts, color, top, bottom, left=20)`
+    - `draw(self, parts, theme, color, reading, key)`
+    - `drawing(self, theme=Theme(background='#10151e', panel='#1b2330', line='#334155', text='#f1f5fc', muted='#afbed2', accent='#51dfc3', secondary='#81acff', warning='#ffc568', danger='#ff8293', font='Segoe UI'), *, key=0)`
+    - `svg(self, theme=Theme(background='#10151e', panel='#1b2330', line='#334155', text='#f1f5fc', muted='#afbed2', accent='#51dfc3', secondary='#81acff', warning='#ffc568', danger='#ff8293', font='Segoe UI'), *, key=0)`
+- `Glass(color: str = '#ffffff', opacity: float = 0.15, blur: int = 6) -> None` — Desfoca as camadas anteriores antes de aplicar a tonalidade.
+- `Gloss(color: str = '#ffffff', opacity: float = 0.35) -> None` — Tint(color: str = '#ffffff', opacity: float = 0.35)
+    - `stops(self)`
+- `Glow(color: str = '#32ddff', opacity: float = 0.65, blur: int = 10) -> None`
+- `Gradient(colors: tuple, angle: float = 90, radial: bool = False, opacity: float = 1) -> None`
+    - `stops(self)`
+- `Grid(*children, columns=2, gap=16)` — Grade uniforme, preenchida por linha, com a última linha alinhada à esquerda.
+    - `paint(self, frame, theme, x, y, w, h, keys)`
+- `Histogram(signal, *, bins=10, icon='pulse', effects=None)` — Distribuição das leituras dentro da escala do sinal.
+    - `curve(self, parts, color, top, bottom, left=20)`
+    - `draw(self, parts, theme, color, reading, key)`
+    - `drawing(self, theme=Theme(background='#10151e', panel='#1b2330', line='#334155', text='#f1f5fc', muted='#afbed2', accent='#51dfc3', secondary='#81acff', warning='#ffc568', danger='#ff8293', font='Segoe UI'), *, key=0)`
+    - `svg(self, theme=Theme(background='#10151e', panel='#1b2330', line='#334155', text='#f1f5fc', muted='#afbed2', accent='#51dfc3', secondary='#81acff', warning='#ffc568', danger='#ff8293', font='Segoe UI'), *, key=0)`
+- `ICONS`
+- `ICON_GROUPS`
+- `ICON_NAMES`
+- `Icon(*paths, border=None)` — Símbolo local formado por polilinhas em uma grade de 24 unidades.
+- `Icon3D(name, *, border=None)` — Versão preenchida e em relevo de um símbolo do catálogo.
+- `Inbox(signal, capacity=128)` — Fila limitada para um sinal. Em sobrecarga descarta a chegada mais antiga.
+    - `drain(self)`
+    - `put(self, sample)`
+    - `stats(self)` — Captura os contadores sem interromper o processamento do lote.
+- `InboxStats(pending: int, in_flight: int, accepted: int, rejected: int, dropped: int, peak_pending: int) -> None`
+- `InnerShadow(color: str = '#000000', opacity: float = 0.55, blur: int = 6) -> None`
+- `Instrument(signal, *, icon='pulse', effects=None)` — Instrumento extensível. draw recebe a lista de desenho do quadro.
+    - `curve(self, parts, color, top, bottom, left=20)`
+    - `draw(self, parts, theme, color, reading, key)`
+    - `drawing(self, theme=Theme(background='#10151e', panel='#1b2330', line='#334155', text='#f1f5fc', muted='#afbed2', accent='#51dfc3', secondary='#81acff', warning='#ffc568', danger='#ff8293', font='Segoe UI'), *, key=0)`
+    - `svg(self, theme=Theme(background='#10151e', panel='#1b2330', line='#334155', text='#f1f5fc', muted='#afbed2', accent='#51dfc3', secondary='#81acff', warning='#ffc568', danger='#ff8293', font='Segoe UI'), *, key=0)`
+- `LIGHT`
+- `Light3D(position: tuple = (-3, 5, 4), color: str = '#ffffff', intensity: float = 90) -> None`
+- `LiquidGlass(color: str = '#ffffff', opacity: float = 0.15, blur: int = 1, strength: float = 12) -> None`
+- `Material3D(gloss: float = 0.7, reflectivity: float = 0.25, shininess: float = 32, sky: str = '#c3e6ff', ground: str = '#162338', metallic: float = 0, roughness: float = 0.35, transmission: float = 0, ior: float = 1.5) -> None`
+    - `shade(self, color, a, b, c)`
+- `Mesh(vertices: tuple, faces: tuple, sphere_radius: float | None = None) -> None`
+    - `box(width=1, height=1, depth=1)`
+    - `cylinder(radius=0.5, height=1, segments=24)`
+    - `extrude(outline, depth=1)` — Extruda um polígono estritamente convexo em XY, centrado em Z.
+    - `lathe(profile, segments=24)` — Gira pares (raio, altura) de baixo para cima, fechando as bases.
+    - `sector(inner=0.55, outer=1, height=0.25, *, start=0, sweep=90, segments=36)` — Setor anular em XZ, de +X para +Z, com ângulos em graus.
+    - `sphere(radius=0.5, segments=24, rings=12)`
+    - `torus(radius=1, tube=0.2, segments=36, sides=12, *, sweep=360)` — Anel ou arco fechado nas pontas, de +X para +Z, em graus.
+- `Metal(colors: tuple = ('#54677a', '#edf6ff', '#8a9eae', '#405368', '#bfcddb'), angle: float = 78, radial: bool = False, opacity: float = 1) -> None`
+    - `stops(self)`
+- `Metric(signal, *, icon='pulse', effects=None)` — Instrumento extensível. draw recebe a lista de desenho do quadro.
+    - `curve(self, parts, color, top, bottom, left=20)`
+    - `draw(self, parts, theme, color, reading, key)`
+    - `drawing(self, theme=Theme(background='#10151e', panel='#1b2330', line='#334155', text='#f1f5fc', muted='#afbed2', accent='#51dfc3', secondary='#81acff', warning='#ffc568', danger='#ff8293', font='Segoe UI'), *, key=0)`
+    - `svg(self, theme=Theme(background='#10151e', panel='#1b2330', line='#334155', text='#f1f5fc', muted='#afbed2', accent='#51dfc3', secondary='#81acff', warning='#ffc568', danger='#ff8293', font='Segoe UI'), *, key=0)`
+- `MovingAverage(window)` — Média das últimas N amostras, incluindo janelas incompletas.
+    - `add(self, value)` — Atualiza a janela e retorna a média atual.
+- `Panel(child, *, border=None, padding=12, effects=None)`
+    - `paint(self, frame, t, x, y, w, h, keys)`
+- `Picture(source, *, fit='contain', resolution=192, border=None)` — PNG ou PPM P3 de arquivo ou bytes. Decodifica apenas na criação.
+    - `draw(self, frame, x, y, w, h)`
+    - `drawing(self, theme=None, *, key=0)`
+    - `paint(self, frame, theme, x, y, w, h, keys)`
+- `PointerGloss(color: str = '#ffffff', opacity: float = 0.35, center: tuple = (0.5, 0.5)) -> None`
+    - `stops(self)`
+- `Progress(label, value, *, color=None, effects=None, border=None)` — Barra de progresso com fração fixa ou calculada a cada desenho.
+    - `paint(self, frame, t, x, y, w, h, keys)`
+- `Reflection(opacity: float = 0.45) -> None` — Espelha a área imediatamente acima do destino.
+- `Row(*children, weights=None, gap=16)`
+    - `paint(self, frame, theme, x, y, w, h, keys)`
+- `RunningStats()` — Estatísticas populacionais pelo algoritmo de Welford, em espaço constante.
+    - `add(self, value)` — Incorpora uma amostra finita.
+    - `is_outlier(self, value, sigma=3)` — Compara com o histórico anterior sem incorporar o valor.
+    - `stddev`
+    - `update(self, values)` — Consome um iterável em uma passagem.
+    - `variance`
+- `Sample(timestamp: float, value: float | None, source: str = '', quality: str = 'good') -> None`
+- `SampleArchive(path)` — Arquivo SQLite. Use uma instância por thread e feche com with.
+    - `append(self, samples)` — Grava um lote atômico e retorna quantas chaves novas foram inseridas.
+    - `close(self)`
+    - `collect(self, samples, inboxes)` — Grava um lote finito e envia apenas leituras novas às filas por origem.
+    - `read(self, source, *, start=None, end=None)` — Produz amostras em ordem crescente no intervalo [start, end).
+    - `sources(self)` — Lista as origens em ordem alfabética.
+- `Scene3D(title='', *, yaw=-30, pitch=25, wireframe=False, distance=None, transparent=False, lights=None)`
+    - `add(self, mesh, *, position=(0, 0, 0), color='#51dfc3', rotation=(0, 0, 0), wire_color=None, scale=(1, 1, 1), material=None)`
+    - `drawing(self, theme=Theme(background='#10151e', panel='#1b2330', line='#334155', text='#f1f5fc', muted='#afbed2', accent='#51dfc3', secondary='#81acff', warning='#ffc568', danger='#ff8293', font='Segoe UI'), key=0)`
+    - `html(self, *, width=800, height=500, bounces=4, shadows=True, animate=False)` — Página WebGL 2 autônoma com iluminação por pixel.
+    - `paint(self, frame, t, x, y, w, h, keys)`
+    - `render_pc(self, *, width=320, height=200, bounces=4, shadows=True, phase=0.0, driver='auto')` — Devolve bytes RGBA de baixo para cima, sem abrir janela visível.
+    - `show_pc(self, *, width=800, height=500, bounces=4, shadows=True, animate=False, driver='auto')` — Abre uma janela interativa com driver auto, opengl ou cpu.
+- `Screen(title, content, *, width=1000, height=560, theme=Theme(background='#10151e', panel='#1b2330', line='#334155', text='#f1f5fc', muted='#afbed2', accent='#51dfc3', secondary='#81acff', warning='#ffc568', danger='#ff8293', font='Segoe UI'), effects=None, border=None)` — Uma árvore de componentes ou um dicionário de páginas.
+    - `button(self, caption, callback, *, effects=None, border=None)`
+    - `drawing(self)`
+    - `group(self, title, *widgets)`
+    - `html(self, token, refresh=False)`
+    - `run(self, tick=None, *, backend='browser')`
+    - `save(self, path)`
+    - `selector(self, caption, options, on_change=None, *, initial=None)`
+    - `server(self, tick=None)`
+    - `svg(self)`
+    - `toggle(self, caption, on_change=None, *, checked=False)`
+- `Selector(options, on_change=None, *, initial=None)`
+    - `select(self, value)`
+    - `value`
+- `Shimmer(color: str = '#ffffff', opacity: float = 0.35, phase: float = 0.5, angle: float = 15, period: float | None = None) -> None`
+    - `stops(self)`
+- `Signal(name, unit, low, high, *, warning=None, alarm=None, capacity=120)` — Série de amostras equidistantes. None representa perda de leitura.
+    - `push(self, value)`
+    - `ratio(self, value)`
+    - `state`
+    - `value`
+- `Slides(width, height, *, duration=0.55, interval=4, vertical=False, background='#10182a', reduced_motion=False, clock=<built-in function monotonic>)`
+    - `add(self, content, *layers)` — Cada camada adicional é um par (conteúdo, deslocamento máximo em px).
+    - `drawing(self, pointer=None, *, reduce_motion=False)`
+    - `go(self, index, *, direction=None)`
+    - `html(self, title='PyMTiger')`
+    - `replace(self, index, content, *layers)`
+    - `show_pc(self, title='PyMTiger')`
+    - `show_qt(self, title='PyMTiger')`
+    - `step(self, delta=1)`
+    - `svg(self)`
+    - `toggle(self)`
+- `Sparkline(signal, *, icon='pulse', effects=None)` — Curva compacta com a última leitura e lacunas de aquisição.
+    - `curve(self, parts, color, top, bottom, left=20)`
+    - `draw(self, parts, theme, color, reading, key)`
+    - `drawing(self, theme=Theme(background='#10151e', panel='#1b2330', line='#334155', text='#f1f5fc', muted='#afbed2', accent='#51dfc3', secondary='#81acff', warning='#ffc568', danger='#ff8293', font='Segoe UI'), *, key=0)`
+    - `svg(self, theme=Theme(background='#10151e', panel='#1b2330', line='#334155', text='#f1f5fc', muted='#afbed2', accent='#51dfc3', secondary='#81acff', warning='#ffc568', danger='#ff8293', font='Segoe UI'), *, key=0)`
+- `Table(headers, rows, *, border=None)`
+    - `paint(self, frame, t, x, y, w, h, keys)`
+- `Tank(signal, *, icon='pulse', effects=None)` — Instrumento extensível. draw recebe a lista de desenho do quadro.
+    - `curve(self, parts, color, top, bottom, left=20)`
+    - `draw(self, parts, theme, color, reading, key)`
+    - `drawing(self, theme=Theme(background='#10151e', panel='#1b2330', line='#334155', text='#f1f5fc', muted='#afbed2', accent='#51dfc3', secondary='#81acff', warning='#ffc568', danger='#ff8293', font='Segoe UI'), *, key=0)`
+    - `svg(self, theme=Theme(background='#10151e', panel='#1b2330', line='#334155', text='#f1f5fc', muted='#afbed2', accent='#51dfc3', secondary='#81acff', warning='#ffc568', danger='#ff8293', font='Segoe UI'), *, key=0)`
+- `Telemetry(name, unit, low, high, *, ttl=5, hysteresis=0, clock=<built-in function time>, **options)` — Um fluxo ordenado por sinal. Chame expire no ciclo de atualização.
+    - `accept(self, sample)`
+    - `acknowledge(self)`
+    - `expire(self)`
+    - `push(self, value)`
+    - `ratio(self, value)`
+    - `state`
+    - `value`
+- `Theme(background: str = '#10151e', panel: str = '#1b2330', line: str = '#334155', text: str = '#f1f5fc', muted: str = '#afbed2', accent: str = '#51dfc3', secondary: str = '#81acff', warning: str = '#ffc568', danger: str = '#ff8293', font: str = 'Segoe UI') -> None`
+    - `customize(self, **options)`
+- `Toggle(on_change=None, *, checked=False)`
+    - `checked`
+    - `set_checked(self, value)`
+    - `state_text`
+- `Transition(timestamp: float, before: str, after: str, acknowledged: bool, sample: pymtiger.telemetry.Sample) -> None`
+- `Trend(signal, *, icon='pulse', effects=None)` — Instrumento extensível. draw recebe a lista de desenho do quadro.
+    - `curve(self, parts, color, top, bottom, left=20)`
+    - `draw(self, parts, theme, color, reading, key)`
+    - `drawing(self, theme=Theme(background='#10151e', panel='#1b2330', line='#334155', text='#f1f5fc', muted='#afbed2', accent='#51dfc3', secondary='#81acff', warning='#ffc568', danger='#ff8293', font='Segoe UI'), *, key=0)`
+    - `svg(self, theme=Theme(background='#10151e', panel='#1b2330', line='#334155', text='#f1f5fc', muted='#afbed2', accent='#51dfc3', secondary='#81acff', warning='#ffc568', danger='#ff8293', font='Segoe UI'), *, key=0)`
+- `VIOLET`
+- `gradient(start, end, steps)`
+- `read_samples(stream)` — Lê CSV sob demanda, preservando a ordem e as perdas de leitura.
+- `write_samples(stream, samples)` — Grava um iterável de Sample em um fluxo de texto CSV aberto.
+
+## pymtiger.ui
+
+- `Action(label: str, callback: Callable, validate: bool = True, icon: str | None = None, effects: object = None, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', style: pymtiger.ui.ButtonStyle | None = None, border: pymtiger.borders.Border | None = None) -> None`
+- `App(title, *pages, initial=None, theme=Theme(background='#f6f5f4', ink='#242429', muted='#565660', accent='#1c71d8', line='#d6d5da', surface='#ffffff', highlight='#dceaff', hover='#edf5ff', disabled='#e3e2e6', success='#137249', error='#b52032'), setup=None, hover_ms=120, hover_curve='ease-out', sidebar=False, custom_titlebar=True, icon='app', storage=None, pixel_font=False, page_ms=160, effects=None, titlebar=None, statusbar=None)`
+    - `open_window(self)` — Inicia uma sessão desktop independente.
+    - `run(self, target='desktop', *, port=8000)`
+    - `save(self, state)`
+    - `session(self)`
+    - `wsgi(self)`
+- `Bar(*sections, fill=None, ink=None, line=None, depth=True)`
+    - `relief(self, theme)`
+    - `texts(self, state)`
+- `Button(label, callback=None, **kwargs)` — Action(label: str, callback: Callable, validate: bool = True, icon: str | None = None, effects: object = None, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', style: pymtiger.ui.ButtonStyle | None = None, border: pymtiger.borders.Border | None = None)
+- `ButtonStyle(fill: str, hover: str, pressed: str, ink: str = '#ffffff') -> None`
+- `Calendar(key, label, **kwargs)` — Field(key: str, label: str, options: tuple[str, ...] = (), required: bool = False, checkbox: bool = False, default: str | bool = '', remember: bool = False, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', border: pymtiger.borders.Border | None = None)
+    - `validate(self, value)`
+- `ColorPicker(key, label, options=('#1c71d8', '#26a269', '#e5a50a', '#c01c28', '#813d9c', '#241f31'), **kwargs)` — Field(key: str, label: str, options: tuple[str, ...] = (), required: bool = False, checkbox: bool = False, default: str | bool = '', remember: bool = False, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', border: pymtiger.borders.Border | None = None)
+    - `validate(self, value)`
+- `Column(*items, gap=12)` — Grid(children: tuple, columns: int = 2, gap: int = 12, min_width: int = 160, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', weights: tuple = ())
+    - `arrange(self, x, y, width, boxes, values=None)`
+    - `leaves(self)`
+- `ContextMenu(*actions)`
+- `Control(*, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '') -> None` — Widget(*, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '')
+- `DARK`
+- `DataTable(columns: tuple[str, ...], rows: Callable, page_size: int = 100) -> None`
+- `DatePicker(key, label, **kwargs)` — Field(key: str, label: str, options: tuple[str, ...] = (), required: bool = False, checkbox: bool = False, default: str | bool = '', remember: bool = False, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', border: pymtiger.borders.Border | None = None)
+    - `validate(self, value)`
+- `Dialog(title: str, message: str, buttons: tuple[str, ...] = ('Cancelar', 'Confirmar'), on_confirm: Optional[Callable] = None, icon: str = 'question', *, border: pymtiger.borders.Border | None = None) -> None`
+    - `color(self, theme)`
+- `DisplayText(text: Union[str, Callable], *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', style: str = 'poster', family: str | None = None, size: int = 42, depth: int = 0, color: str | None = None, side: str | None = None, align: str = 'center') -> None` — Título ou slogan com extrusão opcional em pixels.
+    - `font`
+    - `height`
+    - `layers(self, theme)`
+- `Field(key: str, label: str, options: tuple[str, ...] = (), required: bool = False, checkbox: bool = False, default: str | bool = '', remember: bool = False, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', border: pymtiger.borders.Border | None = None) -> None`
+    - `height`
+    - `validate(self, value)`
+- `FilePicker(key, label, directory, *, recursive=False, **kwargs)` — Lista somente arquivos regulares da pasta definida pela aplicação.
+    - `entries(self, folder)` — Recortes do catálogo inicial, sem abrir caminhos fornecidos pelo usuário.
+    - `height`
+    - `validate(self, value)`
+- `Grid(children: tuple, columns: int = 2, gap: int = 12, min_width: int = 160, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', weights: tuple = ()) -> None`
+    - `arrange(self, x, y, width, boxes, values=None)`
+    - `leaves(self)`
+- `ImageView(key, label, path, *, border=None)` — Miniatura RGB em formato PPM P3 ou PNG.
+    - `draw(self, drawing, x, y, w, h)`
+    - `pixels`
+    - `validate(self, value)`
+- `LIGHT`
+- `Label(text: Union[str, Callable], *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '') -> None`
+- `MenuBar(**groups)`
+- `MessageBox(title, message, kind='info', *, border=None)` — Dialog(title: str, message: str, buttons: tuple[str, ...] = ('Cancelar', 'Confirmar'), on_confirm: Optional[Callable] = None, icon: str = 'question', *, border: pymtiger.borders.Border | None = None)
+    - `color(self, theme)`
+- `Page(title: str, fields: tuple[pymtiger.ui.Field, ...] = (), actions: tuple[pymtiger.ui.Action, ...] = (), table: pymtiger.ui.DataTable | None = None, summary: Optional[Callable] = None, layout: pymtiger.ui.Grid | None = None, icon: str | None = None, menus: tuple = (), context: tuple[pymtiger.ui.Action, ...] = (), *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '') -> None`
+- `ProgressBar(key, label, **kwargs)` — Slider(key: str, label: str, options: tuple[str, ...] = (), required: bool = False, checkbox: bool = False, default: str | bool = '', remember: bool = False, minimum: int = 0, maximum: int = 100, step: int = 1, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', border: pymtiger.borders.Border | None = None)
+    - `height`
+    - `percent(self, value)`
+    - `validate(self, value)`
+- `ProgressRing(key: str, label: str, options: tuple[str, ...] = (), required: bool = False, checkbox: bool = False, default: str | bool = '', remember: bool = False, minimum: int = 0, maximum: int = 100, step: int = 1, *, cursor: str = 'auto', tooltip: str = '', border: pymtiger.borders.Border | None = None, size: int = 96, thickness: int = 8, gradient: tuple[str, str] | None = None, show_percent: bool = True, indeterminate: bool = False) -> None` — Indicador circular somente leitura, com rotação no modo indeterminado.
+    - `draw(self, drawing, cx, cy, diameter, theme, value, phase=0)`
+    - `height`
+    - `percent(self, value)`
+    - `validate(self, value)`
+- `RadioButton(key, label, options, **kwargs)` — Field(key: str, label: str, options: tuple[str, ...] = (), required: bool = False, checkbox: bool = False, default: str | bool = '', remember: bool = False, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', border: pymtiger.borders.Border | None = None)
+    - `height`
+    - `validate(self, value)`
+- `Row(*items, gap=12, min_width=160, weights=())` — Grid(children: tuple, columns: int = 2, gap: int = 12, min_width: int = 160, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', weights: tuple = ())
+    - `arrange(self, x, y, width, boxes, values=None)`
+    - `leaves(self)`
+- `Session(app)`
+    - `cursor_for(self, control)`
+    - `emit(self, widget, event, value=None)`
+    - `is_enabled(self, control)`
+    - `on(self, widget, event, callback)`
+    - `page`
+    - `reset(self)`
+    - `set_cursor(self, control, cursor)`
+    - `set_enabled(self, control, enabled)` — Use None para restaurar a regra declarada no controle.
+    - `submit(self, command, data)`
+- `Slider(key: str, label: str, options: tuple[str, ...] = (), required: bool = False, checkbox: bool = False, default: str | bool = '', remember: bool = False, minimum: int = 0, maximum: int = 100, step: int = 1, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', border: pymtiger.borders.Border | None = None) -> None`
+    - `height`
+    - `validate(self, value)`
+- `Switch(key, label, **kwargs)` — Field(key: str, label: str, options: tuple[str, ...] = (), required: bool = False, checkbox: bool = False, default: str | bool = '', remember: bool = False, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', border: pymtiger.borders.Border | None = None)
+    - `height`
+    - `validate(self, value)`
+- `Tabs(key, label, options, *, content=None, **kwargs)` — Field(key: str, label: str, options: tuple[str, ...] = (), required: bool = False, checkbox: bool = False, default: str | bool = '', remember: bool = False, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', border: pymtiger.borders.Border | None = None)
+    - `height`
+    - `validate(self, value)`
+- `TextArea(key: str, label: str, options: tuple[str, ...] = (), required: bool = False, checkbox: bool = False, default: str | bool = '', remember: bool = False, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', border: pymtiger.borders.Border | None = None) -> None` — Field(key: str, label: str, options: tuple[str, ...] = (), required: bool = False, checkbox: bool = False, default: str | bool = '', remember: bool = False, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', border: pymtiger.borders.Border | None = None)
+    - `validate(self, value)`
+- `Theme(background: str = '#f6f5f4', ink: str = '#242429', muted: str = '#565660', accent: str = '#1c71d8', line: str = '#d6d5da', surface: str = '#ffffff', highlight: str = '#dceaff', hover: str = '#edf5ff', disabled: str = '#e3e2e6', success: str = '#137249', error: str = '#b52032') -> None`
+- `Toast(message: str) -> None`
+- `TreeView(key, label, paths, **kwargs)` — Caminhos hierárquicos separados por /.
+    - `height`
+    - `validate(self, value)`
+    - `visible(self, collapsed)`
+- `VectorView(key, label, painter, *, border=None)` — Desenho próprio com origem e dimensões do conteúdo.
+    - `draw(self, drawing, x, y, w, h)`
+    - `pixels`
+    - `validate(self, value)`
+- `Widget(*, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '') -> None`
+
+## pymtiger.connectors
+
+- `decode(payload)` — Decodifica JSON com os campos de Sample.
+- `email(subject, text, recipient)` — Envia por SMTP com TLS implícito e credenciais no ambiente.
+- `modbus(client, source, address, *, device_id=1, scale=1.0)` — Lê um registrador holding de 16 bits sem sinal via PyModbus.
+- `mqtt(client, topic, inbox, *, qos=1)` — Registra filtro Paho e assina novamente em cada conexão. Use cliente dedicado.
+- `opcua(client, source, node)` — Lê um nó escalar pelo cliente asyncua.
+- `rest(url, sample=None, *, headers=None, timeout=10)` — GET de uma amostra ou POST de Sample com retorno JSON opcional.
+- `telegram(text)` — Envia aviso para o chat configurado sem registrar o token.
+- `websocket(connection, inbox)` — Consome quadros JSON até o fechamento do WebSocket.
+
+## pymtiger.insights
+
+- `array(samples, numpy)` — Matriz N × 2 de horários e valores válidos em ordem temporal.
+- `correlate(left, right)` — Pearson em horários coincidentes com qualidade boa.
+- `dataframe(samples, pandas)` — DataFrame com as quatro colunas de Sample.
+- `filter_signal(values, alpha=0.25, *, highpass=False)` — Filtro IIR de primeira ordem. Retorna a banda baixa ou residual.
+- `forecast(samples, timestamp)` — Extrapolação linear por horário Unix.
+- `report(samples, *, workbook=None, canvas=None)` — Preenche um Workbook openpyxl e/ou Canvas ReportLab e finaliza o PDF.
+- `schedule(archive, export, stop, *, seconds=3600)` — Chama export(início, fim, amostras) por janela fechada à esquerda.
+- `summary(samples)` — Uma linha por origem, incluindo contagens de perdas.
+
+## pymtiger.studio
+
+- `Studio()` — Catálogo local de instrumentos e layouts salvos em JSON.
+    - `dashboard(self, path, signals)`
+    - `disable(self, name)`
+    - `editor(self, path, signals)`
+    - `enable(self, name)`
+    - `plugins(self)`
+    - `register(self, name, factory)`
+- `TigerError` — Erro de execução de uma operação supervisionada.
+- `configure(level='INFO', filename=None)` — Configura apenas o logger pymtiger.
+- `run(action, *args, **kwargs)` — Registra e encadeia uma falha sem capturar interrupções.
+
+## pymtiger.offline
+
+- `load_mesh(path, trimesh)` — Importa geometria OBJ ou glTF 2 com transformações de cena aplicadas.
+- `render(scene, mi, *, hdri=None, textures=None, radius=0.25, width=640, height=400, spp=32)` — Renderiza em RGB linear com luzes esféricas. Escolha a variante Mitsuba antes.
+- `tween(start, end, fraction)` — Interpolação suave de vetores para posição, rotação, escala ou câmera.

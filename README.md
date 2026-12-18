@@ -8,7 +8,18 @@ de telemetria. Use Python 3.10 ou superior.
 
 Execute `python exemplo_efeitos.py` para ver os efeitos em movimento.
 
-## Novidades da versão 0.5.0b10
+## Versão 1.0.0
+
+Instale com `python -m pip install pymtiger==1.0.0`. Crie um painel com
+`python -m pymtiger new oficina`. Entre na pasta e execute `python app.py`.
+Abra `editor.html` para compor o painel, salve `painel.json` ao lado do app e reinicie.
+O segundo modelo está em `python -m pymtiger new cena --template 3d`.
+
+Consulte o [guia de migração e integrações](https://github.com/Romero-Softwares/pymtiger/blob/v1.0.0/docs/v1.md)
+e a [referência de API](https://github.com/Romero-Softwares/pymtiger/blob/v1.0.0/docs/api.md)
+para coleta, alertas, relatórios, análise, extensões e renderização física opcional.
+
+## Coleta e visualização
 
 Execute `python exemplo_coleta.py` para acompanhar temperatura e umidade simuladas.
 O processo grava em `coleta.sqlite3` a cada segundo, mesmo sem navegador aberto.
@@ -29,7 +40,6 @@ Execute `python exemplo_fontes.py` para explorar títulos com profundidade e
 `python exemplo_janela.py` para experimentar barras personalizadas e indicadores de progresso.
 
 Veja [medições e capturas](docs/bancada.md) e o [exemplo completo](AppTestPyMtiger/bancada.py).
-Para instalar esta beta pelo PyPI, execute `python -m pip install pymtiger==0.5.0b10`.
 Para instalar a cópia deste repositório, execute o comando abaixo na raiz.
 
 ## Instalação e primeiro aplicativo

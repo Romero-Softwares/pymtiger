@@ -99,7 +99,7 @@ def build_sdist(sdist_directory, config_settings=None):
     prefix = "pymtiger-" + project["version"]
     filename = prefix + ".tar.gz"
     for pattern in ("backend.py", "pyproject.toml", "README.md", "LICENSE", "app.py",
-                    "exemplo_*.py", "docs/3d/*.png", "docs/pc/*.png", "tools/*.py",
+                    "exemplo_*.py", "docs/*.md", "docs/3d/*.png", "docs/pc/*.png", "tools/*.py",
                     "tests/*.py", "preview.png", "preview.svg"):
         files.extend(sorted(ROOT.glob(pattern)))
     with tarfile.open(Path(sdist_directory) / filename, "w:gz") as archive:

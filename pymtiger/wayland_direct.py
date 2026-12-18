@@ -7,6 +7,7 @@ import socket
 import struct
 from contextlib import ExitStack
 from select import select
+from time import monotonic
 
 from .x11 import library, render_bindings, paint, P, I, S, U
 
@@ -84,6 +85,8 @@ class Keyboard:
         })
         self.resources = ExitStack()
         self.state = None
+        self.rate = 0
+        self.held = None
 
     def load(self, fd, fmt, size):
         with os.fdopen(fd, "rb") as file:
@@ -105,7 +108,23 @@ class Keyboard:
             raise RuntimeError("Falha no estado XKB")
         self.resources.callback(api.xkb_state_unref, self.state)
 
+    def repeat(self, view, timeout):
+        if self.held is None:
+            return timeout
+        now = monotonic()
+        if now >= self.deadline:
+            view.key(*self.held[1:])
+            self.deadline = now + 1 / self.rate
+        return min(timeout, self.deadline - now)
+
     def event(self, view, opcode, args):
+        if opcode == 5:
+            self.rate, self.delay = min(args[0], 100), args[1] / 1000
+            self.held = None
+            return
+        if opcode in (2, 4) or (opcode == 3 and (args[3] or
+                (self.held and self.held[0] == args[2]))):
+            self.held = None
         if not self.state:
             return
         api = self.api
@@ -121,7 +140,11 @@ class Keyboard:
             if api.xkb_state_mod_name_is_active(self.state, b"Control", 8):
                 key = "Ctrl+" + key.lower()
             if key.isprintable():
-                view.key(key, bool(api.xkb_state_mod_name_is_active(self.state, b"Shift", 8)))
+                shift = bool(api.xkb_state_mod_name_is_active(self.state, b"Shift", 8))
+                view.key(key, shift)
+                if self.rate and (len(key) == 1 or key in ("BackSpace", "Delete", "Left", "Right", "Up", "Down")):
+                    self.held = args[2], key, shift
+                    self.deadline = monotonic() + self.delay
 
 
 def present(wire, view, libs, shm, surface_id):
@@ -196,7 +219,7 @@ def show(view, *, once=False):
                     send(1, 0, synced)
                     configured = False
             timeout = 0.016 if view.page_start is not None or getattr(view, "shimmer", False) else (0.04 if accessibility else 0.2)
-            if not select([sock], [], [], timeout)[0]:
+            if not select([sock], [], [], keyboard.repeat(view, timeout))[0]:
                 view.expire()
                 continue
             for target, op, body in wire.events():
@@ -205,7 +228,8 @@ def show(view, *, once=False):
                     interface = body[8:8+args[1]-1].decode()
                     if interface in interfaces and interface not in bound:
                         bound[interface] = wire.allocate()
-                        send(2, 0, args[0], interface, 1, bound[interface])
+                        version = min(4, args[-1]) if interface == "wl_seat" else 1
+                        send(2, 0, args[0], interface, version, bound[interface])
                         seat = bound.get("wl_seat")
                         wm = bound.get("xdg_wm_base")
                 elif target == 3:
@@ -231,6 +255,8 @@ def show(view, *, once=False):
                     view.maximized = 1 in args[3:]
                     view.resize(args[0] or view.width, args[1] or view.height)
                 elif target == seat and op == 0:
+                    if not args[0] & 2:
+                        keyboard.held = None
                     if args[0] & 1 and pointer is None:
                         pointer = wire.allocate()
                         send(seat, 0, pointer)
