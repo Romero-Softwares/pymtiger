@@ -2,6 +2,7 @@ from http.client import HTTPConnection
 from re import search
 from threading import Thread
 from unittest import TestCase
+from unittest.mock import Mock
 
 from exemplo_controles import criar_painel
 from pymtiger import Dashboard, Toggle
@@ -34,6 +35,17 @@ class TestControls(TestCase):
             view.pointer((x + width - 20) * 2, (y + 10) * 2, size, down)
         self.assertFalse(control.checked)
         self.assertEqual(view.buttons[label], (x, y, width))
+
+    def test_cancelled_refresh(self):
+        with Dashboard("Teste").server() as server:
+            handler = server.RequestHandlerClass
+            for error in (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
+                with self.subTest(error=error):
+                    request = Mock(path="/", close_connection=False)
+                    request.wfile.write.side_effect = error
+                    handler.do_GET(request)
+                    request.wfile.write.assert_called_once()
+                    self.assertTrue(request.close_connection)
 
     def test_http(self):
         board = Dashboard("Teste")

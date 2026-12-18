@@ -175,8 +175,12 @@ class Dashboard:
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
+                try:
+                    self.end_headers()
+                    self.wfile.write(body)
+                except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
+                    # A navegação pode cancelar uma atualização ainda em trânsito.
+                    self.close_connection = True
 
             def do_POST(self):
                 for i, action in enumerate(board.actions.values()):
