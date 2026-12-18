@@ -13,7 +13,7 @@ class Desktop:
         self.refresh()
 
     def refresh(self):
-        base = self.board.drawing()
+        base = self.base = self.board.drawing()
         theme = self.board.theme
         self.width = base.width
         self.buttons = {}
@@ -33,6 +33,7 @@ class Desktop:
         frame = Drawing(self.width, self.height)
         frame.rect(0, 0, self.width, self.height, theme.background)
         frame.group(0, 0, base)
+        self.controls_start = len(frame.commands)
         for label, (x, y, width) in self.buttons.items():
             selected = label == self.focus
             border = self.board.button_borders.get(label)

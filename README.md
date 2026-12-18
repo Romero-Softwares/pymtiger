@@ -8,10 +8,16 @@ de telemetria. Use Python 3.10 ou superior.
 
 Execute `python exemplo_efeitos.py` para ver os efeitos em movimento.
 
+## Bancada de telemetria na versão 0.5.0b8
+
+Veja [medições e capturas](docs/bancada.md) e o [exemplo completo](AppTestPyMtiger/bancada.py).
+Para instalar esta beta pelo PyPI, execute `python -m pip install pymtiger==0.5.0b8`.
+Para instalar a cópia deste repositório, execute o comando abaixo na raiz.
+
 ## Instalação e primeiro aplicativo
 
 ```console
-python -m pip install pymtiger==0.5.0b7
+python -m pip install .
 ```
 
 Salve o código abaixo em `ola.py` e execute `python ola.py`.

@@ -10,7 +10,15 @@ from .process import Selector
 class Window(CanvasWindow):
     frame_ms = 100
 
-    def __init__(self, board, tick=None):
+    def __init__(self, board, tick=None, *, layered_controls=False, surface_factory=None,
+                 client_size=False, frame_ms=None):
+        self.layered_controls = layered_controls
+        self.surface_factory = surface_factory
+        self.client_size = client_size
+        if frame_ms is not None:
+            if not isinstance(frame_ms, int) or frame_ms < 1:
+                raise ValueError("Intervalo inválido")
+            self.frame_ms = frame_ms
         self.panel = Desktop(board)
         self.tick = tick
         self.deadline = monotonic() + 1
@@ -26,14 +34,54 @@ class Window(CanvasWindow):
         panel = self.panel
         panel.refresh()
         self.offset = min(max(0, panel.height - self.height), max(0, self.offset))
-        self.frame.commands.extend(panel.frame.flattened(0, -self.offset))
+        base = panel.base
+        background = getattr(base, "_background", None)
+        if background is None:
+            self.frame.commands.extend(panel.frame.flattened(0, -self.offset))
+        else:
+            from .effects import Shimmer
+            frame = self.frame
+            frame.rect(0, -self.offset, panel.width, panel.height, panel.board.theme.background)
+            frame.commands.extend(background.flattened(0, -self.offset))
+            controls = list(panel.frame.flattened(0, -self.offset,
+                                                  panel.frame.commands[panel.controls_start:]))
+            lights = []
+            if self.layered_controls:
+                for cmd in controls:
+                    if cmd.operation == "effect" and isinstance(cmd.args[-1], Shimmer):
+                        lights.append(cmd)
+                    else:
+                        frame.commands.append(cmd)
+            frame.dynamic_start = len(frame.commands)
+            frame.static_pixels = self.static_pixels
+            frame.commands.extend(base.flattened(0, -self.offset, base.commands[1:]))
+            if not self.layered_controls:
+                frame.commands.extend(controls)
         board = panel.board
         if hasattr(board, "_color_field"):
             self.frame.rect(0, 0, self.width, 48, board.theme.panel)
             self.frame.text(12, 30, "Hex #" + board._color_input + "   Enter / Esc",
                             board.theme.text, 16)
+        if background is not None and self.layered_controls and lights:
+            self.frame.commands.extend(lights)
         self.update_effects()
+        if background is not None and self.layered_controls and lights:
+            animated = self.frame.commands[-len(lights):]
+            del self.frame.commands[-len(lights):]
+            for cmd in animated:
+                self.frame.shimmer_strip(*cmd.args)
         self.shimmer = self.shimmer or bool(self.tick)
+
+    def invalidate(self, bounds=None):
+        """Solicita repintura de (esquerda, topo, direita, base) em unidades lógicas."""
+        if bounds is not None:
+            x, y, right, bottom = bounds
+            if not all(type(v) is int for v in bounds) or right <= x or bottom <= y:
+                raise ValueError("Região inválida")
+        self.static_pixels.clear()
+        self.refresh()
+        if hasattr(self, "_invalidate"):
+            self._invalidate(bounds)
 
     def wheel(self, delta):
         self.offset += delta * 48

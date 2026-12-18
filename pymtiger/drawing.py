@@ -19,6 +19,41 @@ class Drawing:
         self.height = height
         self.commands = []
 
+    def background_layer(self):
+        """Camada desenhada antes do conteúdo, em ordem de inserção."""
+        if not hasattr(self, "_background"):
+            self._background = Drawing(self.width, self.height, pixel_font=self.pixel_font)
+            self.commands.insert(0, Command("group", (0, 0, self._background.commands)))
+        return self._background
+
+    def gradient_panel(self, x, y, width, height, top, bottom, radius=15, *,
+                       border="#40617e", shadow="#000410", highlight="#547692"):
+        if min(width, height) <= 2 or radius < 1:
+            raise ValueError("Geometria inválida")
+        radius = min(radius, (min(width, height)-1)//2)
+        self.shadow(x, y+4, width, height, shadow, .85, radius, 3)
+        self.rect(x, y, width, height, border, radius)
+        x, y, width, height, radius = x+1, y+1, width-2, height-2, radius-1
+        self.rect(x, y, width, height, bottom, radius)
+        # Preserva os cantos arredondados acima e abaixo da faixa de transição.
+        if radius:
+            self.rect(x, y, width, 2*radius, top, radius)
+        self.gradient(x, y+radius, width, height-2*radius, top, bottom, steps=None)
+        self.rect(x+radius, y, width-2*radius, 1, highlight)
+
+    def shimmer_strip(self, x, y, width, height, radius, effect):
+        color = effect.color
+        left, right = x + radius + 4, x + width - radius - 4
+        base = y + height - 6
+        self.segment(left, base, right, base, mix("#0b1422", color, .42), 2)
+        center = left - 25 + (right - left + 50) * effect.phase
+        for span, intensity in ((24, .62), (16, .8), (9, 1)):
+            a, b = max(left, center - span), min(right, center + span)
+            if a < b:
+                self.segment(a, base, b, base, mix("#0b1422", color, intensity), 2)
+        if left + 3 <= center <= right - 3:
+            self.segment(center - 3, base, center + 3, base, "#edffff", 2)
+
     def show_pc(self, title="PyMTiger"):
         """Exibe o desenho em janela local, sem exportar arquivos."""
         from .native_ui import CanvasWindow, show_window

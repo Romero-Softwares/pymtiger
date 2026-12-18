@@ -228,6 +228,88 @@ class Surface:
         self.line(((x1, y1), (x2, y2)), color, thickness, dashed)
 
 
+bind(gdi, "GetStockObject", w.HANDLE, w.INT)
+bind(gdi, "SetDCBrushColor", w.DWORD, w.HDC, w.DWORD)
+bind(gdi, "SetDCPenColor", w.DWORD, w.HDC, w.DWORD)
+bind(gdi, "Polygon", w.BOOL, w.HDC, c.POINTER(w.POINT), w.INT)
+bind(gdi, "Polyline", w.BOOL, w.HDC, c.POINTER(w.POINT), w.INT)
+bind(gdi, "PolyPolyline", w.BOOL, w.HDC, c.POINTER(w.POINT), c.POINTER(w.DWORD), w.DWORD)
+bind(gdi, "CreatePen", w.HANDLE, w.INT, w.INT, w.DWORD)
+
+
+@lru_cache(maxsize=2048)
+def vertices_gdi(points):
+    return (w.POINT * len(points))(*((round(x), round(y)) for x, y in points))
+
+
+class FastSurface(Surface):
+    def segments(self, points, color, thickness):
+        n = len(points) // 2
+        counts = (w.DWORD * n)(*([2] * n))
+        self._stroke(points, color, thickness, gdi.PolyPolyline, counts, n)
+
+    def line(self, points, color, thickness, dashed):
+        if dashed or len(points) < 2:
+            return super().line(points, color, thickness, dashed)
+        self._stroke(points, color, thickness, gdi.Polyline, len(points))
+
+    def _stroke(self, points, color, thickness, draw, *args):
+        vertices = vertices_gdi(tuple(map(tuple, points)))
+        pen = gdi.CreatePen(0, max(1, round(thickness)), rgb(color))
+        if not pen:
+            raise c.WinError()
+        old = gdi.SelectObject(self.dc, pen)
+        try:
+            if not old or not draw(self.dc, vertices, *args):
+                raise c.WinError()
+        finally:
+            if old:
+                gdi.SelectObject(self.dc, old)
+            gdi.DeleteObject(pen)
+
+    def polygon(self, points, fill, stroke, thickness=0.7):
+        if not fill or fill != stroke or fill == "none" or not 0 < thickness <= 1 or len(points) < 3:
+            return super().polygon(points, fill, stroke, thickness)
+        if not hasattr(self, "_brush"):
+            self._brush = gdi.GetStockObject(18)  # DC_BRUSH
+            gdi.SelectObject(self.dc, self._brush)
+            gdi.SelectObject(self.dc, gdi.GetStockObject(19))  # DC_PEN
+        cor = rgb(fill)
+        gdi.SetDCBrushColor(self.dc, cor)
+        gdi.SetDCPenColor(self.dc, cor)
+        vertices = vertices_gdi(tuple(map(tuple, points)))
+        if not gdi.Polygon(self.dc, vertices, len(points)):
+            raise c.WinError()
+
+
+
+def batches(commands, start, stop):
+    from itertools import groupby, islice
+    from .drawing import Command
+
+    def style(cmd):
+        if cmd.operation == "segment" and not cmd.args[-1]:
+            return cmd.args[4:6]
+
+    for key, group in groupby(islice(commands, start, stop), style):
+        if key is None:
+            yield from group
+        else:
+            points = tuple(p for cmd in group for p in (cmd.args[:2], cmd.args[2:4]))
+            yield Command("segments", (points, *key))
+
+
+def window_size(width, height, dpi=96):
+    rect = w.RECT(*scale_bounds((0, 0, width, height), 96, dpi))
+    if hasattr(user, "AdjustWindowRectExForDpi"):
+        ok = user.AdjustWindowRectExForDpi(c.byref(rect), 0x00CF0000, False, 0, dpi)
+    else:
+        ok = user.AdjustWindowRectEx(c.byref(rect), 0x00CF0000, False, 0)
+    if not ok:
+        raise c.WinError(c.get_last_error())
+    return rect.right - rect.left, rect.bottom - rect.top
+
+
 def scale_bounds(bounds, source, target):
     """Arredonda para fora para incluir pixels nas bordas fracionárias."""
     x, y, right, bottom = bounds
@@ -240,7 +322,7 @@ def mouse_point(lp, dpi):
     return tuple((c.c_short(v).value * 96 + 47) // dpi for v in (lp, lp >> 16))
 
 
-def draw_region(target, frame, bounds, dpi=96):
+def draw_region(target, frame, bounds, dpi=96, surface_factory=Surface):
     left, top, right, bottom = bounds
     width, height = right-left, bottom-top
     if width <= 0 or height <= 0:
@@ -251,8 +333,9 @@ def draw_region(target, frame, bounds, dpi=96):
     bits = P()
     bitmap = gdi.CreateDIBSection(dc, header, 0, c.byref(bits), None, 0)
     old = gdi.SelectObject(dc, bitmap)
-    surface = Surface(dc, bits, (width, height), dpi)
+    surface = None
     try:
+        surface = surface_factory(dc, bits, (width, height), dpi)
         if not old or not bits.value:
             raise c.WinError()
         if dpi != 96:
@@ -269,7 +352,7 @@ def draw_region(target, frame, bounds, dpi=96):
             from .software_window import region
             accelerated = region(frame, bounds, dpi/96)
         else:
-            accelerated = pixels(frame, bounds, dpi/96)
+            accelerated = pixels(frame, bounds, dpi/96) if surface_factory is Surface else None
         if accelerated:
             c.memmove(bits, accelerated, len(accelerated))
         commands = () if accelerated else frame.commands
@@ -278,17 +361,24 @@ def draw_region(target, frame, bounds, dpi=96):
         start = 0
         if commands and cache is not None:
             split = frame.dynamic_start
-            key = (bounds, dpi, commands[:split])
+            key = (bounds, dpi, frame.width, frame.height, surface_factory, commands[:split])
             if cache.get("key") == key:
                 c.memmove(bits, cache["pixels"], width*height*4)
                 start = split
             else:
                 cache.clear()
-        for i in range(start, len(commands)):
-            if cache is not None and i == split and not cache:
+
+        def operations():
+            cut = split if commands and cache is not None else len(commands)
+            from itertools import islice
+            render = batches if isinstance(surface, FastSurface) else islice
+            yield from render(commands, start, cut)
+            if commands and cache is not None and not cache:
                 gdi.GdiFlush()
                 cache.update(key=key, pixels=c.string_at(bits, width*height*4))
-            cmd = commands[i]
+            yield from render(commands, cut, len(commands))
+
+        for cmd in operations():
             args = cmd.args
             if cmd.operation in BOXES:
                 x, y, rw, rh = args[:4]
@@ -311,7 +401,7 @@ def draw_region(target, frame, bounds, dpi=96):
         gdi.SelectObject(dc, old)
         gdi.DeleteObject(bitmap)
         gdi.DeleteDC(dc)
-        for font in surface.fonts.values():
+        for font in surface.fonts.values() if surface else ():
             gdi.DeleteObject(font)
 
 
@@ -322,9 +412,9 @@ def client_bounds(hwnd):
     return 0, 0, r.right, r.bottom
 
 
-def paint(hwnd, frame, destination=None, dpi=96):
+def paint(hwnd, frame, destination=None, dpi=96, surface_factory=Surface):
     if destination:
-        return draw_region(destination, frame, client_bounds(hwnd), dpi)
+        return draw_region(destination, frame, client_bounds(hwnd), dpi, surface_factory)
     info = Paint()
     target = user.BeginPaint(hwnd, c.byref(info))
     try:
@@ -332,7 +422,7 @@ def paint(hwnd, frame, destination=None, dpi=96):
         bounds = (r.left, r.top, r.right, r.bottom)
         if any(cmd.operation == "effect" for cmd in frame.commands):
             bounds = client_bounds(hwnd)
-        draw_region(target, frame, bounds, dpi)
+        draw_region(target, frame, bounds, dpi, surface_factory)
     finally:
         user.EndPaint(hwnd, c.byref(info))
 
@@ -393,10 +483,10 @@ def clipboard_text(hwnd, text=None):
         user.CloseClipboard()
 
 
-def show(view):
+def show(view, *, surface_factory=None):
     previous = (set_awareness(-4) or set_awareness(-3)) if set_awareness else None
     try:
-        _show(view)
+        _show(view, surface_factory or getattr(view, "surface_factory", None) or Surface)
     finally:
         if previous:
             set_awareness(previous)
@@ -419,7 +509,7 @@ def frame_hit(view, x, y):
     return 1  # HTCLIENT
 
 
-def _show(view):
+def _show(view, surface_factory):
     from .accessibility import announcement
     from .win_announce import notify
     last_notice = None
@@ -439,12 +529,13 @@ def _show(view):
                dict(default=32512, pointer=32649, text=32513, wait=32514,
                     crosshair=32515, **{"not-allowed": 32648}).items()}
     errors = []
+    timer_running = False
     closed = False
     high = None
 
     @proc
     def dispatch(hwnd, msg, wp, lp):
-        nonlocal last_notice, accessibility
+        nonlocal last_notice, accessibility, timer_running
         nonlocal closed, high, displayed, transition, dpi
         try:
             if msg == 0x3D and c.c_int(lp).value == -25:
@@ -480,12 +571,12 @@ def _show(view):
                 user.PostQuitMessage(0)
                 return 0
             if msg == 15:
-                if view.shimmer and not view.reduce_motion:
-                    user.SetTimer(hwnd, 4, getattr(view, "frame_ms", 33), None)
-                paint(hwnd, displayed, dpi=dpi)
+                if view.shimmer and not view.reduce_motion and not timer_running:
+                    timer_running = bool(user.SetTimer(hwnd, 4, getattr(view, "frame_ms", 33), None))
+                paint(hwnd, displayed, dpi=dpi, surface_factory=surface_factory)
                 return 0
             if msg == 0x0318:  # WM_PRINTCLIENT
-                paint(hwnd, displayed, wp, dpi)
+                paint(hwnd, displayed, wp, dpi, surface_factory)
                 return 0
             if msg == 20:
                 return 1
@@ -493,6 +584,7 @@ def _show(view):
             if msg == 0x113 and wp == 4:
                 if not view.shimmer or view.reduce_motion:
                     user.KillTimer(hwnd, 4)
+                    timer_running = False
                     return 0
                 if transition is not None:
                     return 0
@@ -524,10 +616,13 @@ def _show(view):
                 accessibility.update(view, dpi)
                 return user.DefWindowProcW(hwnd, msg, wp, lp)
             elif msg == 0x02E0:  # WM_DPICHANGED
+                logical = view.width, view.height
                 dpi = (wp & 65535) or 96
                 r = c.cast(lp, c.POINTER(w.RECT)).contents
-                if not user.SetWindowPos(hwnd, None, r.left, r.top, r.right-r.left,
-                                         r.bottom-r.top, 0x14):
+                outer = r.right-r.left, r.bottom-r.top
+                if getattr(view, "client_size", False) and not view.titlebar and not user.IsZoomed(hwnd):
+                    outer = window_size(*logical, dpi)
+                if not user.SetWindowPos(hwnd, None, r.left, r.top, *outer, 0x14):
                     raise c.WinError(c.get_last_error())
                 # O tamanho físico pode permanecer igual, sem WM_SIZE.
                 _, _, width, height = scale_bounds(client_bounds(hwnd), dpi, 96)
@@ -646,10 +741,24 @@ def _show(view):
             raise c.WinError(c.get_last_error())
         if window_dpi:
             dpi = window_dpi(hwnd) or 96
-            if dpi != 96:
+        client = getattr(view, "client_size", False) and not view.titlebar
+        if dpi != 96 or client:
+            if client:
+                width, height = window_size(*initial, dpi)
+            else:
                 _, _, width, height = scale_bounds((0, 0, *initial), 96, dpi)
-                if not user.SetWindowPos(hwnd, None, 0, 0, width, height, 0x16):
-                    raise c.WinError(c.get_last_error())
+            if not user.SetWindowPos(hwnd, None, 0, 0, width, height, 0x16):
+                raise c.WinError(c.get_last_error())
+        def invalidate(bounds):
+            nonlocal displayed, transition
+            displayed = view.frame
+            if transition is not None:
+                user.KillTimer(hwnd, 1)
+                transition = None
+            area = w.RECT(*scale_bounds(bounds, 96, dpi)) if bounds else None
+            user.InvalidateRect(hwnd, c.byref(area) if area is not None else None, False)
+
+        view._invalidate = invalidate
         user.ShowWindow(hwnd, 5)
         # O inicializador da IDE pode ocultar a primeira janela do processo.
         if not user.IsWindowVisible(hwnd):
@@ -663,6 +772,8 @@ def _show(view):
         if errors:
             raise errors[0]
     finally:
+        if hasattr(view, "_invalidate"):
+            del view._invalidate
         if hwnd and not closed:
             user.DestroyWindow(hwnd)
         user.UnregisterClassW(name, instance)
