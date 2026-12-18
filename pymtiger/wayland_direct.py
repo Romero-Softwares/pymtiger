@@ -5,11 +5,99 @@ import mmap
 import os
 import socket
 import struct
+import subprocess
 from contextlib import ExitStack
 from select import select
 from time import monotonic
 
 from .x11 import library, render_bindings, paint, P, I, S, U
+from .editing import Editor
+from .ui import Slider, DatePicker, ProgressBar, TextArea
+
+
+def text_field(view):
+    key = view.focus
+    if not key or key[0] != "f" or view.session.dialog or view.popup or not view.enabled(key):
+        return None
+    field = view.control(key)
+    if not field.checkbox and not field.options and not isinstance(field, (Slider, DatePicker, ProgressBar)):
+        return field
+
+
+def shortcut(view, key, shift):
+    field = text_field(view)
+    if field is None:
+        return
+    selected = view.anchor is not None and view.anchor != view.cursor
+    if key == "Ctrl+v":
+        try:
+            result = subprocess.run(["wl-paste", "--no-newline", "--type", "text"],
+                                    capture_output=True, timeout=1, check=True)
+        except FileNotFoundError:
+            pass  # Sem wl-clipboard, mantém a área interna.
+        except (OSError, subprocess.SubprocessError):
+            return
+        else:
+            Editor.clipboard = result.stdout.decode("utf8", "replace")
+        if not Editor.clipboard:
+            return
+    view.key(key, shift)
+    if selected and key in ("Ctrl+c", "Ctrl+x"):
+        try:
+            subprocess.run(["wl-copy", "--type", "text/plain;charset=utf-8"],
+                           input=Editor.clipboard.encode(), timeout=1, check=True)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+
+class TextInput:
+    """Aplica o lote de composição somente ao campo que o solicitou."""
+    def __init__(self, wire, seat, manager):
+        self.id = wire.allocate()
+        self.send = wire.send
+        self.send(manager, 1, self.id, seat)
+        self.entered = False
+        self.field = None
+        self.serial = 0
+        self.pending = self.preedit = ""
+
+    def sync(self, view):
+        field = text_field(view) if self.entered else None
+        if field is self.field:
+            return
+        self.pending = self.preedit = view.preedit = ""
+        if self.field is not None and self.entered:
+            self.send(self.id, 2)
+            self.commit()
+        self.field = field
+        if field is not None:
+            self.send(self.id, 1)
+            self.commit()
+        view.refresh()
+
+    def commit(self):
+        self.send(self.id, 7)
+        self.serial = (self.serial + 1) & 0xffffffff
+
+    def event(self, view, op, body):
+        if op in (0, 1):
+            self.entered = op == 0
+            self.sync(view)
+        elif op in (2, 3):
+            length, = struct.unpack_from("=I", body)
+            text = body[4:4+max(0, length-1)].decode("utf8", "replace")
+            if op == 2:
+                self.preedit = text
+            else:
+                self.pending = text
+        elif op == 5:
+            serial, = struct.unpack("=I", body)
+            if self.field is not None and self.field is text_field(view) and serial == self.serial:
+                view.preedit = self.preedit
+                if self.pending:
+                    view.edit(self.field, "Drop", False, isinstance(self.field, TextArea), self.pending)
+                view.refresh()
+            self.pending = self.preedit = ""
 
 
 def encode(value):
@@ -141,14 +229,20 @@ class Keyboard:
                 key = "Ctrl+" + key.lower()
             if key.isprintable():
                 shift = bool(api.xkb_state_mod_name_is_active(self.state, b"Shift", 8))
+                if key in ("Ctrl+c", "Ctrl+x", "Ctrl+v"):
+                    return shortcut(view, key, shift)
                 view.key(key, shift)
                 if self.rate and (len(key) == 1 or key in ("BackSpace", "Delete", "Left", "Right", "Up", "Down")):
                     self.held = args[2], key, shift
                     self.deadline = monotonic() + self.delay
 
 
-def present(wire, view, libs, shm, surface_id):
-    width, height = view.width, view.height
+def pixel_size(view, scale):
+    return tuple(max(1, (n * scale + 60) // 120) for n in (view.width, view.height))
+
+
+def present(wire, view, libs, shm, surface_id, viewport=None, scale=120):
+    width, height = pixel_size(view, scale)
     stride = width*4
     size = stride*height
     if not 0 < size <= 256*1024**2:
@@ -160,7 +254,7 @@ def present(wire, view, libs, shm, surface_id):
         os.ftruncate(fd, size)
         with mmap.mmap(fd, size) as pixels:
             from .gpu_frame import pixels as gpu_pixels
-            accelerated = gpu_pixels(view.frame, (0, 0, width, height))
+            accelerated = gpu_pixels(view.frame, (0, 0, width, height)) if scale == 120 else None
             if accelerated:
                 pixels[:] = accelerated
             else:
@@ -176,7 +270,9 @@ def present(wire, view, libs, shm, surface_id):
     wire.send(pool, 0, buffer, 0, width, height, stride, 0)
     wire.send(pool, 1)
     wire.send(surface_id, 1, buffer, 0, 0)
-    wire.send(surface_id, 2, 0, 0, width, height)
+    if viewport:
+        wire.send(viewport, 2, view.width, view.height)
+    wire.send(surface_id, 2, 0, 0, view.width, view.height)
     wire.send(surface_id, 6)
     return buffer
 
@@ -199,7 +295,10 @@ def show(view, *, once=False):
         send = wire.send
         send(1, 1, 2)  # registry
         send(1, 0, 3)  # sync
-        interfaces = ("wl_compositor", "xdg_wm_base", "wl_shm", "wl_seat")
+        interfaces = ("wl_compositor", "xdg_wm_base", "wl_shm", "wl_seat",
+                      "wp_viewporter", "wp_fractional_scale_manager_v1", "zwp_text_input_manager_v3")
+        viewport = fractional = ime = None
+        scale = 120
         bound = {}
         wm = seat = pointer = keys = surface_id = shell = top = synced = None
         buffers = set()
@@ -211,8 +310,10 @@ def show(view, *, once=False):
         while True:
             if accessibility:
                 accessibility()
+            if ime:
+                ime.sync(view)
             if configured and previous is not view.frame and len(buffers) < 2:
-                buffers.add(present(wire, view, libs, shm, surface_id))
+                buffers.add(present(wire, view, libs, shm, surface_id, viewport, scale))
                 previous = view.frame
                 if once:
                     synced = wire.allocate()
@@ -238,11 +339,22 @@ def show(view, *, once=False):
                     shm = bound["wl_shm"]
                     surface_id, shell, top = (wire.allocate() for _ in range(3))
                     send(bound["wl_compositor"], 0, surface_id)
+                    if "wp_viewporter" in bound and "wp_fractional_scale_manager_v1" in bound:
+                        viewport, fractional = wire.allocate(), wire.allocate()
+                        send(bound["wp_viewporter"], 1, viewport, surface_id)
+                        send(bound["wp_fractional_scale_manager_v1"], 1, fractional, surface_id)
+                    if seat and "zwp_text_input_manager_v3" in bound:
+                        ime = TextInput(wire, seat, bound["zwp_text_input_manager_v3"])
                     send(wm, 2, shell, surface_id)
                     send(shell, 1, top)
                     send(top, 2, view.session.app.title)
                     send(top, 3, "pymtiger")
                     send(surface_id, 6)
+                elif target == fractional and args[0]:
+                    scale = args[0]
+                    previous = None
+                elif ime and target == ime.id:
+                    ime.event(view, op, body)
                 elif target == wm:
                     send(wm, 3, args[0])
                 elif target == shell:

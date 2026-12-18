@@ -29,13 +29,15 @@ class PlatformExtensions(unittest.TestCase):
         from pymtiger._bus import accessibility_bus
         import time
         from concurrent.futures import ThreadPoolExecutor
-        from pymtiger.atspi import attach, ROOT, ACCESS, PROPS
+        from pymtiger.atspi import attach, ROOT, ACCESS, PROPS, ACTION
 
         def query(owner):
             with ExitStack() as resources:
                 conn = accessibility_bus(resources)
                 children, = conn.call(owner, ROOT, ACCESS, "GetChildren")
                 name, = conn.call(*children[0], PROPS, "Get", "ss", ACCESS, "Name")
+                self.assertIn(ACTION, conn.call(*children[1], ACCESS, "GetInterfaces")[0])
+                self.assertEqual(conn.call(*children[1], ACTION, "DoAction", "i", 0)[0], 1)
                 return len(children), name
 
         with ExitStack() as stack, ThreadPoolExecutor(1) as pool:
@@ -46,6 +48,7 @@ class PlatformExtensions(unittest.TestCase):
                 update()
                 time.sleep(.01)
             self.assertEqual(result.result(), (2, "Nome"))
+            self.assertFalse(self.view.session.values["b"])
 
     def test_batch(self):
         d = Drawing(64, 64, pixel_font=True)

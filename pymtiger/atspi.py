@@ -8,6 +8,7 @@ ROOT = BASE + "/root"
 NULL = ("", BASE + "/null")
 ACCESS = "org.a11y.atspi.Accessible"
 APP = "org.a11y.atspi.Application"
+ACTION = "org.a11y.atspi.Action"
 PROPS = "org.freedesktop.DBus.Properties"
 
 
@@ -85,11 +86,30 @@ def attach(view, resources):
             role, state = (75, "application"), 1 << 30
         else:
             name, role, state = nodes[path]
+        actionable = role[1] in ("push button", "check box", "page tab", "combo box")
+        if interface == ACTION and actionable:
+            if method == "GetActions":
+                return "a(sss)", [("click", "Ativar", "")]
+            if wire.get("i") != 0:
+                return ("b", False) if method == "DoAction" else ("s", "")
+            if method == "DoAction":
+                if snapshot(view).get(path) != nodes[path] or not state & (1 << 8):
+                    return "b", False
+                _, kind, index = path.rsplit("_", 2)
+                key = kind, int(index)
+                view.set_focus(key)
+                view.activate(*key)
+                view.refresh()
+                return "b", True
+            return "s", {"GetName": "click", "GetLocalizedName": "Ativar",
+                         "GetDescription": "Ativar", "GetKeyBinding": ""}[method]
         if interface == PROPS:
             target = wire.get("s")
             if target == APP:
-                props = dict(ToolkitName=("s", "PyMTiger"), Version=("s", "0.5"),
+                props = dict(ToolkitName=("s", "PyMTiger"), Version=("s", "1.1.0"),
                              AtspiVersion=("s", "2.1"), Id=("i", app_id))
+            elif target == ACTION and actionable:
+                props = dict(NActions=("i", 1))
             elif target == ACCESS:
                 props = dict(Name=("s", name), Description=("s", ""),
                              Parent=("(so)", parent if root else (owner, ROOT)),
@@ -116,7 +136,7 @@ def attach(view, resources):
             return "i", -1 if root else list(nodes).index(path)
         return {
             "GetApplication": ("(so)", (owner, ROOT)),
-            "GetInterfaces": ("as", [ACCESS, APP] if root else [ACCESS]),
+            "GetInterfaces": ("as", [ACCESS, APP] if root else [ACCESS, ACTION] if actionable else [ACCESS]),
             "GetRole": ("u", role[0]), "GetRoleName": ("s", role[1]),
             "GetState": ("au", [state, 0]), "GetAttributes": ("a{ss}", []),
             "GetRelationSet": ("a(ua(so))", []),

@@ -83,6 +83,7 @@ class Studio:
 
 _EDITOR = """<!doctype html><html lang="pt-BR"><meta charset=utf-8>
 <title>PyMTiger | Editor</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 body{background:#10151e;color:#edf4ff;font:16px system-ui;margin:4vw}
 header,article{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
@@ -97,18 +98,20 @@ img{width:100%}h1{font-weight:500}output{display:block;margin-top:16px}
 <select aria-label="Instrumento e sinal" id="pick">OPTIONS</select>
 <button id="add">Adicionar</button><button id="save">Salvar JSON</button>
 <label>Abrir JSON <input id="load" type=file accept=".json"></label></header>
-<output role=status></output><main></main>
+<output role=status aria-atomic="true"></output><main aria-label="Instrumentos do painel"></main>
 <script>
 const $=id=>document.getElementById(id), grid=document.querySelector('main'),
 statusLine=document.querySelector('output'), choices=Array.from($('pick').options)
 let items=[],drag
-function draw(focus){
+function draw(focus,message=''){
  grid.replaceChildren()
  grid.style.gridTemplateColumns='repeat('+Math.min(6,Math.max(1,+$('cols').value||1))+',minmax(220px,1fr))'
  items.forEach((option,i)=>{
   const card=document.createElement('article'),img=new Image()
   img.src='data:image/svg+xml;base64,'+option.dataset.img
   img.alt=option.text
+  const label=option.text+', posição '+(i+1)+' de '+items.length
+  card.setAttribute('aria-label',label)
   card.append(img)
   card.draggable=true
   card.ondragstart=e=>{drag=i;e.dataTransfer.setData('text/plain',String(i))}
@@ -118,16 +121,21 @@ function draw(focus){
   for(const [text,j] of [['Anterior',i-1],['Próximo',i+1],['Remover',null]]){
    const button=document.createElement('button')
    button.textContent=text
+   button.setAttribute('aria-label',text+' · '+label)
    button.disabled=j!==null&&(j<0||j>=items.length)
    button.onclick=()=>move(i,j)
    card.append(button)
   }
   grid.append(card)
  })
- statusLine.textContent=items.length+' instrumentos · Arraste ou use os botões para reordenar.'
+ statusLine.textContent=message+items.length+' instrumentos · Arraste ou use os botões para reordenar.'
  if(focus!=null)(grid.children[focus]?.querySelector('button:enabled')||$('add')).focus()
 }
-function move(i,j){let [item]=items.splice(i,1);if(j!==null)items.splice(j,0,item);draw(j??i)}
+function move(i,j){
+ const [item]=items.splice(i,1)
+ if(j!==null)items.splice(j,0,item)
+ draw(j??Math.min(i,items.length-1),item.text+(j===null?' removido. ':' movido para a posição '+(j+1)+'. '))
+}
 $('add').onclick=()=>{if($('pick').selectedIndex>=0)items.push(choices[$('pick').selectedIndex]);draw()}
 $('cols').oninput=()=>draw()
 $('save').onclick=()=>{

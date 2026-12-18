@@ -8,15 +8,15 @@ de telemetria. Use Python 3.10 ou superior.
 
 Execute `python exemplo_efeitos.py` para ver os efeitos em movimento.
 
-## Versão 1.0.0
+## Versão 1.1.0
 
-Instale com `python -m pip install pymtiger==1.0.0`. Crie um painel com
+Instale com `python -m pip install pymtiger==1.1.0`. Crie um painel com
 `python -m pymtiger new oficina`. Entre na pasta e execute `python app.py`.
 Abra `editor.html` para compor o painel, salve `painel.json` ao lado do app e reinicie.
 O segundo modelo está em `python -m pymtiger new cena --template 3d`.
 
-Consulte o [guia de migração e integrações](https://github.com/Romero-Softwares/pymtiger/blob/v1.0.0/docs/v1.md)
-e a [referência de API](https://github.com/Romero-Softwares/pymtiger/blob/v1.0.0/docs/api.md)
+Consulte o [guia de migração e integrações](https://github.com/Romero-Softwares/pymtiger/blob/v1.1.0/docs/v1.md)
+e a [referência de API](https://github.com/Romero-Softwares/pymtiger/blob/v1.1.0/docs/api.md)
 para coleta, alertas, relatórios, análise, extensões e renderização física opcional.
 
 ## Coleta e visualização

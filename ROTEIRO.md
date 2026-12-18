@@ -9,7 +9,7 @@ A prévia inclui transporte Wayland direto experimental sem SDL2, abas com campo
 ### Validação restante
 
 - Exercitar leitores de tela reais, ações acessíveis e edição de texto. Confirmar o comportamento de múltiplas janelas e a atualização das árvores com diálogos abertos.
-- Validar em Linux físico, com diferentes compositores e monitores. No Wayland direto faltam integração de clipboard, IME, repetição de teclas e escala fracionária. O teste em WSL confirma a resposta do compositor após o envio do quadro.
+- Validar em Linux físico, com diferentes compositores e monitores. Na 1.1.0, testar a integração com wl-clipboard, IMEs e escalas fracionárias em sessões distintas. O teste em WSL confirma a resposta do compositor após o envio do quadro.
 - Ampliar a segmentação Unicode e a composição de escritas complexas. Comparar a qualidade e o custo de OpenCL e CPU em mais dispositivos. X11, texto do sistema e SVG bruto permanecem fora do renderizador OpenCL de quadros.
 
 ### Revisão de regressões

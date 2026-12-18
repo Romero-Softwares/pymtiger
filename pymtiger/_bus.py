@@ -37,7 +37,9 @@ class Wire:
 
     def put(self, kind, value):
         self.align(kind, True)
-        if kind in ("y", "u", "i"):
+        if kind == "b":
+            self.put("u", int(bool(value)))
+        elif kind in ("y", "u", "i"):
             self.data.extend(struct.pack("<" + {"y": "B", "u": "I", "i": "i"}[kind], value))
         elif kind in ("g", "s", "o"):
             raw = value.encode()

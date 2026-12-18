@@ -37,7 +37,7 @@ class Editor:
 
     def marked(self, value):
         if self.anchor is None or self.anchor == self.cursor:
-            return value[:self.cursor] + "│" + value[self.cursor:]
+            return value[:self.cursor] + getattr(self, "preedit", "") + "│" + value[self.cursor:]
         a, b = sorted((self.anchor, self.cursor))
         return value[:a] + "⟦" + value[a:b] + "⟧" + value[b:]
 
