@@ -66,7 +66,7 @@ class Editor:
             prefix = "‹" + prefix
         return marked[:start] + prefix + after + marked[end:]
 
-    def edit(self, field, key, shift, multiline, dropped=None):
+    def edit(self, field, key, shift, multiline, dropped=None, *, replace_range=None):
         value = self.session.values[field.key]
         stops = boundaries(value)
         index = bisect_left(stops, min(len(value), self.cursor))
@@ -108,6 +108,8 @@ class Editor:
             return
         else:
             if key in ("Ctrl+v", "Drop"):
+                if replace_range is not None:
+                    a, b = replace_range
                 text = Editor.clipboard if dropped is None else dropped
                 text = text.replace("\r\n", "\n").replace("\r", "\n")
                 insert = text if multiline else text.replace("\n", " ")

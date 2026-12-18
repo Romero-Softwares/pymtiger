@@ -7,11 +7,13 @@ import socket
 import struct
 import subprocess
 from contextlib import ExitStack
+from dataclasses import dataclass
+from math import dist
 from select import select
 from time import monotonic
 
 from .x11 import library, render_bindings, paint, P, I, S, U
-from .editing import Editor
+from .editing import Editor, boundaries
 from .ui import Slider, DatePicker, ProgressBar, TextArea
 
 
@@ -50,6 +52,27 @@ def shortcut(view, key, shift):
             pass
 
 
+def surrounding(value, cursor, anchor):
+    """Janela de até 4000 bytes, com índices relativos em UTF-8."""
+    if anchor is None:
+        anchor = cursor
+    a, b = sorted((cursor, anchor))
+    if b-a > 4000 or "\0" in value:
+        return "", 0, 0
+    selected = value[a:b].encode()
+    room = 4000 - len(selected)
+    if room < 0:
+        return "", 0, 0
+    left = value[max(0, a-room):a].encode()
+    right = value[b:b+room].encode()
+    start = max(0, len(left) - max(room//2, room-len(right)))
+    prefix = left[start:].decode(errors="ignore")
+    lo = len(prefix.encode())
+    hi = lo + len(selected)
+    text = prefix + value[a:b] + right[:4000-hi].decode(errors="ignore")
+    return (text, lo, hi) if cursor <= anchor else (text, hi, lo)
+
+
 class TextInput:
     """Aplica o lote de composição somente ao campo que o solicitou."""
     def __init__(self, wire, seat, manager):
@@ -59,25 +82,80 @@ class TextInput:
         self.entered = False
         self.field = None
         self.serial = 0
-        self.pending = self.preedit = ""
+        self.context = None
+        self.deferred = False
+        self.reset()
+
+    def reset(self):
+        self.pending = None
+        self.preedit = ""
+        self.delete = (0, 0)
+
+    def update(self, view, external):
+        value = view.session.values[self.field.key]
+        state = value, view.cursor, view.anchor
+        if state == self.context:
+            return
+        if external:
+            self.send(self.id, 4, 1)
+        self.context = state
+        self.send(self.id, 3, *surrounding(*state))
+        self.commit()
 
     def sync(self, view):
         field = text_field(view) if self.entered else None
         if field is self.field:
+            if field is not None and not self.deferred:
+                self.update(view, True)
             return
-        self.pending = self.preedit = view.preedit = ""
+        self.reset()
+        self.context = None
+        self.deferred = False
+        view.preedit = ""
         if self.field is not None and self.entered:
             self.send(self.id, 2)
             self.commit()
         self.field = field
         if field is not None:
             self.send(self.id, 1)
-            self.commit()
+            self.send(self.id, 5, 512 if isinstance(field, TextArea) else 0, 0)
+            self.update(view, False)
+            self.first_serial = self.serial
         view.refresh()
 
     def commit(self):
         self.send(self.id, 7)
         self.serial = (self.serial + 1) & 0xffffffff
+
+    def apply(self, view):
+        value = view.session.values[self.field.key]
+        before, after = self.delete
+        cursor, anchor = view.cursor, view.anchor
+        a, b = sorted((cursor, cursor if anchor is None else anchor))
+        start, end = a, b
+        if before or after:
+            if (value, cursor, anchor) != self.context:
+                return
+            text, p, q = surrounding(*self.context)
+            raw = text.encode()
+            lo, hi = sorted((p, q))
+            if before > lo or hi + after > len(raw):
+                return
+            try:
+                start = a - len(raw[lo-before:lo].decode())
+                end = b + len(raw[hi:hi+after].decode())
+            except UnicodeDecodeError:
+                return
+            stops = boundaries(value)
+            if start not in stops or end not in stops:
+                return
+        elif self.pending is None:
+            return
+        insert = value[a:b] if self.pending is None else self.pending
+        view.edit(self.field, "Drop", False, isinstance(self.field, TextArea), insert,
+                  replace_range=(start, end))
+        if self.pending is None and a != b:
+            view.anchor, view.cursor = (start, start+b-a) if cursor == b else (start+b-a, start)
 
     def event(self, view, op, body):
         if op in (0, 1):
@@ -90,14 +168,19 @@ class TextInput:
                 self.preedit = text
             else:
                 self.pending = text
+        elif op == 4:
+            self.delete = struct.unpack("=II", body)
         elif op == 5:
             serial, = struct.unpack("=I", body)
-            if self.field is not None and self.field is text_field(view) and serial == self.serial:
+            if (self.field is not None and self.field is text_field(view)
+                    and (self.serial-serial) % 2**32 <= (self.serial-self.first_serial) % 2**32):
                 view.preedit = self.preedit
-                if self.pending:
-                    view.edit(self.field, "Drop", False, isinstance(self.field, TextArea), self.pending)
+                self.apply(view)
+                self.deferred = serial != self.serial
+                if not self.deferred and self.field is text_field(view):
+                    self.update(view, False)
                 view.refresh()
-            self.pending = self.preedit = ""
+            self.reset()
 
 
 def encode(value):
@@ -170,9 +253,18 @@ class Keyboard:
             "xkb_state_update_mask": (U, P, U, U, U, U, U, U),
             "xkb_state_key_get_one_sym": (U, P, U), "xkb_keysym_to_utf32": (U, U),
             "xkb_state_mod_name_is_active": (I, P, S, I),
+            "xkb_compose_table_new_from_locale": (P, P, S, I),
+            "xkb_compose_table_unref": (None, P),
+            "xkb_compose_state_new": (P, P, I),
+            "xkb_compose_state_unref": (None, P),
+            "xkb_compose_state_feed": (I, P, U),
+            "xkb_compose_state_get_status": (I, P),
+            "xkb_compose_state_get_utf8": (I, P, P, c.c_size_t),
+            "xkb_compose_state_reset": (None, P),
         })
         self.resources = ExitStack()
         self.state = None
+        self.compose = None
         self.rate = 0
         self.held = None
 
@@ -195,6 +287,35 @@ class Keyboard:
         if not self.state:
             raise RuntimeError("Falha no estado XKB")
         self.resources.callback(api.xkb_state_unref, self.state)
+        self.load_compose(ctx)
+
+    def load_compose(self, ctx):
+        api = self.api
+        self.held = self.compose = None
+        locale = os.getenv("LC_ALL") or os.getenv("LC_CTYPE") or os.getenv("LANG") or "C"
+        table = api.xkb_compose_table_new_from_locale(ctx, locale.encode(), 0)
+        if table:
+            self.resources.callback(api.xkb_compose_table_unref, table)
+            self.compose = api.xkb_compose_state_new(table, 0)
+            if self.compose:
+                self.resources.callback(api.xkb_compose_state_unref, self.compose)
+
+    def compose_key(self, symbol):
+        api = self.api
+        if not self.compose or not api.xkb_compose_state_feed(self.compose, symbol):
+            return None
+        status = api.xkb_compose_state_get_status(self.compose)
+        if status == 1:
+            return ""
+        if status == 2:
+            size = api.xkb_compose_state_get_utf8(self.compose, None, 0)
+            buf = c.create_string_buffer(size+1)
+            api.xkb_compose_state_get_utf8(self.compose, buf, len(buf))
+            api.xkb_compose_state_reset(self.compose)
+            return buf.value.decode()
+        if status == 3:
+            api.xkb_compose_state_reset(self.compose)
+        return None
 
     def repeat(self, view, timeout):
         if self.held is None:
@@ -216,7 +337,9 @@ class Keyboard:
         if not self.state:
             return
         api = self.api
-        if opcode == 4:
+        if opcode == 2 and self.compose:
+            api.xkb_compose_state_reset(self.compose)
+        elif opcode == 4:
             api.xkb_state_update_mask(self.state, *args[1:4], 0, 0, args[4])
         elif opcode == 3 and args[3]:
             symbol = api.xkb_state_key_get_one_sym(self.state, args[2]+8)
@@ -227,6 +350,14 @@ class Keyboard:
             key = keys.get(symbol) or chr(api.xkb_keysym_to_utf32(symbol))
             if api.xkb_state_mod_name_is_active(self.state, b"Control", 8):
                 key = "Ctrl+" + key.lower()
+            elif self.compose:
+                composed = self.compose_key(symbol)
+                if composed is not None:
+                    field = text_field(view)
+                    if composed and field is not None:
+                        view.edit(field, "Drop", False, isinstance(field, TextArea), composed)
+                        view.refresh()
+                    return
             if key.isprintable():
                 shift = bool(api.xkb_state_mod_name_is_active(self.state, b"Shift", 8))
                 if key in ("Ctrl+c", "Ctrl+x", "Ctrl+v"):
@@ -235,6 +366,131 @@ class Keyboard:
                 if self.rate and (len(key) == 1 or key in ("BackSpace", "Delete", "Left", "Right", "Up", "Down")):
                     self.held = args[2], key, shift
                     self.deadline = monotonic() + self.delay
+
+
+class Outputs:
+    def __init__(self):
+        self.names = {}
+        self.scales = {}
+        self.active = set()
+        self.preferred = None
+
+    def scale(self):
+        return self.preferred or 120 * max((self.scales[i] for i in self.active), default=1)
+
+    def event(self, wire, target, op, args, surface):
+        if target == 2:
+            item = self.names.pop(args[0], None)
+            if item:
+                output, version = item
+                self.active.discard(output)
+                del self.scales[output]
+                if version >= 3:
+                    wire.send(output, 0)
+        elif target == surface:
+            if op == 0 and args[0] in self.scales:
+                self.active.add(args[0])
+            elif op == 1:
+                self.active.discard(args[0])
+        elif op == 3 and 1 <= args[0] <= 32:
+            self.scales[target] = args[0]
+
+
+def resize_edge(view, x, y):
+    if view.maximized:
+        return 0
+    return ((1 if y < 5 else 2 if y >= view.height-5 else 0)
+            | (4 if x < 5 else 8 if x >= view.width-5 else 0))
+
+
+@dataclass
+class Contact:
+    pos: tuple
+    pressed: tuple | None
+    grab: int | None
+    page: object
+    dialog: object
+    free: bool
+
+
+class Touch:
+    def __init__(self):
+        self.contacts = {}
+        self.previous = None
+
+    def geometry(self):
+        if len(self.contacts) == 2 and all(p.free for p in self.contacts.values()):
+            a, b = (p.pos for p in self.contacts.values())
+            return (a[0]+b[0])//2, (a[1]+b[1])//2, dist(a, b)
+
+    def frame(self, view):
+        # Combine both motions before measuring the gesture.
+        old, self.previous = self.previous, self.geometry()
+        if old and self.previous:
+            x, y, span = self.previous
+            if old[1] != y:
+                view.wheel(old[1]-y)
+            if old[2] and span and span != old[2]:
+                if view.session.emit(view.session.page, "pinch", (x, y, span/old[2])):
+                    view.refresh()
+
+    def restore(self, view, point):
+        view.pressed = view.scroll_grab = None
+        if point.page is not view.session.page or point.dialog is not view.session.dialog:
+            return False
+        key = point.pressed
+        if key is not None and (key not in view.boxes or not view.enabled(key)):
+            return False
+        view.pressed, view.scroll_grab = key, point.grab
+        return True
+
+    def event(self, view, op, body):
+        if op != 4 and any(p.page is not view.session.page or p.dialog is not view.session.dialog
+                           for p in self.contacts.values()):
+            self.event(view, 4, b"")
+        if op == 0:
+            _, _, _, contact, x, y = struct.unpack("=IIIiii", body)
+            if contact in self.contacts:
+                return
+            pos = x//256, y//256
+            page, dialog = view.session.page, view.session.dialog
+            hit = view.hit_test(*pos)
+            if hit is not None and any(p.pressed == hit for p in self.contacts.values()):
+                return
+            free = hit is None and not (view.popup or view.menu or dialog)
+            view.pressed = view.scroll_grab = None
+            view.pointer(*pos, (view.width, view.height), True)
+            self.contacts[contact] = Contact(pos, view.pressed, view.scroll_grab, page,
+                                             dialog, free and view.scroll_grab is None)
+            self.previous = self.geometry()
+        elif op == 2:
+            _, contact, x, y = struct.unpack("=Iiii", body)
+            point = self.contacts.get(contact)
+            if point and self.restore(view, point):
+                point.pos = x//256, y//256
+                if not self.previous:
+                    view.mouse_move(*point.pos)
+        elif op == 1:
+            contact = struct.unpack_from("=i", body, 8)[0]
+            if contact not in self.contacts:
+                return
+            self.frame(view)
+            point = self.contacts.pop(contact)
+            if self.restore(view, point):
+                view.pointer(*point.pos, (view.width, view.height), False)
+            self.previous = self.geometry()
+            if self.contacts:
+                self.restore(view, next(reversed(self.contacts.values())))
+                view.refresh()
+            else:
+                view.mouse_leave()
+        elif op == 3:
+            self.frame(view)
+        elif op == 4 and self.contacts:
+            self.contacts.clear()
+            self.previous = view.pressed = view.scroll_grab = None
+            view.mouse_leave()
+            view.refresh()
 
 
 def pixel_size(view, scale):
@@ -272,6 +528,8 @@ def present(wire, view, libs, shm, surface_id, viewport=None, scale=120):
     wire.send(surface_id, 1, buffer, 0, 0)
     if viewport:
         wire.send(viewport, 2, view.width, view.height)
+    elif getattr(wire, "buffer_scale", False):
+        wire.send(surface_id, 8, scale//120)
     wire.send(surface_id, 2, 0, 0, view.width, view.height)
     wire.send(surface_id, 6)
     return buffer
@@ -298,6 +556,10 @@ def show(view, *, once=False):
         interfaces = ("wl_compositor", "xdg_wm_base", "wl_shm", "wl_seat",
                       "wp_viewporter", "wp_fractional_scale_manager_v1", "zwp_text_input_manager_v3")
         viewport = fractional = ime = None
+        outputs = Outputs()
+        touch = Touch()
+        touch_id = None
+        wire.buffer_scale = False
         scale = 120
         bound = {}
         wm = seat = pointer = keys = surface_id = shell = top = synced = None
@@ -327,9 +589,16 @@ def show(view, *, once=False):
                 args = struct.unpack(f"={len(body)//4}I", body)
                 if target == 2 and op == 0:
                     interface = body[8:8+args[1]-1].decode()
-                    if interface in interfaces and interface not in bound:
+                    if interface == "wl_output":
+                        output, version = wire.allocate(), min(3, args[-1])
+                        outputs.names[args[0]] = output, version
+                        outputs.scales[output] = 1
+                        send(2, 0, args[0], interface, version, output)
+                    elif interface in interfaces and interface not in bound:
                         bound[interface] = wire.allocate()
-                        version = min(4, args[-1]) if interface == "wl_seat" else 1
+                        version = min(args[-1], {"wl_seat": 4, "wl_compositor": 3}.get(interface, 1))
+                        if interface == "wl_compositor":
+                            wire.buffer_scale = version >= 3
                         send(2, 0, args[0], interface, version, bound[interface])
                         seat = bound.get("wl_seat")
                         wm = bound.get("xdg_wm_base")
@@ -350,9 +619,15 @@ def show(view, *, once=False):
                     send(top, 2, view.session.app.title)
                     send(top, 3, "pymtiger")
                     send(surface_id, 6)
-                elif target == fractional and args[0]:
-                    scale = args[0]
-                    previous = None
+                elif target in (2, surface_id, fractional) or target in outputs.scales:
+                    if target == fractional:
+                        outputs.preferred = args[0]
+                    else:
+                        outputs.event(wire, target, op, args, surface_id)
+                    desired = outputs.scale() if viewport or wire.buffer_scale else 120
+                    if desired != scale:
+                        scale = desired
+                        previous = None
                 elif ime and target == ime.id:
                     ime.event(view, op, body)
                 elif target == wm:
@@ -367,6 +642,11 @@ def show(view, *, once=False):
                     view.maximized = 1 in args[3:]
                     view.resize(args[0] or view.width, args[1] or view.height)
                 elif target == seat and op == 0:
+                    if args[0] & 4 and touch_id is None:
+                        touch_id = wire.allocate()
+                        send(seat, 2, touch_id)
+                    elif not args[0] & 4:
+                        touch.event(view, 4, b"")
                     if not args[0] & 2:
                         keyboard.held = None
                     if args[0] & 1 and pointer is None:
@@ -375,6 +655,8 @@ def show(view, *, once=False):
                     if args[0] & 2 and keys is None:
                         keys = wire.allocate()
                         send(seat, 1, keys)
+                elif target == touch_id:
+                    touch.event(view, op, body)
                 elif target == pointer:
                     if op in (0, 2):
                         x, y = (v//256 for v in struct.unpack("=ii", body[-8:]))
@@ -384,7 +666,10 @@ def show(view, *, once=False):
                     elif op == 3:
                         serial, _, button, down = args
                         if button == 272:
-                            if down and y < view.header and not view.hit_test(x, y):
+                            edge = resize_edge(view, x, y)
+                            if down and edge:
+                                send(top, 6, seat, serial, edge)
+                            elif down and y < view.header and not view.hit_test(x, y):
                                 send(top, 5, seat, serial)
                             else:
                                 view.pointer(x, y, (view.width, view.height), bool(down))

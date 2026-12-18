@@ -3,10 +3,11 @@ import struct
 import unittest
 from unittest.mock import Mock, patch
 from pymtiger.editing import Editor
-from pymtiger.wayland_direct import TextInput, encode, pixel_size, shortcut
+from pymtiger.wayland_direct import (Keyboard, Outputs, TextInput, Touch, encode, pixel_size,
+                                     resize_edge, shortcut, surrounding)
 
 from pymtiger.native_ui import Window
-from pymtiger.ui import App, Page, Field
+from pymtiger.ui import App, Page, Field, Slider
 from pymtiger.wayland import dispatch, show
 
 
@@ -28,6 +29,149 @@ class WaylandTest(unittest.TestCase):
         self.view.resize(801, 602)
         self.assertEqual(pixel_size(self.view, 150), (1001, 753))
         self.assertEqual(pixel_size(self.view, 120), (801, 602))
+
+    def test_outputs(self):
+        outputs = Outputs()
+        wire = Mock()
+        outputs.names[50] = 8, 3
+        outputs.scales.update({7: 1, 8: 1})
+        outputs.event(wire, 8, 3, (2,), 6)
+        self.assertEqual(outputs.scale(), 120)
+        for output in (7, 8):
+            outputs.event(wire, 6, 0, (output,), 6)
+        self.assertEqual(outputs.scale(), 240)
+        outputs.preferred = 150
+        self.assertEqual(outputs.scale(), 150)
+        outputs.preferred = None
+        outputs.event(wire, 6, 1, (8,), 6)
+        self.assertEqual(outputs.scale(), 120)
+        outputs.event(wire, 6, 0, (8,), 6)
+        outputs.event(wire, 2, 1, (50,), 6)
+        wire.send.assert_called_once_with(8, 0)
+        self.assertEqual(outputs.scale(), 120)
+
+    def test_touch(self):
+        view = Mock(width=800, height=600)
+        touch = Touch()
+        touch.event(view, 0, struct.pack("=IIIiii", 1, 2, 3, 4, 256, 512))
+        view.pointer.assert_called_once_with(1, 2, (800, 600), True)
+        touch.event(view, 1, struct.pack("=IIi", 1, 2, 5))
+        touch.event(view, 2, struct.pack("=Iiii", 1, 4, 768, 1024))
+        touch.event(view, 1, struct.pack("=IIi", 1, 2, 4))
+        view.pointer.assert_called_with(3, 4, (800, 600), False)
+        touch.event(view, 0, struct.pack("=IIIiii", 1, 2, 3, 4, 256, 512))
+        touch.event(view, 4, b"")
+        self.assertIsNone(view.pressed)
+        self.assertEqual(view.pointer.call_count, 3)
+
+    def test_multitouch_sliders(self):
+        fields = (Slider("a", "A"), Slider("b", "B"))
+        view = Window(App("Teste", Page("Tela", fields)))
+        touch = Touch()
+        for i in (0, 1):
+            x, y, w, h = view.boxes["f", i]
+            touch.event(view, 0, struct.pack("=IIIiii", 1, 2, 3, i, (x+5)*256, (y+h//2)*256))
+        for i in (0, 1):
+            x, y, w, h = view.boxes["f", i]
+            touch.event(view, 2, struct.pack("=Iiii", 2, i, (x+w*(3-i)//4)*256, (y+h//2)*256))
+        values = view.session.values
+        self.assertGreater(int(values["a"]), int(values["b"]))
+        self.assertGreater(int(values["b"]), 0)
+        touch.event(view, 1, struct.pack("=IIi", 1, 2, 0))
+        self.assertEqual(view.pressed, ("f", 1))
+        touch.event(view, 4, b"")
+        touch.event(view, 1, struct.pack("=IIi", 1, 2, 1))
+        self.assertFalse(touch.contacts)
+        self.assertIsNone(view.pressed)
+
+    def test_multitouch_single_activation(self):
+        view = self.view
+        touch = Touch()
+        x, y, w, h = view.boxes["f", 0]
+        with patch.object(view, "activate") as activate:
+            for i in (1, 2):
+                touch.event(view, 0, struct.pack("=IIIiii", 1, 2, 3, i, (x+w//2)*256, (y+h//2)*256))
+            for i in (2, 1):
+                touch.event(view, 1, struct.pack("=IIi", 1, 2, i))
+            activate.assert_called_once_with("f", 0)
+
+    def test_multitouch_frame(self):
+        view = self.view
+        touch = Touch()
+        gestures = []
+        view.session.on(view.session.page, "pinch", lambda s, p, v: gestures.append(v))
+        with patch.object(view, "wheel") as wheel:
+            for i, x in ((7, 100), (9, 200)):
+                touch.event(view, 0, struct.pack("=IIIiii", 1, 2, 3, i, x*256, 10*256))
+            for i, x in ((7, 50), (9, 250)):
+                touch.event(view, 2, struct.pack("=Iiii", 2, i, x*256, 5*256))
+            touch.event(view, 3, b"")
+            touch.event(view, 3, b"")
+            wheel.assert_called_once_with(5)
+            self.assertEqual(gestures, [(150, 5, 2.0)])
+
+    def test_edges(self):
+        view = self.view
+        self.assertEqual(resize_edge(view, 1, 1), 5)
+        self.assertEqual(resize_edge(view, view.width-1, view.height-1), 10)
+        self.assertEqual(resize_edge(view, 50, 50), 0)
+        view.maximized = True
+        self.assertEqual(resize_edge(view, 1, 1), 0)
+
+    def test_context(self):
+        text, p, q = surrounding("á"*3000+"🐯"+"字"*3000, 3000, 3001)
+        self.assertLessEqual(len(text.encode()), 4000)
+        self.assertEqual(text.encode()[p:q].decode(), "🐯")
+        self.assertEqual(surrounding("á"*3000, 3000, 0), ("", 0, 0))
+
+    def test_ime_replace(self):
+        view = self.view
+        view.set_focus(("f", 0))
+        view.session.values["nome"] = "aç🐯z"
+        view.cursor = 2
+        wire = Mock()
+        ime = TextInput(wire, 5, 6)
+        ime.event(view, 0, encode(10))
+        wire.send.assert_any_call(ime.id, 3, "aç🐯z", 3, 3)
+        ime.sync(view)
+        self.assertEqual(ime.serial, 1)
+        ime.event(view, 4, encode(1)+encode(0))
+        ime.event(view, 5, encode(1))
+        self.assertEqual(view.session.values["nome"], "aç🐯z")
+        ime.event(view, 4, encode(2)+encode(4))
+        ime.event(view, 3, encode("é"))
+        ime.event(view, 5, encode(1))
+        self.assertEqual(view.session.values["nome"], "aéz")
+        view.key("Ctrl+z")
+        self.assertEqual(view.session.values["nome"], "aç🐯z")
+        self.assertEqual(view.cursor, 2)
+        ime.sync(view)
+        wire.send.assert_any_call(ime.id, 4, 1)
+
+    def test_delete_around_selection(self):
+        view = self.view
+        view.set_focus(("f", 0))
+        view.session.values["nome"] = "xábc🐯y"
+        view.cursor, view.anchor = 2, 4
+        ime = TextInput(Mock(), 5, 6)
+        ime.event(view, 0, encode(10))
+        ime.event(view, 4, encode(2)+encode(4))
+        ime.event(view, 5, encode(1))
+        self.assertEqual(view.session.values["nome"], "xbcy")
+        self.assertEqual((view.cursor, view.anchor), (1, 3))
+
+    @unittest.skipUnless(os.getenv("PYMTIGER_TEST_WAYLAND") == "1", "Wayland")
+    @patch.dict(os.environ, LC_ALL="C.UTF-8")
+    def test_dead_keys(self):
+        keyboard = Keyboard()
+        with keyboard.resources:
+            ctx = keyboard.api.xkb_context_new(0)
+            self.assertTrue(ctx)
+            keyboard.resources.callback(keyboard.api.xkb_context_unref, ctx)
+            keyboard.load_compose(ctx)
+            self.assertEqual(keyboard.compose_key(0xfe51), "")
+            self.assertEqual(keyboard.compose_key(ord("a")), "á")
+            self.assertIsNone(keyboard.compose_key(ord("a")))
 
     def test_composition(self):
         view = self.view
