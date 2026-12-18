@@ -1,8 +1,9 @@
 """Geometria compartilhada entre pintura e interação dos campos."""
 from calendar import monthrange
 from datetime import date, timedelta
-from .ui import ImageView
-from .ui import ColorPicker, DatePicker, RadioButton, Slider, Switch, Tabs, TextArea, TreeView
+from time import monotonic
+from .ui import ImageView, ProgressRing
+from .ui import ColorPicker, DatePicker, ProgressBar, RadioButton, Slider, Switch, Tabs, TextArea, TreeView
 
 
 def cells(field, value, width, collapsed=()):
@@ -52,7 +53,9 @@ def paint(view, key, field, label, x, y, w, fit):
     t, value = s.theme, s.values[field.key]
     active = key in (view.focus, view.hover) and view.enabled(key)
     if not field.checkbox:
-        if isinstance(field, Slider):
+        if isinstance(field, ProgressBar) and not isinstance(field, ProgressRing):
+            label += f" · {field.percent(value)}%"
+        elif isinstance(field, Slider) and not isinstance(field, ProgressBar):
             label += " · " + value
         d.text(x, y+11, fit(label, w, 14), t.muted)
         y += 20
@@ -64,7 +67,13 @@ def paint(view, key, field, label, x, y, w, fit):
     border = view.control_border(key)
     d.rect(x, y, w, h, t.hover if active else t.surface, min(border.corners) if border else 9,
            None if border else t.accent if active else t.line, 2 if active else 1)
-    if isinstance(field, ImageView):
+    if isinstance(field, ProgressRing):
+        phase = 0
+        if field.indeterminate and not view.reduce_motion:
+            d.animated_ring = True
+            phase = (monotonic() - view.effect_start) % 1
+        field.draw(d, x+w/2, y+h/2, max(1, min(field.size, w-16)), t, value, phase)
+    elif isinstance(field, ImageView):
         field.draw(d, x+4, y+4, w-8, h-8)
     elif isinstance(field, Switch):
         d.rect(x+10, y+7, 44, 24, t.accent if value else t.muted, 12)

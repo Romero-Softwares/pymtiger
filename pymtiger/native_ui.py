@@ -4,7 +4,7 @@ from functools import lru_cache
 from .ui import Field, Label, Widget, Slider, Switch, RadioButton, TextArea, DatePicker
 from .editing import Editor
 from . import panels
-from .ui import ImageView, TreeView, FilePicker
+from .ui import Bar, DisplayText, ImageView, TreeView, FilePicker
 from time import monotonic
 
 from .drawing import Drawing
@@ -23,6 +23,27 @@ def fit(value, width, size):
         except OSError:
             pass
     return (_cached_fit if len(text) <= 256 else _fit)(text, max(1, width), size)
+
+
+def draw_title(drawing, item, text, theme, left, top, width):
+    family, fallback, weight = item.font
+    available = width - item.depth - 4
+    if available < item.size:
+        return
+    if sys.platform == "win32":
+        from .win32_ui import fit_text
+        try:
+            text = fit_text(str(text), available, item.size, weight, family)
+        except OSError:
+            text = _fit(text, available, item.size)
+    else:
+        text = _fit(text, available, item.size)
+    anchor, delta = {"left": ("start", 0), "center": ("middle", available // 2),
+                     "right": ("end", available)}[item.align]
+    baseline = top + 2 + item.size * 11 // 10
+    for offset, color in item.layers(theme):
+        drawing.add("text", left + 2 + delta + offset, baseline + offset, text,
+                    color, item.size, anchor, weight, family, fallback)
 
 
 def dialog_lines(message, width, fit_text):
@@ -80,6 +101,7 @@ class Window(Editor):
         self.focus = self.pressed = self.open = None
         self.hover = self.mouse_position = None
         self.scroll = self.cursor = 0
+        self.scroll_grab = None
         self.menu = False
         self.first_page = 0
         self.refresh()
@@ -93,6 +115,7 @@ class Window(Editor):
 
     def resize(self, width, height):
         self.width, self.height = width, height
+        self.scroll_grab = None
         self.menu = False
         self.pressed = None
         self.refresh()
@@ -135,7 +158,35 @@ class Window(Editor):
                          and (not self.popup or k[0] in ("entry", "bar"))
                          and (not self.menu or k[0] in ("p", "menu", "window"))
                          and (y >= self.header or k[0] in ("menu", "o", "window", "d"))
+                         and (y < self.bottom or k[0] in ("o", "d", "entry"))
                          and a <= x < a+w and b <= y < b+h), None)
+
+    def draw_bar(self, bar, top, height):
+        t, d = self.session.theme, self.frame
+        if bar.depth:
+            light, start, end, shade = bar.relief(t)
+            d.gradient(0, top, max(1, self.width), height, start, end, steps=None)
+            d.rect(0, top, self.width, 1, light)
+            d.rect(0, top+height-1, self.width, 1, shade)
+        else:
+            d.rect(0, top, self.width, height, bar.fill or t.surface)
+            d.rect(0, top if top else height-1, self.width, 1, bar.line or t.line)
+
+    def draw_sections(self, bar, texts, left, right, top, height, size):
+        t = self.session.theme
+        width = right - left
+        if width < 24:
+            return
+        texts = texts[:max(1, width // 88)]
+        for i, text in enumerate(texts):
+            a = left + i * width // len(texts)
+            b = left + (i + 1) * width // len(texts)
+            if i:
+                self.frame.rect(a, top + 7, 1, height - 14, bar.line or t.line)
+                if bar.depth:
+                    self.frame.rect(a+1, top + 7, 1, height - 14, bar.relief(t)[0])
+            self.frame.text((a+b)//2, top + height//2 + size//3,
+                            self.fit(text, b-a-16, size), bar.ink or t.ink, size, "middle")
 
     def draw_window_buttons(self):
         d, t = self.frame, self.session.theme
@@ -166,8 +217,7 @@ class Window(Editor):
         fit = self.fit
         s, d = self.session, self.frame
         t, pages = s.theme, s.app.pages
-        d.rect(0, 0, self.width, 55, t.surface)
-        d.rect(0, 55, self.width, 1, t.line)
+        self.draw_bar(s.app.titlebar or Bar(""), 0, 56)
         compact = not self.rail and len(pages) > 1
         if compact:
             self.boxes[self.menu_key] = 10, 9, 38, 38
@@ -186,7 +236,10 @@ class Window(Editor):
             center = min(center, self.width - 164)
             available = 2 * min(center - 54, self.width - 122 - center)
         available = min(available, 2 * (center - left - 40))
-        if available >= 24:
+        if s.app.titlebar:
+            self.draw_sections(s.app.titlebar, [s.app.title] + s.app.titlebar.texts(s.state),
+                               left+40, self.width-(120 if self.titlebar else 8), 0, 56, 16)
+        elif available >= 24:
             d.text(center, 34, fit(s.app.title, available, 17), t.ink, 17, "middle")
         if not self.rail and not self.menu:
             return
@@ -218,6 +271,12 @@ class Window(Editor):
 
     def mouse_move(self, x, y):
         self.mouse_position = (x, y)
+        if self.scroll_grab is not None:
+            travel = self.bottom - self.header - self.thumb_height
+            if travel > 0:
+                target = round((y-self.header-self.scroll_grab)*self.limit/travel)
+                self.wheel(target-self.scroll)
+            return True
         hit = self.hit_test(x, y)
         if self.pressed and self.pressed[0] == "f" and isinstance(self.control(self.pressed), Slider):
             self.pick(self.pressed, x, y)
@@ -276,10 +335,12 @@ class Window(Editor):
         d = self.frame = Drawing(self.width, self.height, pixel_font=s.app.pixel_font)
         d.reduce_motion = self.reduce_motion
         d.effect(0, 0, self.width, self.height, s.app.effects, fill=BG)
-        self.header = 56 if s.app.sidebar else 0
-        self.capacity = max(1, (self.height - 84) // 44)
+        self.header = 56 if s.app.sidebar or s.app.titlebar else 0
+        self.bottom = max(0, self.height - (34 if s.app.statusbar else 0))
+        self.capacity = max(1, (self.bottom - 84) // 44)
         self.rail = 204 if self.header and self.width >= 720 and 1 < len(s.app.pages) <= self.capacity else 0
-        w = max(140, min(900, self.width - self.rail - 40))
+        available = self.width - self.rail - 40
+        w = max(140, available if page.layout and page.layout.weights else min(900, available))
         x = (self.width + self.rail - w) // 2
         y = (self.header + 34 if self.header else 18) - self.scroll
 
@@ -291,6 +352,9 @@ class Window(Editor):
                 fill, active = t.disabled, False
             elif self.hover == key:
                 fill = t.highlight if self.pressed == key else "#1559ab" if fill == BLUE else t.hover
+            style = self.control(key).style if key[0] == "a" else None
+            if style and enabled:
+                fill = style.pressed if self.pressed == key else style.hover if self.hover == key else style.fill
             if key[0] == "a" and enabled and width > 4:
                 raised = self.hover == key and self.pressed != key
                 inset = 0 if raised else 2
@@ -305,6 +369,8 @@ class Window(Editor):
             d.border(left, y, width, 38, border)
 
         def caption(key, label, left, width, color):
+            if key[0] == "a" and self.enabled(key) and self.control(key).style:
+                color = self.control(key).style.ink
             icon = self.control(key).icon
             if icon and width >= 72:
                 d.icon(left + 10, y + 9, icon, color)
@@ -392,7 +458,10 @@ class Window(Editor):
                     draw_field(indices[item.key], item, left, y, width)
                 elif isinstance(item, Label):
                     text = item.text(s.state) if callable(item.text) else item.text
-                    d.text(left, y + 24, fit(text, width, 15), INK, 15)
+                    if isinstance(item, DisplayText):
+                        draw_title(d, item, text, t, left, y, width)
+                    else:
+                        d.text(left, y + 24, fit(text, width, 15), INK, 15)
                 else:
                     key = ("a", ai)
                     box(key, left, width, BLUE if not ai else WHITE)
@@ -433,14 +502,22 @@ class Window(Editor):
                                INK if n else MUTED, 14, weight=400 if n else 600)
                 y += total * 40
                 self._table_cache = signature, y, d.commands[start:]
-        self.limit = max(0, y + self.scroll + 20 - self.height)
+        self.limit = max(0, y + self.scroll + 20 - self.bottom)
         if self.scroll > self.limit:
             self.scroll = self.limit
             return self.refresh()
-        if self.limit:
-            track = max(1, self.height - self.header)
-            h = max(16, track ** 2 // (self.limit + track))
-            d.rect(self.width - 9, self.header + self.scroll * (track-h)//self.limit, 5, h, "#99989e", 2)
+        track = self.bottom - self.header
+        if self.limit and track > 0:
+            self.thumb_height = h = min(track, max(16, track ** 2 // (self.limit + track)))
+            self.thumb_top = self.header + self.scroll * (track-h)//self.limit
+            d.rect(self.width - 18, self.header, 12, track, t.disabled, 5)
+            d.rect(self.width - 16, self.thumb_top, 8, h, t.accent if self.scroll_grab is not None else MUTED, 4)
+        else:
+            self.scroll_grab = None
+        if s.app.statusbar:
+            bar = s.app.statusbar
+            self.draw_bar(bar, self.bottom, 34)
+            self.draw_sections(bar, bar.texts(s.state), self.rail, self.width, self.bottom, 34, 14)
         if self.focus and self.focus[0] == "f" and self.focus not in self.boxes:
             self.set_focus(None)
         if self.header:
@@ -498,7 +575,8 @@ class Window(Editor):
         from dataclasses import replace
         d = self.frame
         elapsed = monotonic() - self.effect_start
-        self.shimmer = getattr(d, "animated_border", False) and not self.reduce_motion
+        self.shimmer = not self.reduce_motion and (
+            getattr(d, "animated_border", False) or getattr(d, "animated_ring", False))
         self.dynamic_gloss = False
         for index, cmd in enumerate(d.commands):
             if cmd.operation != "effect":
@@ -625,6 +703,18 @@ class Window(Editor):
 
     def pointer(self, x, y, size, down):
         self.mouse_position = (x, y)
+        if self.scroll_grab is not None and not down:
+            self.scroll_grab = None
+            return self.refresh(reuse=True)
+        if (down and self.limit and self.width-19 <= x < self.width
+                and self.header <= y < self.bottom and not self.session.dialog
+                and not self.popup and not self.menu and self.open is None):
+            self.pressed = None
+            if self.thumb_top <= y < self.thumb_top + self.thumb_height:
+                self.scroll_grab = y - self.thumb_top
+                return self.refresh(reuse=True)
+            self.wheel((self.bottom-self.header) * (-1 if y < self.thumb_top else 1))
+            return
         self.hover = hit = self.hit_test(x, y)
         if self.popup and down and not hit:
             self.popup = self.pressed = None
@@ -800,8 +890,8 @@ class Window(Editor):
             _, y, _, height = self.boxes[self.focus]
             if self.header and self.focus[0] in ("p", "menu", "window"):
                 return self.refresh()
-            visible = min(height, max(1, self.height-self.header-16))
-            self.wheel(min(0, y-8-self.header) + max(0, y+visible+8-self.height))
+            visible = min(height, max(1, self.bottom-self.header-16))
+            self.wheel(min(0, y-8-self.header) + max(0, y+visible+8-self.bottom))
             return
         elif name in ("Prior", "Next"):
             self.wheel((-1 if name == "Prior" else 1) * self.height//2)

@@ -6,10 +6,10 @@ do repositório. Execute `python -m unittest -q` e escolha um cenário.
 
 | Comando | API e alternativas | Comportamento observado no Windows |
 | --- | --- | --- |
-| `python app.py` | `qt.Window` e `show_window`. Para painéis comuns, `Dashboard.run(backend="pc")`, alias `qt`, ou `x11` no Linux | Janela GDI, metal e faixa móvel, cache de fundo e relógio de 16 ms |
-| `python app.py --web` | `Dashboard.run(backend="browser")` | HTTP 200, HTML e SVG. Atualização pelo servidor, sem cache GDI nem temporizador Win32 |
-| `python app.py --lotes` | `App.run("desktop")`. Alternativas Linux `wayland` e `wayland-direct` | Janela nativa com campo e ação, sem animação contínua |
-| `python app.py --lotes --web` | `App.run("web")` | HTTP 200, formulário HTML, sem cache ou efeitos GDI |
+| `python app.py` | `App.run("desktop")` | Registre quatro lotes de 25 peças para completar a meta. Reduza a largura para testar a reorganização das colunas e a rolagem. |
+| `python app.py --web` | `App.run("web")` | Mesma simulação no navegador. Use `--escuro` em qualquer uma das duas versões para comparar os temas. |
+| `python app.py --bancada` | `qt.Window` e `show_window` | Janela GDI, metal e faixa móvel, cache de fundo e relógio de 16 ms |
+| `python app.py --bancada --web` | `Dashboard.run(backend="browser")` | HTTP 200, HTML e SVG. Atualização pelo servidor, sem cache GDI nem temporizador Win32 |
 
 A verificação automatizada fechou as janelas após a primeira pintura e fez GET
 nos servidores locais. O desempenho web e a navegação interativa não foram medidos.

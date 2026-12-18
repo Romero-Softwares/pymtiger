@@ -6,6 +6,7 @@ from re import fullmatch
 from .borders import Border, check_border
 from .repaint import CURVES
 from .icons import validate_icon
+from .colors import mix
 
 
 CURSORS = ("auto", "default", "pointer", "text", "wait", "crosshair", "not-allowed")
@@ -44,13 +45,106 @@ class Theme:
             raise ValueError("Use cores #RRGGBB")
 
 
+LIGHT = Theme("#f2f5fa", "#152238", "#43546c", "#1555ae", "#78889e",
+              "#d7e7ff", "#e6efff", "#dce2eb", "#08643f", "#a51632")
 DARK = Theme("#202024", "#fafafa", "#c5c5cf", "#2268bc", "#53535b",
              "#303036", "#364967", "#424958", "#38383e", "#73d9a0", "#ff8994")
 
 
 @dataclass(frozen=True)
+class Bar:
+    sections: tuple
+    fill: str | None
+    ink: str | None
+    line: str | None
+    depth: bool
+
+    def __init__(self, *sections, fill=None, ink=None, line=None, depth=True):
+        if not sections or any(not isinstance(v, str) and not callable(v) for v in sections):
+            raise ValueError("Informe textos ou funções de estado")
+        object.__setattr__(self, "sections", sections)
+        for name, color in (("fill", fill), ("ink", ink), ("line", line)):
+            if color is not None and not fullmatch(r"#[0-9a-fA-F]{6}", color):
+                raise ValueError("Use cores #RRGGBB")
+            object.__setattr__(self, name, color)
+        if not isinstance(depth, bool):
+            raise TypeError("depth deve ser booleano")
+        object.__setattr__(self, "depth", depth)
+
+    def relief(self, theme):
+        fill = self.fill or theme.surface
+        return (mix(fill, "#ffffff", .38), mix(fill, "#ffffff", .12),
+                mix(fill, "#000000", .10), mix(fill, "#000000", .29))
+
+    def texts(self, state):
+        return [str(v(state) if callable(v) else v) for v in self.sections]
+
+
+@dataclass(frozen=True)
+class ButtonStyle:
+    fill: str
+    hover: str
+    pressed: str
+    ink: str = "#ffffff"
+
+    def __post_init__(self):
+        if not all(fullmatch(r"#[0-9a-fA-F]{6}", v) for v in vars(self).values()):
+            raise ValueError("Use cores #RRGGBB")
+
+
+@dataclass(frozen=True)
 class Label(Widget):
     text: str | Callable
+
+
+DISPLAY_FONTS = {
+    "poster": ("Arial Black", "sans-serif", 900),
+    "classic": ("Georgia", "serif", 700),
+    "tech": ("Consolas", "monospace", 700),
+    "script": ("Segoe Script", "cursive", 600),
+}
+
+
+@dataclass(frozen=True, kw_only=True)
+class DisplayText(Label):
+    """Título ou slogan com extrusão opcional em pixels."""
+    style: str = "poster"
+    family: str | None = None
+    size: int = 42
+    depth: int = 0
+    color: str | None = None
+    side: str | None = None
+    align: str = "center"
+
+    def __post_init__(self):
+        super().__post_init__()
+        if self.style not in DISPLAY_FONTS or self.align not in ("left", "center", "right"):
+            raise ValueError("Estilo ou alinhamento inválido")
+        if self.family is not None and not fullmatch(r"[\w][\w .-]{0,30}", self.family):
+            raise ValueError("Nome de fonte inválido")
+        if type(self.size) is not int or not 10 <= self.size <= 240:
+            raise ValueError("size deve estar entre 10 e 240")
+        if type(self.depth) is not int or not 0 <= self.depth <= 24:
+            raise ValueError("depth deve estar entre 0 e 24")
+        for color in (self.color, self.side):
+            if color is not None and not fullmatch(r"#[0-9a-fA-F]{6}", color):
+                raise ValueError("Use cores #RRGGBB")
+
+    @property
+    def height(self):
+        return self.size * 3 // 2 + self.depth + 4
+
+    @property
+    def font(self):
+        family, fallback, weight = DISPLAY_FONTS[self.style]
+        return self.family or family, fallback, weight
+
+    def layers(self, theme):
+        face = self.color or theme.ink
+        side = self.side or mix(face, "#000000", .55)
+        for offset in range(self.depth, 0, -1):
+            yield offset, mix(side, "#000000", .35 * offset / self.depth)
+        yield 0, face
 
 
 @dataclass(frozen=True)
@@ -59,10 +153,15 @@ class Grid(Widget):
     columns: int = 2
     gap: int = 12
     min_width: int = 160
+    weights: tuple = data_field(default=(), kw_only=True)
 
     def __post_init__(self):
         super().__post_init__()
         object.__setattr__(self, "children", tuple(self.children))
+        object.__setattr__(self, "weights", tuple(self.weights))
+        if self.weights and (len(self.weights) != len(self.children) or
+                             any(type(n) is not int or n < 1 for n in self.weights)):
+            raise ValueError("Use um peso inteiro positivo por componente")
         if (any(type(n) is not int for n in (self.columns, self.gap, self.min_width))
                 or self.columns < 1 or self.gap < 0 or self.min_width < 1):
             raise ValueError("Dimensões de grade inválidas")
@@ -82,14 +181,22 @@ class Grid(Widget):
             if start:
                 y += self.gap
             bottom = y
+            weights = self.weights[start:start + count]
+            spare = width + self.gap - len(weights) * (self.min_width + self.gap)
+            used = 0
             for col, item in enumerate(self.children[start:start + count]):
                 left = col * (width + self.gap) // count
                 right = (col + 1) * (width + self.gap) // count - self.gap
+                if weights:
+                    unit = self.min_width + self.gap
+                    left = col * unit + spare * used // sum(weights)
+                    used += weights[col]
+                    right = (col + 1) * unit + spare * used // sum(weights) - self.gap
                 if isinstance(item, Grid):
                     end = item.arrange(x + left, y, right - left, boxes, values)
                 else:
                     boxes.append((item, x + left, y, right - left))
-                    end = y + (item.height if isinstance(item, Field) else 38)
+                    end = y + (item.height if isinstance(item, (Field, DisplayText)) else 38)
                     if isinstance(item, Tabs) and values is not None:
                         for child in item.children.get(values[item.key], ()):
                             end += self.gap
@@ -101,8 +208,8 @@ class Grid(Widget):
 
 
 class Row(Grid):
-    def __init__(self, *items, gap=12, min_width=160):
-        super().__init__(items, max(1, len(items)), gap, min_width)
+    def __init__(self, *items, gap=12, min_width=160, weights=()):
+        super().__init__(items, max(1, len(items)), gap, min_width, weights=weights)
 
 
 class Column(Grid):
@@ -166,6 +273,64 @@ class Slider(Field):
 class ProgressBar(Slider):
     def __init__(self, key, label, **kwargs):
         super().__init__(key, label, enabled=False, **kwargs)
+
+    def percent(self, value):
+        return round(100 * (int(value) - self.minimum) / (self.maximum - self.minimum))
+
+
+@dataclass(frozen=True, kw_only=True)
+class ProgressRing(ProgressBar):
+    """Indicador circular somente leitura, com rotação no modo indeterminado."""
+    enabled: bool = data_field(default=False, init=False)
+    size: int = 96
+    thickness: int = 8
+    gradient: tuple[str, str] | None = None
+    show_percent: bool = True
+    indeterminate: bool = False
+
+    def __post_init__(self):
+        super().__post_init__()
+        if type(self.size) is not int or not 24 <= self.size <= 1024:
+            raise ValueError("Diâmetro deve estar entre 24 e 1024")
+        if type(self.thickness) is not int or not 1 <= self.thickness <= self.size // 4:
+            raise ValueError("Espessura deve ser positiva e no máximo 1/4 do diâmetro")
+        if self.gradient is not None and (
+                not isinstance(self.gradient, tuple) or len(self.gradient) != 2 or
+                not all(isinstance(c, str) and fullmatch(r"#[0-9a-fA-F]{6}", c)
+                        for c in self.gradient)):
+            raise ValueError("Gradiente exige duas cores #RRGGBB")
+
+    @property
+    def height(self):
+        return self.size + 36
+
+    def draw(self, drawing, cx, cy, diameter, theme, value, phase=0):
+        from math import ceil, cos, sin, tau
+        from .colors import mix
+
+        width = self.thickness * diameter / self.size
+        radius = (diameter - width) / 2
+
+        def point(turn):
+            return cx + radius * sin(tau * turn), cy - radius * cos(tau * turn)
+
+        steps = max(64, ceil(diameter / 2))
+        drawing.line((point(i / steps) for i in range(steps + 1)), theme.line, width)
+        fraction = 0.28 if self.indeterminate else (
+            (int(value) - self.minimum) / (self.maximum - self.minimum))
+        if fraction:
+            count = ceil(steps * fraction)
+            points = [point(phase + fraction * i / count) for i in range(count + 1)]
+            if self.gradient:
+                for i in range(count):
+                    color = mix(*self.gradient, i / max(1, count - 1))
+                    drawing.line(points[i:i+2], color, width)
+            else:
+                drawing.line(points, theme.accent, width)
+        if self.show_percent and not self.indeterminate:
+            font = max(1, min(32, int((diameter - 2 * width) / 3.3)))
+            drawing.text(cx, cy + font * 0.34, f"{self.percent(value)}%",
+                         theme.ink, font, "middle")
 
 
 class Switch(Field):
@@ -328,6 +493,7 @@ class Toast:
 
 @dataclass(frozen=True)
 class Action(Control):
+    style: ButtonStyle | None = data_field(default=None, kw_only=True)
     label: str
     callback: Callable
     border: Border | None = data_field(default=None, kw_only=True)
@@ -340,6 +506,8 @@ class Action(Control):
         super().__post_init__()
         if self.icon is not None:
             validate_icon(self.icon)
+        if self.style is not None and not isinstance(self.style, ButtonStyle):
+            raise TypeError("Use ButtonStyle")
 
 
 class Button(Action):
@@ -498,6 +666,8 @@ class Session:
             value = bool(f.default) if f.checkbox else str(f.default)
             if f.remember and f.key in self.state:
                 saved = self.state[f.key]
+                if isinstance(f, ProgressBar) and type(saved) is int:
+                    saved = str(saved)
                 if isinstance(saved, type(value)):
                     try:
                         f.validate(saved)
@@ -617,7 +787,13 @@ class Session:
 class App:
     def __init__(self, title, *pages, initial=None, theme=Theme(), setup=None,
                  hover_ms=120, hover_curve="ease-out", sidebar=False, custom_titlebar=True, icon="app",
-                 storage=None, pixel_font=False, page_ms=160, effects=None):
+                 storage=None, pixel_font=False, page_ms=160, effects=None,
+                 titlebar=None, statusbar=None):
+        for bar in (titlebar, statusbar):
+            if bar is not None and not isinstance(bar, Bar):
+                raise TypeError("Use Bar")
+        self.titlebar = titlebar
+        self.statusbar = statusbar
         self.effects = effects
         if type(page_ms) is not int or page_ms < 0:
             raise ValueError("page_ms deve ser inteiro não negativo")

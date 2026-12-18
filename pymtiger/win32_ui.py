@@ -98,10 +98,10 @@ def rgb(color):
 
 
 @lru_cache(maxsize=2048)
-def measure(text, size, weight=600):
+def measure(text, size, weight=600, family="Segoe UI"):
     """Largura lógica da mesma fonte usada pela superfície."""
     dc = gdi.CreateCompatibleDC(None)
-    font = gdi.CreateFontW(-size, 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 5, 0, "Segoe UI")
+    font = gdi.CreateFontW(-size, 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 5, 0, family)
     old = gdi.SelectObject(dc, font)
     try:
         bounds = w.SIZE()
@@ -115,15 +115,15 @@ def measure(text, size, weight=600):
         gdi.DeleteDC(dc)
 
 
-def fit_text(text, width, size):
-    if measure(text, size) <= width:
+def fit_text(text, width, size, weight=600, family="Segoe UI"):
+    if measure(text, size, weight, family) <= width:
         return text
     from .editing import boundaries
     stops = boundaries(text)
     lo, hi = 0, len(stops)-1
     while hi-lo > 1:
         mid = (lo+hi)//2
-        if measure(text[:stops[mid]]+"…", size) <= width:
+        if measure(text[:stops[mid]]+"…", size, weight, family) <= width:
             lo = mid
         else:
             hi = mid
@@ -138,11 +138,11 @@ class Surface:
         self.fonts = {}
         gdi.SetBkMode(dc, 1)
 
-    def text(self, x, y, value, color, size, anchor, weight):
-        key = size, weight
+    def text(self, x, y, value, color, size, anchor, weight, family="Segoe UI", fallback=None):
+        key = size, weight, family
         if key not in self.fonts:
             self.fonts[key] = gdi.CreateFontW(-size, 0, 0, 0, weight, 0, 0, 0,
-                                              1, 0, 0, 5, 0, "Segoe UI")
+                                              1, 0, 0, 5, 0, family)
         old = gdi.SelectObject(self.dc, self.fonts[key])
         gdi.SetTextAlign(self.dc, 24 | {"middle": 6, "end": 2}.get(anchor, 0))
         gdi.SetTextColor(self.dc, rgb(color))
@@ -515,7 +515,8 @@ def _show(view, surface_factory):
     last_notice = None
     accessibility = None
     dpi = 96
-    view.titlebar = view.session.app.sidebar and view.session.app.custom_titlebar
+    app = view.session.app
+    view.titlebar = (app.sidebar or app.titlebar is not None) and app.custom_titlebar
     if view.titlebar:
         view.refresh()
     initial = view.width, view.height

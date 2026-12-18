@@ -10,7 +10,7 @@ from itertools import islice
 from .ui import (Grid, Label, Field, TextArea, Slider, ProgressBar, DatePicker,
                  Switch, RadioButton, ColorPicker, Tabs)
 from .drawing import Drawing
-from .ui import ImageView
+from .ui import DisplayText, ImageView, ProgressRing
 from .svg import render as svg_fragment
 
 
@@ -37,7 +37,7 @@ def attributes(session, item):
 def control(field, value, session):
     html = _control(field, value, session)
     if field.border:
-        tag = ("svg" if isinstance(field, ImageView) else
+        tag = ("svg" if isinstance(field, (ImageView, ProgressRing)) else
                "progress" if isinstance(field, ProgressBar) else
                "fieldset" if isinstance(field, RadioButton) else
                "textarea" if isinstance(field, TextArea) else
@@ -49,6 +49,16 @@ def control(field, value, session):
 def _control(field, value, session):
     name = f'name="{esc(field.key)}"' + attributes(session, field)
     label = esc(field.label)
+    if isinstance(field, ProgressRing):
+        size = field.size
+        ring = Drawing(size, size)
+        field.draw(ring, size/2, size/2, size, session.theme, value)
+        state = ('class="spinning"' if field.indeterminate else
+                 f'aria-valuenow="{field.percent(value)}"')
+        return (f'<div>{label}<svg role="progressbar" aria-label="{label}" {state} '
+                f'width="{size}" height="{size}" viewBox="0 0 {size} {size}" '
+                f'style="display:block;margin:8px auto;max-width:100%;height:auto">'
+                f'{svg_fragment(ring)}</svg></div>')
     if isinstance(field, ImageView):
         image = Drawing(160, 160)
         field.draw(image, 0, 0, 160, 160)
@@ -56,7 +66,7 @@ def _control(field, value, session):
     if isinstance(field, TextArea):
         return f'<label>{label}<textarea rows="5" {name}>{esc(value)}</textarea></label>'
     if isinstance(field, ProgressBar):
-        return (f'<label>{label}<progress max="{field.maximum-field.minimum}" '
+        return (f'<label>{label} · {field.percent(value)}%<progress max="{field.maximum-field.minimum}" '
                 f'value="{int(value)-field.minimum}"></progress></label>')
     if isinstance(field, Slider):
         return (f'<label>{label}<input type="range" {name} value="{esc(value)}" '
@@ -94,6 +104,8 @@ def _control(field, value, session):
 
 
 STYLE = """
+@keyframes ringTurn{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:no-preference){svg.spinning{animation:ringTurn 1s linear infinite}}
 textarea,progress{display:block;width:100%;font:inherit;color:inherit;background:inherit;border-radius:8px}
 fieldset,details{border:1px solid #8886;border-radius:12px;padding:10px}
 fieldset label,summary{display:block;padding:6px;cursor:pointer}
@@ -124,12 +136,28 @@ def layout_html(session):
 
     def visit(item):
         if isinstance(item, Grid):
+            if item.weights:
+                cells = ''.join(
+                    f'<div style="flex:{weight} 1 {item.min_width}px">{visit(child)}</div>'
+                    for child, weight in zip(item.children, item.weights))
+                return (f'<div class="grid weighted" style="display:flex;flex-wrap:wrap;gap:{item.gap}px">'
+                        + cells + '</div>')
             minimum = f"max({item.min_width}px, calc((100% - {(item.columns-1)*item.gap}px) / {item.columns}))"
             tracks = f"repeat(auto-fill,minmax(min(100%,{minimum}),1fr))"
             return (f'<div class="grid" style="display:grid;gap:{item.gap}px;grid-template-columns:{tracks}">'
                     + ''.join(map(visit, item.children)) + '</div>')
         if isinstance(item, Label):
             text = item.text(session.state) if callable(item.text) else item.text
+            if isinstance(item, DisplayText):
+                family, fallback, weight = item.font
+                layers = list(item.layers(session.theme))
+                _, face = layers.pop()
+                shadows = ",".join(f"{n}px {n}px 0 {color}" for n, color in reversed(layers))
+                style = (f"display:block;min-width:0;overflow-wrap:anywhere;text-align:{item.align};"
+                         f"font:{weight} {item.size}px/1.5 '{family}',{fallback};color:{face};"
+                         f"padding:2px {item.depth+2}px {item.depth+2}px 2px;"
+                         f"text-shadow:{shadows or 'none'}")
+                return f'<span style="{style}">{esc(text)}</span>'
             return f'<span>{esc(text)}</span>'
         if isinstance(item, Field):
             return control(item, fields[item.key], session)
@@ -148,8 +176,22 @@ border-radius:16px;padding:20px;box-sizing:border-box;box-shadow:0 8px 24px #000
 .veil form{{display:flex;gap:10px;margin-top:20px}}
 .veil button{{flex:1}}.veil button:last-child{{background:{t.accent};color:white}}
 body,th{{background:{t.background};color:{t.ink}}}
+html{{scrollbar-color:{t.muted} {t.background};scroll-padding:80px 0 48px}}
+progress{{display:block;width:100%;accent-color:{t.accent}}}
+textarea,input,select,button{{color:{t.ink};accent-color:{t.accent}}}
+textarea{{background:{t.surface};border-color:{t.line}}}
+button:disabled,input:disabled,select:disabled,textarea:disabled{{background:{t.disabled};color:{t.muted}}}
+.segments{{display:flex;align-items:center;background:{t.surface};gap:8px}}
+.segments span{{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}}
+.segments span+span{{border-left:1px solid var(--divider);box-shadow:inset 1px 0 var(--shine,transparent)}}
+footer.segments{{position:fixed;bottom:0;left:0;right:0;padding:8px;border-top:1px solid {t.line}}}
+body:has(footer.segments){{padding-bottom:48px}}
+h1.segments{{position:sticky;top:0;z-index:1;padding:12px;border-bottom:1px solid {t.line}}}
+.grid>div>button{{width:100%}}
+main:has(.weighted){{max-width:none}}
 section,input,select,button{{background:{t.surface};border-color:{t.line}}}
 button[aria-current],button[value=a0]{{background:{t.accent};color:white;border-color:{t.accent}}}
+button[value]:disabled{{background:{t.disabled};color:{t.muted};border-color:{t.line}}}
 :enabled:hover,:focus-visible{{box-shadow:0 0 0 2px {t.accent}}}
 button[value^="a"]:enabled{{box-shadow:0 2px 2px #0000001a}}
 button[value^="a"]:enabled:hover{{box-shadow:0 4px 4px #0000002e}}
@@ -200,6 +242,15 @@ def dialog_html(session, token):
             f'{buttons}</form></section></div>')
 
 
+def bar_style(bar, theme):
+    style = f"color:{bar.ink or theme.ink};--divider:{bar.line or theme.line};"
+    if not bar.depth:
+        return style + f"background:{bar.fill or theme.surface}"
+    light, start, end, shade = bar.relief(theme)
+    return (style + f"--shine:{light};background:linear-gradient({start},{end});"
+            f"border:0;box-shadow:inset 0 1px {light},inset 0 -1px {shade}")
+
+
 def render(session, token):
     from .effects import button_style
     page = session.page
@@ -212,6 +263,12 @@ def render(session, token):
     groups = [("a", page.actions), ("c", page.context)]
     groups.extend((f"m{i}_", entries) for i, (_, entries) in enumerate(page.menus))
     for prefix, actions in groups:
+        for i, action in enumerate(actions):
+            style = action.style
+            if style:
+                selector = f'button[value="{prefix}{i}"]:enabled'
+                for suffix, color in (("", style.fill), (":hover", style.hover), (":active", style.pressed)):
+                    borders.append(f'{selector}{suffix}{{background:{color};color:{style.ink}}}')
         borders.extend(a.border.css(f'button[value="{prefix}{i}"]')
                        for i, a in enumerate(actions) if a.border)
     if session.dialog and session.dialog.border:
@@ -222,11 +279,21 @@ def render(session, token):
     badge.icon(4, 4, session.app.icon, "#ffffff", 24)
     icon = ('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" '
             'style="vertical-align:middle">' + svg_fragment(badge) + '</svg>')
+    header = f'<h1>{icon} {title}</h1>'
+    footer = ""
+    if session.app.titlebar:
+        sections = ''.join(f'<span>{esc(v)}</span>' for v in session.app.titlebar.texts(session.state))
+        style = bar_style(session.app.titlebar, session.theme)
+        header = f'<h1 class="segments" style="{style}">{icon}<span>{title}</span>{sections}</h1>'
+    if session.app.statusbar:
+        sections = ''.join(f'<span>{esc(v)}</span>' for v in session.app.statusbar.texts(session.state))
+        style = bar_style(session.app.statusbar, session.theme)
+        footer = f'<footer class="segments" role="status" style="{style}">{sections}</footer>'
     parts = [f'<!doctype html><html lang="pt-BR"><meta charset="utf-8">'
              f'<meta name="viewport" content="width=device-width,initial-scale=1">'
              f'<link rel="icon" href="data:image/svg+xml,{quote(icon)}">'
              f'<title>{title}</title><style>{STYLE}{theme_css(session.theme, session.app.hover_ms, session.app.hover_curve)}{border_css}</style>'
-             f'<body{button_style(session.app.effects)}>{container}<h1>{icon} {title}</h1>',
+             f'<body{button_style(session.app.effects)}>{container}{header}',
              f'<form method="post"><input type="hidden" name="_token" value="{token}">']
     if len(session.app.pages) > 1:
         navigation = ['<nav aria-label="Páginas">']
@@ -282,7 +349,7 @@ def render(session, token):
             parts.append('<button name="_cmd" value="prev">Anterior</button>')
         if len(batch) > size:
             parts.append('<button name="_cmd" value="next">Próxima</button>')
-    return ''.join(parts) + '</section></form></main>' + dialog_html(session, token) + '</html>'
+    return ''.join(parts) + '</section></form></main>' + footer + dialog_html(session, token) + '</html>'
 
 
 class Web:

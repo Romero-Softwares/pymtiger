@@ -152,3 +152,23 @@ class TestBancada(unittest.TestCase):
         self.assertEqual(len(imagens), 3)
         self.assertEqual(self.b.vista, 0)
         self.assertEqual(self.b.html("teste", True).count("<button"), 5)
+
+
+class TestProducao(unittest.TestCase):
+    def test_turno(self):
+        from app import criar_app, situacao
+        from pymtiger.ui import DARK, LIGHT
+        from pymtiger.web import render
+
+        for tema in (LIGHT, DARK):
+            sessao = criar_app(tema).session()
+            for valor, total in (("25", 25), ("0", 25), ("90", 115)):
+                sessao.submit("a0", {"quantidade": valor})
+                self.assertEqual(sessao.error, valor == "0")
+                self.assertEqual(sessao.state["total"], total)
+                for chave in ("meta", "anel"):
+                    self.assertEqual(sessao.values[chave], str(min(100, total)))
+            self.assertIn("Meta atingida", render(sessao, "teste"))
+            sessao.submit("a1", {})
+            self.assertEqual(sessao.state["total"], 0)
+            self.assertEqual(situacao(sessao.state), "Pronto")

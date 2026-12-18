@@ -8,10 +8,13 @@ de telemetria. Use Python 3.10 ou superior.
 
 Execute `python exemplo_efeitos.py` para ver os efeitos em movimento.
 
-## Bancada de telemetria na versão 0.5.0b8
+## Novidades da versão 0.5.0b9
+
+Execute `python exemplo_fontes.py` para explorar títulos com profundidade e
+`python exemplo_janela.py` para experimentar barras personalizadas e indicadores de progresso.
 
 Veja [medições e capturas](docs/bancada.md) e o [exemplo completo](AppTestPyMtiger/bancada.py).
-Para instalar esta beta pelo PyPI, execute `python -m pip install pymtiger==0.5.0b8`.
+Para instalar esta beta pelo PyPI, execute `python -m pip install pymtiger==0.5.0b9`.
 Para instalar a cópia deste repositório, execute o comando abaixo na raiz.
 
 ## Instalação e primeiro aplicativo
@@ -40,6 +43,79 @@ if __name__ == "__main__":
 Abra http://127.0.0.1:8000/, digite seu nome e clique em **Saudar**.
 Encerre com Ctrl+C. Use `app.run("desktop")` para abrir uma janela local.
 No Linux com X11, instale as bibliotecas do sistema X11, Cairo e librsvg.
+
+## Janela básica no desktop
+
+Salve como `janela.py` e execute `python janela.py` após a instalação local.
+
+```python
+from pymtiger.ui import App, LIGHT, Page
+
+if __name__ == "__main__":
+    App("Minha janela", Page("Início"), theme=LIGHT).run("desktop")
+```
+
+Para experimentar uma janela completa, execute `python exemplo_janela.py`
+ou `python exemplo_janela.py web`. Clique em **Avançar** até completar as
+cinco etapas e em **Reiniciar** para voltar a zero. Reduza a largura para
+empilhar as colunas e a altura para testar a rolagem.
+
+![Janela da Oficina com 60% da carga simulada](docs/janela.png)
+
+O [exemplo completo](exemplo_janela.py) usa os componentes de `pymtiger.ui`.
+
+- `titlebar=Bar("Importador", "Local")` acrescenta duas seções ao título.
+  No Windows, substitui a barra do sistema mesmo sem menu lateral.
+  Use `custom_titlebar=False` para manter a moldura do sistema.
+  No Linux e na web as seções ficam no cabeçalho interno.
+- `statusbar=Bar("Local", lambda s: s["fase"])` fixa o rodapé. Inicialize
+  `fase` em `initial`. No desktop as últimas seções ficam ocultas se faltar espaço.
+- As duas barras têm relevo por padrão no desktop e na web. Personalize
+  fundo, texto e divisórias de forma independente, por exemplo,
+  `titlebar=Bar("Local", fill="#183354", ink="#ffffff", line="#7797bc")`.
+  O relevo acompanha a cor escolhida. Use `depth=False` apenas na barra
+  que quiser deixar plana.
+- `ButtonStyle("#086453", "#075648", "#053e34", ink="#ffffff")` define
+  fundo normal, sob o ponteiro, pressionado e cor do texto. Passe em `Button(style=...)`.
+- `ProgressBar("carga", "Carregamento", remember=True)` lê o valor de
+  `state["carga"]` após cada ação. O intervalo padrão vai de 0 a 100.
+  O exemplo simula etapas. Uma ação bloqueante só atualiza a tela ao retornar.
+- `ProgressRing("carga", "Carregamento", remember=True, size=112, thickness=10,
+  gradient=("#087FC1", "#00B48A"))` mostra a porcentagem no centro. Importe
+  de `pymtiger.ui` e use no lugar de `ProgressBar` em `exemplo_janela.py`.
+  Aceita `minimum`, `maximum` e `step`. Sem gradiente, usa a cor de destaque
+  do tema. Use `show_percent=False` para ocultar o texto.
+  Para uma espera sem total conhecido, use
+  `ProgressRing("espera", "Conectando", indeterminate=True)`. O arco gira
+  enquanto a interface estiver livre e fica estático com movimento reduzido.
+- `Row(a, b, weights=(2, 1), min_width=220)` distribui o espaço extra na
+  proporção 2 para 1 após reservar a largura mínima. Na raiz da página,
+  a linha ponderada aproveita a largura disponível. No desktop, arraste
+  a barra vertical, clique na trilha ou use Page Up e Page Down.
+- `pymtiger.ui.LIGHT` é a paleta clara para formulários.
+  `pymtiger.LIGHT` continua disponível para gráficos e painéis.
+
+## Fontes para títulos e slogans
+
+`DisplayText` aceita texto fixo ou uma função do estado dentro de `Column`, `Row` ou `Grid`.
+
+```python
+from pymtiger.ui import Column, DisplayText, Page
+
+pagina = Page("Início", layout=Column(
+    DisplayText("Aurora", size=56, depth=5, color="#27bdec", side="#175392"),
+    DisplayText("Ideias em movimento", style="script", size=28),
+))
+```
+
+Os estilos `poster`, `classic`, `tech` e `script` usam Arial Black, Georgia,
+Consolas e Segoe Script. Use `family="Verdana"` para escolher outra fonte
+instalada. A substituição de fontes ausentes depende do sistema ou navegador.
+O efeito 3D usa camadas deslocadas. Ajuste `depth` de 0 (plano) a 24 pixels,
+`size` de 10 a 240 e `align` para `left`, `center` (padrão) ou `right`.
+O desktop abrevia textos longos em uma linha e a web permite quebra de linha.
+
+Execute `python exemplo_fontes.py` no desktop ou `python exemplo_fontes.py web` na web.
 
 ## Slides, paralaxe e conteúdo dinâmico
 

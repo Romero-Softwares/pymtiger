@@ -131,9 +131,10 @@ class SVG:
     def title(self, value):
         self.parts.append(f"<title>{escape(value)}</title>")
 
-    def text(self, x, y, value, color, size, anchor, weight):
+    def text(self, x, y, value, color, size, anchor, weight, family=None, fallback="sans-serif"):
+        font = f' font-family="{escape(family)}, {escape(fallback)}"' if family else ""
         self.parts.append(f'<text x="{x}" y="{y}" fill="{escape(color)}" font-size="{size}" '
-                          f'text-anchor="{escape(anchor)}" font-weight="{weight}">{escape(value)}</text>')
+                          f'text-anchor="{escape(anchor)}" font-weight="{weight}"{font}>{escape(value)}</text>')
 
     def overlay(self, x, y, width, height, fill, radius, opacity):
         self.parts.append(f'<rect x="{x}" y="{y}" width="{width}" height="{height}" '
