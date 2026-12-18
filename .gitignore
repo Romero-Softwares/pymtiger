@@ -6,3 +6,4 @@ dist/
 .venv/
 .merotec_attachments/
 .merotec_system_ai/
+coleta.sqlite3*

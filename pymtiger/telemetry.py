@@ -66,7 +66,7 @@ class Telemetry(Signal):
 
     def _expire_at(self, now):
         if self.value is not None and now - self.latest.timestamp >= self.ttl:
-            super().push(None)
+            self._push_reading(None)
             self._record(now, "Sem dados")
             return True
         return False
@@ -74,14 +74,17 @@ class Telemetry(Signal):
     def push(self, value):
         return self.accept(Sample(self.clock(), value))
 
+    def _push_reading(self, value):
+        super().push(value)
+
     def accept(self, sample):
         now = self.clock()
         self._expire_at(now)
         if sample.timestamp > now or (self.latest and sample.timestamp <= self.latest.timestamp):
             return False
-        self.latest = sample
         valid = sample.quality == "good" and now - sample.timestamp < self.ttl
-        super().push(sample.value if valid else None)
+        self._push_reading(sample.value if valid else None)
+        self.latest = sample
         state = super().state
         if state in ("Normal", "Atenção"):
             if self.state == "Alarme" and self.value >= self.alarm - self.hysteresis:

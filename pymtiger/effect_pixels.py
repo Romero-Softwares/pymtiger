@@ -4,7 +4,7 @@ from itertools import accumulate
 from math import hypot, erf
 from .colors import mix
 from .compositor import blend
-from .effects import LiquidGlass, Glass, InnerShadow, Reflection, axis
+from .effects import Bloom, LiquidGlass, Glass, InnerShadow, Reflection, axis
 
 
 def _blur(data, width, height, radius):
@@ -18,6 +18,29 @@ def _blur(data, width, height, radius):
                 span = slice(k, k+length*step, step)
                 sums = list(accumulate(data[span], initial=0))
                 data[span] = bytes((sums[b]-sums[a])//(b-a) for a, b in windows)
+
+
+def _bloom(data, width, height, blur, effect):
+    light = bytearray(len(data))
+    cutoff = 255 * effect.threshold
+    if cutoff >= 255 or not effect.intensity:
+        return
+    for i in range(0, len(data), 4):
+        b, g, r = data[i:i+3]
+        luminance = (722*b + 7152*g + 2126*r) / 10000
+        if luminance > cutoff:
+            gain = (luminance-cutoff)/(255-cutoff)
+            light[i] = round(b*gain)
+            light[i+1] = round(g*gain)
+            light[i+2] = round(r*gain)
+    if blur:
+        # Duas médias móveis aproximam o perfil gaussiano do SVG.
+        for _ in range(2):
+            _blur(light, width, height, blur)
+    boost = [round(v*effect.intensity) for v in range(256)]
+    for i, value in enumerate(light):
+        if value:
+            data[i] = min(255, data[i]+boost[value])
 
 
 def _pixel(color, opacity):
@@ -47,13 +70,16 @@ def paint(target, size, box, radius, effect, scale=1):
     if w <= 0 or h <= 0 or x >= tw or y >= th or right <= 0 or bottom <= 0:
         return
     radius = min(radius, w//2, h//2)
-    if isinstance(effect, Glass):
-        pad = round(effect.blur*scale)
+    if isinstance(effect, (Glass, Bloom)):
+        blur = round(effect.blur*scale)
+        pad = 2*blur if isinstance(effect, Bloom) else blur
         left, top = max(0, x-pad), max(0, y-pad)
         cols, rows = min(tw, right+pad)-left, min(th, bottom+pad)-top
         data = bytearray().join(target[i:i+4*cols] for i in
                                 range(4*(top*tw+left), 4*((top+rows)*tw+left), 4*tw))
-        if pad:
+        if isinstance(effect, Bloom):
+            _bloom(data, cols, rows, blur, effect)
+        elif pad:
             _blur(data, cols, rows, pad)
         data[3::4] = b"\xff"*(cols*rows)
         source = bytearray(w*h*4)

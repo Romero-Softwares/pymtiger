@@ -44,7 +44,13 @@ for(const param of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])
     gl.texParameteri(gl.TEXTURE_2D,param,gl.NEAREST);
 gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,4,cfg.rows.length,0,gl.RGBA,gl.FLOAT,new Float32Array(cfg.rows.flat()));
 const camera=gl.getUniformLocation(program,'camera'), angle=gl.getUniformLocation(program,'angle');
-let phase=0, last=0, pending=false;
+const preview=gl.getUniformLocation(program,'preview');
+let phase=0, last=0, pending=false, settle=0;
+function moving(){
+    clearTimeout(settle);
+    settle=setTimeout(()=>{settle=0; request();},140);
+    request();
+}
 function request(){
     if(!pending) requestAnimationFrame(draw);
     pending=true;
@@ -53,6 +59,7 @@ function draw(time){
     pending=false;
     if(cfg.animate && last) phase+=(time-last)*.00065;
     last=time;
+    gl.uniform1i(preview,Number(!!settle));
     gl.uniform1f(angle,phase);
     gl.uniform3f(camera,cfg.yaw,cfg.pitch,cfg.distance);
     gl.drawArrays(gl.TRIANGLES,0,3);
@@ -65,12 +72,12 @@ canvas.onpointermove=e=>{
     if(!canvas.hasPointerCapture(e.pointerId)) return;
     cfg.yaw+=e.movementX*.009;
     cfg.pitch=Math.max(-1.56,Math.min(1.56,cfg.pitch+e.movementY*.009));
-    request();
+    moving();
 };
 canvas.onwheel=e=>{
     e.preventDefault();
     cfg.distance=Math.max(.05,Math.min(10000,cfg.distance*Math.exp(.001*e.deltaY)));
-    request();
+    moving();
 };
 window.onkeydown=e=>{
     if(e.code==='Space' && !e.repeat){

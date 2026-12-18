@@ -1,5 +1,6 @@
 from html import escape
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Lock
 from pathlib import Path
 from secrets import token_urlsafe
 from time import monotonic
@@ -12,6 +13,34 @@ from .drawing import Drawing
 from .svg import render
 from .widgets import Instrument
 from .process import Selector, fit
+
+
+_REFRESH = """<noscript><meta http-equiv="refresh" content="1"></noscript>
+<script>
+async function refreshBoard() {
+  try {
+    const response = await fetch("/", {cache: "no-store"});
+    if (!response.ok) throw Error(response.status);
+    const page = new DOMParser().parseFromString(await response.text(), "text/html");
+    if (page.querySelector("svg script")) return location.reload();
+    for (const selector of ["body > svg", "body > form", "head > style"]) {
+      const current = document.querySelector(selector);
+      const next = page.querySelector(selector);
+      if (!current || !next || current.isEqualNode(next)) continue;
+      const focus = Array.from(current.children).indexOf(document.activeElement);
+      current.replaceWith(next);
+      if (focus >= 0) next.children[focus]?.focus({preventScroll:true});
+    }
+    document.title = page.title;
+    document.getElementById("connection").textContent = "";
+  } catch (error) {
+    document.getElementById("connection").textContent = "Falha na atualização";
+  } finally {
+    setTimeout(refreshBoard, 1000);
+  }
+}
+setTimeout(refreshBoard, 1000);
+</script>"""
 
 
 class Dashboard:
@@ -103,7 +132,11 @@ class Dashboard:
         buttons = "".join(button(i, *item) for i, item in enumerate(self.actions.items()))
         borders = "".join(self.button_borders[name].css(f'button[formaction$="/{i}"]')
                           for i, name in enumerate(self.actions) if self.button_borders.get(name))
-        reload = '<meta http-equiv="refresh" content="1">' if refresh else ""
+        svg = self.svg()
+        reload = _REFRESH if refresh else ""
+        # Scripts embutidos (como PointerGloss) precisam da carga normal da página.
+        if refresh and "<script" in svg:
+            reload = '<meta http-equiv="refresh" content="1">'
         return (f'<!doctype html><html lang="pt-BR"><meta charset="utf-8">{reload}'
                 f'<title>{escape(self.title)}</title><style>'
                 f'body{{background:{t.background};max-width:1200px;margin:1rem auto}}'
@@ -112,14 +145,19 @@ class Dashboard:
                 'border-radius:8px;padding:10px 16px;margin:4px;cursor:pointer;font:600 15px system-ui}'
                 f'button[aria-pressed="true"]{{border-color:{t.accent}}}'
                 f'button:hover,button:focus{{outline:2px solid {t.accent}}}{borders}</style>'
-                f'<body><form method="post">{buttons}</form>{self.svg()}</body></html>')
+                f'<body><form method="post">{buttons}</form>'
+                f'<div id="connection" role="status" style="color:{t.text}"></div>'
+                f'{svg}</body></html>')
 
     def server(self, tick=None):
         board = self
         token = token_urlsafe()
         last = monotonic()
+        state_lock = Lock()
 
         class Handler(BaseHTTPRequestHandler):
+            timeout = 10
+
             def do_GET(self):
                 nonlocal last
                 if self.path == "/favicon.ico":
@@ -128,10 +166,11 @@ class Dashboard:
                     return
                 if self.path != "/":
                     return self.send_error(404)
-                if tick and monotonic() - last >= 0.95:
-                    tick()
-                    last = monotonic()
-                body = board.html(token, bool(tick)).encode()
+                with state_lock:
+                    if tick and monotonic() - last >= 0.95:
+                        tick()
+                        last = monotonic()
+                    body = board.html(token, bool(tick)).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Cache-Control", "no-store")
@@ -142,14 +181,15 @@ class Dashboard:
             def do_POST(self):
                 for i, action in enumerate(board.actions.values()):
                     if self.path == f"/{token}/{i}":
-                        action()
+                        with state_lock:
+                            action()
                         self.send_response(303)
                         self.send_header("Location", "/")
                         self.end_headers()
                         return
                 self.send_error(404)
 
-        return HTTPServer(("127.0.0.1", 0), Handler)
+        return ThreadingHTTPServer(("127.0.0.1", 0), Handler)
 
     def run(self, tick=None, *, backend="browser"):
         if backend in ("pc", "qt"):

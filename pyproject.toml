@@ -5,7 +5,7 @@ backend-path = ["."]
 
 [project]
 name = "pymtiger"
-version = "0.5.0b9"
+version = "0.5.0b10"
 authors = [{name = "MTD Softwares"}]
 license = "MIT"
 license-files = ["LICENSE"]

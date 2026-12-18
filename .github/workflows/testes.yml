@@ -79,6 +79,18 @@ jobs:
           xvfb-run -a python -m unittest discover -s tests -p test_desktop.py -v
         env:
           PYMTIGER_TEST_X11: "1"
+  cobertura:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install "coverage>=7,<8"
+      - run: python -m coverage run --source=pymtiger -m unittest discover -s tests -q
+      - run: python -m coverage report
+      - run: python -m coverage report --fail-under=85 pymtiger/core.py pymtiger/drawing.py pymtiger/analytics.py pymtiger/dashboard.py pymtiger/widgets.py pymtiger/telemetry.py pymtiger/repaint.py pymtiger/svg.py
   carga:
     if: github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
@@ -88,4 +100,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - run: python -m tools.carga_telemetria --segundos 3600 --instrumentos 12
+      - run: python -m tools.carga_telemetria --segundos 3600 --instrumentos 12 --json carga.json --max-crescimento 8388608
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: telemetria
+          path: carga.json

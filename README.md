@@ -8,13 +8,28 @@ de telemetria. Use Python 3.10 ou superior.
 
 Execute `python exemplo_efeitos.py` para ver os efeitos em movimento.
 
-## Novidades da versão 0.5.0b9
+## Novidades da versão 0.5.0b10
+
+Execute `python exemplo_coleta.py` para acompanhar temperatura e umidade simuladas.
+O processo grava em `coleta.sqlite3` a cada segundo, mesmo sem navegador aberto.
+Encerre com Ctrl+C. Para rever o histórico, use
+`python exemplo_analytics.py --db coleta.sqlite3 --source temperatura`.
+
+Use `archive.collect(lote, filas)` na thread que abriu o `SampleArchive`.
+Passe um lote finito em ordem de tempo e um dicionário de origem para `Inbox`.
+Uma origem desconhecida gera `KeyError` e cancela o lote. O método retorna
+o número de novas combinações de origem e horário e só enfileira essas leituras
+após a gravação. Execute `drain()` em cada fila no ciclo do painel.
+Se a fila lotar, o histórico conserva as leituras descartadas da prévia.
+
+Explore as cenas com `python exemplo_sala.py` e `python exemplo_joia.py`.
+A prévia adaptativa mantém sombras e o primeiro reflexo durante a interação.
 
 Execute `python exemplo_fontes.py` para explorar títulos com profundidade e
 `python exemplo_janela.py` para experimentar barras personalizadas e indicadores de progresso.
 
 Veja [medições e capturas](docs/bancada.md) e o [exemplo completo](AppTestPyMtiger/bancada.py).
-Para instalar esta beta pelo PyPI, execute `python -m pip install pymtiger==0.5.0b9`.
+Para instalar esta beta pelo PyPI, execute `python -m pip install pymtiger==0.5.0b10`.
 Para instalar a cópia deste repositório, execute o comando abaixo na raiz.
 
 ## Instalação e primeiro aplicativo
@@ -656,6 +671,32 @@ painel.save("motor.svg")
 
 Cada chamada a `painel.svg()` lê o estado atual. Use `None` para abrir uma lacuna no histórico. Os limites superiores incluem o valor indicado. A escala visual é limitada, mas a leitura fora da escala continua identificada.
 
+## Filtro de Bloom para análise de dados
+
+Use `BloomFilter` para identificar possíveis repetições em fluxos de telemetria
+sem guardar todos os identificadores. O efeito gráfico continua disponível como `Bloom`.
+
+```python
+from pymtiger import BloomFilter
+
+vistos = BloomFilter(capacity=100_000, false_positive_rate=0.01)
+vistos.update(["sensor-7:101", "sensor-7:102"])
+for evento in ["sensor-7:103", "sensor-7:101"]:
+    if vistos.add(evento):
+        print(evento, "novo")
+    else:
+        print(evento, "possível repetição")
+
+print("sensor-7:102" in vistos)  # consulta sem inserir
+print(f"Risco estimado de falso positivo {vistos.estimated_false_positive_rate:.2%}")
+```
+
+Use uma chave por evento. Os tipos `str`, `bytes` e `int` são distintos.
+Uma consulta negativa garante ausência no filtro. Confirme resultados positivos
+na fonte original antes de descartar registros. A meta de 1% vale para a
+capacidade planejada de chaves distintas. Acima dela, o risco aumenta.
+O filtro fica em memória e aceita geradores em `update`.
+
 ## Ações em Python
 
 Continue o exemplo para simular uma mudança de velocidade.
@@ -810,3 +851,104 @@ luzes pontuais, sombras duras e materiais Cook–Torrance por pixel.
 - Execute `python exemplo_optica.py --web` para gerar `estudio.html` e `vidro.svg`.
 - Consulte o [código do vidro e do estúdio](https://github.com/Romero-Softwares/pymtiger/blob/main/exemplo_optica.py).
 - Para recriar as três capturas em `docs/pc` no Windows, execute `python -S -m tools.galeria_pc`.
+
+## Análise incremental e gráficos
+
+Execute `python exemplo_analytics.py` para abrir o painel ou
+`python exemplo_analytics.py --svg` para salvar `analytics.svg`.
+
+### Telemetria com análise e CSV
+
+```python
+from time import time
+from pymtiger import AnalyzedTelemetry, Inbox, Sample, Sparkline
+
+sensor = AnalyzedTelemetry("Temperatura", "°C", 10, 40, window=8, sigma=3)
+fila = Inbox(sensor)
+fila.put(Sample(time(), 24.5, "sensor-1"))
+fila.drain()  # repetir no ciclo do painel, inclusive quando a fila estiver vazia
+grafico = Sparkline(sensor.smoothed)
+print(sensor.stats.mean, sensor.outlier_count)
+```
+
+Cada fluxo representa um sinal. A média móvel reinicia após perda, expiração
+ou qualidade diferente de `good`. As estatísticas acumulam as leituras válidas,
+inclusive anomalias. Após duas leituras, `sensor.is_outlier` compara a próxima
+com a média e o desvio anteriores. Os alarmes continuam independentes.
+
+```sh
+python exemplo_analytics.py --export temperatura.csv --svg
+python exemplo_analytics.py --csv temperatura.csv --svg
+```
+
+`write_samples(arquivo, amostras)` e `read_samples(arquivo)` processam CSV
+linha a linha com cabeçalho `timestamp,value,source,quality`. Abra em modo
+texto com UTF-8 e `newline=""`. Use segundos Unix, valor vazio para perda e
+qualidade `good`, `uncertain` ou `bad`. O exemplo usa o horário de cada registro
+como relógio e espera uma série em ordem crescente. O filtro de Bloom sinaliza
+possíveis repetições de horário e foi dimensionado para 120 registros.
+A telemetria rejeita horários repetidos ou anteriores ao último aceito.
+
+### Histórico SQLite
+
+Use `SampleArchive` com o módulo `sqlite3` da biblioteca padrão. Cada lote
+é gravado em uma transação. Se a leitura do CSV falhar, o lote inteiro é
+desfeito. Para uma mesma origem e horário, a primeira leitura é preservada,
+mesmo quando a próxima contém outro valor ou qualidade. O filtro de Bloom
+do painel não interfere na gravação.
+
+```python
+from pymtiger import SampleArchive, read_samples
+
+with SampleArchive("estacao.db") as db:
+    with open("temperatura.csv", encoding="utf-8-sig", newline="") as arquivo:
+        print(db.append(read_samples(arquivo)), "novas amostras")
+    for origem in db.sources():
+        for amostra in db.read(origem, start=10, end=30):
+            print(amostra)
+```
+
+A consulta retorna um iterador em ordem cronológica. Consuma-o dentro do
+bloco `with`. Os limites opcionais usam segundos Unix e incluem o início,
+excluindo o fim. Use uma conexão por thread.
+
+```bash
+python exemplo_analytics.py --db demo.db --demo --svg
+python exemplo_analytics.py --db demo.db --source sensor-1 --start 10 --end 30 --export trecho.csv --svg
+python exemplo_analytics.py --db copia.db --csv trecho.csv
+```
+
+Com `--db`, a importação grava todas as origens antes da seleção do painel.
+Se houver várias, indique `--source`. Os filtros afetam o painel e a exportação.
+O CSV de saída deve ser um arquivo novo. Cada execução com `--svg` grava
+`analytics.svg` no diretório atual.
+
+| API de pymtiger | Uso |
+| --- | --- |
+| `RunningStats()` | `add(x)` e `update(iterável)` acumulam count, minimum, maximum, mean, variance e stddev em memória constante. A variância é populacional. Antes da primeira leitura, count vale zero e as demais medidas valem None. |
+| `stats.is_outlier(x, sigma=3)` | Compara a distância da média com sigma desvios sem inserir x. Retorna False com menos de duas amostras. Se o desvio é zero, qualquer valor diferente é sinalizado. |
+| `MovingAverage(window)` | `add(x)` retorna a média das últimas window leituras. Usa as disponíveis durante o aquecimento. A janela deve ser um inteiro positivo. |
+| `BloomFilter.size_bytes` e `clear()` | Tamanho do vetor de bits e reinicialização do filtro. Após limpar, as chaves anteriores são esquecidas. |
+| `Histogram(signal, bins=10)` | De 1 a 80 classes, com limite superior incluído na última. Ignora lacunas e leituras fora da escala. A maior barra corresponde à classe mais frequente. |
+| `Sparkline(signal)` | Exibe a última leitura e a curva com lacunas no histórico. Aceita icon e effects, assim como Histogram. |
+
+Para as estatísticas, filtre None antes de adicionar. NaN e infinitos geram ValueError.
+
+```python
+from pymtiger import RunningStats, MovingAverage
+
+stats = RunningStats()
+media = MovingAverage(3)
+for x in (20, 21, 19, 20, 35):
+    alerta = stats.is_outlier(x)
+    stats.add(x)
+    print(x, media.add(x), alerta)
+```
+
+## Qualidade e compatibilidade
+
+- A matriz de CI cobre Windows e Linux com Python 3.10 e 3.13. Wayland direto é experimental. A matriz não garante compatibilidade com todos os drivers, monitores ou leitores de tela. macOS não faz parte da matriz.
+- O teste de cobertura usa coverage apenas em desenvolvimento. O limite de 85% vale para core, drawing, analytics, dashboard, widgets, telemetry, repaint e svg em conjunto. O relatório geral inclui também os demais módulos.
+- Use `python -m tools.carga_telemetria --segundos 3600 --instrumentos 12 --json carga.json`. Compare p95 e p99 de lotes, custo médio de SVG e crescimento em bytes com a mesma máquina e configuração. O crescimento mede alocações Python entre o fim do aquecimento (até 60 segundos) e o fim da carga. Não mede a memória total do processo. Os limites opcionais são `--max-p95` em ms e `--max-crescimento` em bytes. A execução manual na CI usa 8 MiB como limite inicial de crescimento e guarda o JSON.
+- Para consultar assinaturas e documentação local, execute `python -m pydoc pymtiger.analytics`, `python -m pydoc pymtiger.widgets` ou `python -m pydoc pymtiger`.
+- Política de descontinuação para APIs públicas a partir deste ciclo beta: documentar a alternativa e emitir DeprecationWarning por pelo menos uma versão intermediária antes de remover uma API. Correções urgentes de segurança podem antecipar mudanças, com justificativa nas notas de versão.

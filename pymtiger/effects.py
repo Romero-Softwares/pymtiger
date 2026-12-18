@@ -57,6 +57,21 @@ class Glow(SoftTint):
 
 
 @dataclass(frozen=True)
+class Bloom:
+    """Espalha a luz das camadas anteriores acima do limiar de luminância."""
+    threshold: float = .7
+    blur: int = 6
+    intensity: float = 1
+
+    def __post_init__(self):
+        _unit(self.threshold)
+        if type(self.blur) is not int or not 0 <= self.blur <= 32:
+            raise ValueError("Desfoque entre 0 e 32")
+        if not 0 <= self.intensity <= 8:
+            raise ValueError("Intensidade entre 0 e 8")
+
+
+@dataclass(frozen=True)
 class InnerShadow(SoftTint):
     color: str = "#000000"
     opacity: float = .55
@@ -186,7 +201,7 @@ def apply(frame, x, y, w, h, effects, radius=0, fill=None, stroke=None, thicknes
     if not all(map(isfinite, (x, y, w, h, radius))) or min(w, h) <= 0 or radius < 0:
         raise ValueError("Geometria inválida")
     items = layers(effects)
-    if not all(isinstance(e, (Gradient, SoftTint, Gloss, Reflection, Shimmer)) for e in items):
+    if not all(isinstance(e, (Gradient, SoftTint, Gloss, Reflection, Shimmer, Bloom)) for e in items):
         raise TypeError("Efeito 2D inválido")
     radius = min(radius, w/2, h/2)
     for e in items:
@@ -203,6 +218,8 @@ def apply(frame, x, y, w, h, effects, radius=0, fill=None, stroke=None, thicknes
             if e.blur or isinstance(e, LiquidGlass):
                 frame.add("effect", x, y, w, h, radius, e)
             frame.overlay(x, y, w, h, e.color, e.opacity, radius)
+        elif isinstance(e, Bloom) and (not e.intensity or e.threshold == 1):
+            continue
         elif isinstance(e, Reflection):
             frame.add("effect", x, y+h, w, h, radius, e)
         else:

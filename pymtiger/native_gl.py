@@ -13,6 +13,7 @@ class View:
         self.drag = None
         self.phase = 0.
         self.last = monotonic()
+        self.preview_until = 0.
         self.running = self.dirty = True
 
     def move(self, x, y):
@@ -21,14 +22,17 @@ class View:
             self.cfg["yaw"] += (x-a)*.009
             self.cfg["pitch"] = max(-1.56, min(1.56, self.cfg["pitch"]+(y-b)*.009))
             self.drag = x, y
+            self.preview_until = monotonic() + .14
             self.dirty = True
 
     def zoom(self, delta):
+        self.preview_until = monotonic() + .14
         d = self.cfg["distance"] * exp(-.1*delta)
         self.cfg["distance"] = max(.05, min(10000, d))
         self.dirty = True
 
     def toggle(self):
+        self.dirty = True
         self.cfg["animate"] = not self.cfg["animate"]
         self.last = monotonic()
 
@@ -38,11 +42,15 @@ class View:
         if active:
             self.phase += .65*(now-self.last)
         self.last = now
+        preview = now < self.preview_until
+        if self.preview_until and not preview:
+            self.preview_until = 0.
+            self.dirty = True
         if self.width and self.height and (active or self.dirty):
-            renderer.draw(self.width, self.height, self.phase)
+            renderer.draw(self.width, self.height, self.phase, preview=preview)
             swap()
             self.dirty = False
-        return bool(active)
+        return bool(active or preview)
 
 
 class Renderer:
@@ -66,7 +74,7 @@ class Renderer:
         self.check("Program", program, 0x8B82)
         bind("glUseProgram", None, U)(program)
         location = bind("glGetUniformLocation", I, U, S)
-        self.loc = {k: location(program, k.encode()) for k in ("resolution", "camera", "angle", "shadows")}
+        self.loc = {k: location(program, k.encode()) for k in ("resolution", "camera", "angle", "shadows", "preview")}
         vao, tex = U(), U()
         bind("glGenVertexArrays", None, I, P)(1, c.byref(vao))
         bind("glBindVertexArray", None, U)(vao)
@@ -94,12 +102,13 @@ class Renderer:
             self.bind("glGet"+kind+"InfoLog", None, U, I, P, P)(obj, len(log), None, log)
             raise RuntimeError("OpenGL 3.3: " + log.value.decode(errors="replace"))
 
-    def draw(self, width, height, phase):
+    def draw(self, width, height, phase, *, preview=False):
         self.viewport(0, 0, width, height)
         self.resolution(self.loc["resolution"], width, height)
         self.camera(self.loc["camera"], *(self.cfg[k] for k in ("yaw", "pitch", "distance")))
         self.angle(self.loc["angle"], phase)
         self.shadows(self.loc["shadows"], self.cfg["shadows"])
+        self.shadows(self.loc["preview"], preview)
         self.render(4, 0, 3)
         error = self.error()
         if error:

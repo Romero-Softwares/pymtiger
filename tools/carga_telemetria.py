@@ -1,5 +1,8 @@
 """Ensaio local de aquisição e consumo com geração opcional de SVG."""
 import argparse
+from array import array
+from math import ceil
+from pathlib import Path
 import json
 import os
 import platform
@@ -21,6 +24,8 @@ def medir(segundos, instrumentos=0):
     total_svg = pico_svg = 0.0
     total_ms = pico_ms = 0.0
     tracing = tracemalloc.is_tracing()
+    custos = array("d", [0]) * (segundos * 10)
+    aquecimento = min(600, len(custos) // 2)
     if not tracing:
         tracemalloc.start()
     try:
@@ -42,6 +47,9 @@ def medir(segundos, instrumentos=0):
                 quadros += 1
             fim = perf_counter()
             custo = (fim - antes) * 1000
+            custos[ciclo] = custo
+            if ciclo + 1 == aquecimento:
+                base = tracemalloc.get_traced_memory()[0]
             total_ms += custo
             pico_ms = max(pico_ms, custo)
             atrasos += fim > previsto + 0.1
@@ -51,7 +59,12 @@ def medir(segundos, instrumentos=0):
     finally:
         if not tracing:
             tracemalloc.stop()
+    ordenados = sorted(custos)
     return {
+        "aquecimento_lotes": aquecimento,
+        "crescimento_python_bytes": atual - base,
+        "p95_lote_ms": round(ordenados[ceil(.95 * len(custos))-1], 3),
+        "p99_lote_ms": round(ordenados[ceil(.99 * len(custos))-1], 3),
         "sistema": platform.platform(), "python": platform.python_version(),
         "cpu": platform.processor(), "cpus_logicas": os.cpu_count(),
         "segundos": round(duracao, 3), "enviadas": segundos * 1000,
@@ -70,11 +83,19 @@ def medir(segundos, instrumentos=0):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--segundos", type=int, default=10)
+    parser.add_argument("--json", type=Path, help="Salvar relatório para comparação")
+    parser.add_argument("--max-crescimento", type=int, help="Limite em bytes após aquecimento")
+    parser.add_argument("--max-p95", type=float, help="Limite do p95 em ms")
     parser.add_argument("--instrumentos", type=int, default=0, help="Métricas por quadro SVG (0 a 100)")
     args = parser.parse_args()
     if not 0 <= args.instrumentos <= 100 or args.segundos <= 0:
         parser.error("Informe duração positiva e de 0 a 100 instrumentos")
     resultado = medir(args.segundos, args.instrumentos)
     print(json.dumps(resultado, indent=2))
-    if resultado["aceitas"] != resultado["enviadas"] or resultado["lotes_fora_do_prazo"]:
+    if args.json:
+        args.json.write_text(json.dumps(resultado, indent=2), encoding="utf-8")
+    if (resultado["aceitas"] != resultado["enviadas"] or resultado["lotes_fora_do_prazo"]
+            or resultado["descartadas"] or resultado["rejeitadas"]
+            or (args.max_crescimento is not None and resultado["crescimento_python_bytes"] > args.max_crescimento)
+            or (args.max_p95 is not None and resultado["p95_lote_ms"] > args.max_p95)):
         raise SystemExit(1)

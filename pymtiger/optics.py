@@ -32,6 +32,12 @@ def _geometry(scene):
                 for j in range(1, len(face)-1):
                     a, b, c = (points[k] for k in (face[0], face[j], face[j+1]))
                     triangles.append([*a, 0, *b, 0, *c, 0, 0, 0, 0, 0])
+            # Store the mesh box in unused components of its first triangle.
+            if start < len(triangles):
+                first = triangles[start]
+                for axis, values in enumerate(zip(*points)):
+                    first[axis*4+3] = min(values)
+                    first[12+axis] = max(values)
         models.append([*origin, radius, *_rgb(model.color), mat.metallic,
                        mat.roughness, mat.transmission, mat.ior, mat.reflectivity,
                        start, len(triangles), mat.gloss, 0])
@@ -70,6 +76,7 @@ uniform highp sampler2D scene;
 uniform vec3 camera;
 uniform float angle;
 uniform bool shadows;
+uniform bool preview;
 out vec4 pixel;
 const int objects=${cfg.models}, lights=${cfg.lights};
 const float eps=.0003;
@@ -79,6 +86,7 @@ mat2 rot(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
 // Distância mais curta, com limite até a fonte nos raios de sombra.
 int hit(vec3 o,vec3 d,inout float limit,out vec3 normal){
     int id=-1;
+    vec3 inv=1./mix(d,vec3(1e-30),equal(d,vec3(0.)));
     normal=vec3(0);
     for(int i=0;i<objects;i++){
         vec4 ball=row(i,0);
@@ -95,6 +103,13 @@ int hit(vec3 o,vec3 d,inout float limit,out vec3 normal){
             }
         }else{
             ivec2 bounds=ivec2(row(i,3).xy)+objects+lights;
+            if(bounds.x>=bounds.y) continue;
+            vec3 lo=vec3(row(bounds.x,0).w,row(bounds.x,1).w,row(bounds.x,2).w);
+            vec3 hi=row(bounds.x,3).xyz;
+            vec3 aBox=(lo-eps-o)*inv, bBox=(hi+eps-o)*inv;
+            vec3 nearBox=min(aBox,bBox), farBox=max(aBox,bBox);
+            if(max(max(nearBox.x,nearBox.y),max(nearBox.z,eps))>
+               min(min(farBox.x,farBox.y),min(farBox.z,limit))) continue;
             for(int j=bounds.x;j<bounds.y;j++){
                 vec3 a=row(j,0).xyz, e=row(j,1).xyz-a, f=row(j,2).xyz-a;
                 vec3 p=cross(d,f), q=o-a, r=cross(q,e);
@@ -121,6 +136,7 @@ float smith(float c,float k){return c/(c*(1.-k)+k);}
 vec3 trace(vec3 o,vec3 d){
     vec3 result=vec3(0), weight=vec3(1);
     for(int bounce=0;bounce<=${cfg.bounces};bounce++){
+        if(preview && bounce>1) break;
         float t=1e15;
         vec3 n;
         int id=hit(o,d,t,n);

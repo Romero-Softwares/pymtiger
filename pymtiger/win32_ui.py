@@ -572,7 +572,8 @@ def _show(view, surface_factory):
                 user.PostQuitMessage(0)
                 return 0
             if msg == 15:
-                if view.shimmer and not view.reduce_motion and not timer_running:
+                if view.shimmer and not timer_running and (
+                        not view.reduce_motion or getattr(view, "refining", False)):
                     timer_running = bool(user.SetTimer(hwnd, 4, getattr(view, "frame_ms", 33), None))
                 paint(hwnd, displayed, dpi=dpi, surface_factory=surface_factory)
                 return 0
@@ -583,7 +584,7 @@ def _show(view, surface_factory):
                 return 1
             previous = displayed
             if msg == 0x113 and wp == 4:
-                if not view.shimmer or view.reduce_motion:
+                if not view.shimmer or (view.reduce_motion and not getattr(view, "refining", False)):
                     user.KillTimer(hwnd, 4)
                     timer_running = False
                     return 0

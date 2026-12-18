@@ -1,9 +1,11 @@
 """Saída vetorial da PyMTiger."""
 from html import escape
+from functools import lru_cache
 from math import cos, radians, sin
 
 
-def _lens(x, y, w, h, strength):
+@lru_cache(maxsize=1)
+def _lens_texture():
     import base64
     import struct
     import zlib
@@ -23,7 +25,11 @@ def _lens(x, y, w, h, strength):
     png = (bytes.fromhex("89504e470d0a1a0a")
            + chunk(b"IHDR", struct.pack(">IIBBBBB", n, n, 8, 2, 0, 0, 0))
            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
-    data = base64.b64encode(png).decode()
+    return base64.b64encode(png).decode()
+
+
+def _lens(x, y, w, h, strength):
+    data = _lens_texture()
     scale = 2*min(strength, .45*min(w, h))
     return (f'<feImage x="{x}" y="{y}" width="{w}" height="{h}" preserveAspectRatio="none" '
             f'href="data:image/png;base64,{data}" result="lens"/>'
@@ -58,7 +64,7 @@ class SVG:
                           f'xlink:href="data:image/png;base64,{encoded}"/>')
 
     def effect(self, x, y, w, h, radius, effect):
-        from .effects import LiquidGlass, PointerGloss, Glass, Reflection, InnerShadow, Shimmer, axis
+        from .effects import Bloom, LiquidGlass, PointerGloss, Glass, Reflection, InnerShadow, Shimmer, axis
         key = f"fx{len(self.parts)}"
         box = f'x="{x}" y="{y}" width="{w}" height="{h}" rx="{radius}"'
         if isinstance(effect, InnerShadow):
@@ -68,7 +74,7 @@ class SVG:
                 '<feComposite in="SourceGraphic" in2="blur" operator="out"/></filter></defs>'
                 f'<rect {box} fill="{effect.color}" opacity="{effect.opacity}" filter="url(#{key})"/>')
             return
-        if isinstance(effect, (Glass, Reflection)):
+        if isinstance(effect, (Glass, Reflection, Bloom)):
             # Fecha as translações para referenciar o fundo em coordenadas globais.
             dx = sum(u for u, v in self.groups)
             dy = sum(v for u, v in self.groups)
@@ -88,13 +94,30 @@ class SVG:
                 transform = f'translate(0 {2*y}) scale(1 -1) {transform}'
                 attr = "mask"
             else:
-                lens = _lens(x, y, w, h, effect.strength) if isinstance(effect, LiquidGlass) else ""
+                if isinstance(effect, Bloom):
+                    if effect.threshold == 1 or not effect.intensity:
+                        primitives = '<feOffset dx="0" dy="0"/>'
+                    else:
+                        slope = 1/(1-effect.threshold)
+                        primitives = (
+                            '<feColorMatrix type="luminanceToAlpha"/>'
+                            '<feComponentTransfer result="maskLight">'
+                            f'<feFuncA type="linear" slope="{slope}" intercept="{1-slope}"/>'
+                            '</feComponentTransfer>'
+                            '<feComposite in="SourceGraphic" in2="maskLight" operator="in"/>'
+                            f'<feGaussianBlur stdDeviation="{effect.blur}" result="light"/>'
+                            '<feComposite in="SourceGraphic" in2="light" operator="arithmetic" '
+                            f'k2="1" k3="{float(effect.intensity)}"/>')
+                else:
+                    primitives = f'<feGaussianBlur stdDeviation="{effect.blur}" result="base"/>'
+                    if isinstance(effect, LiquidGlass):
+                        primitives += _lens(x, y, w, h, effect.strength)
                 pad = effect.blur*3
                 region = x+dx-pad, y+dy-pad, x+dx+w+pad, y+dy+h+pad
                 self.parts.append(
                     f'<filter id="{key}" filterUnits="userSpaceOnUse" x="{x-pad}" y="{y-pad}" '
                     f'width="{w+2*pad}" height="{h+2*pad}" color-interpolation-filters="sRGB">'
-                    f'<feGaussianBlur stdDeviation="{effect.blur}" result="base"/>{lens}</filter>')
+                    f'{primitives}</filter>')
                 attr = "filter"
             # Não encadeie filtros de painéis que não atingem a região de leitura.
             left, top, right, bottom = region

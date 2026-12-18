@@ -25,35 +25,74 @@ def region(frame, bounds, scale):
 
 
 class SoftwareWindow(CanvasWindow):
-    frame_ms = 33
+    frame_ms = 16
 
     def __init__(self, view, renderer, title):
         self.view = view
         self.renderer = renderer
+        self.refining = False
+        self.preview_size = 36
         super().__init__(Drawing(view.width, view.height), title)
 
     def refresh(self, *, reuse=False):
         if not hasattr(self, "frame"):
             super().refresh()
         view = self.view
-        self.shimmer = view.cfg["animate"] and not self.reduce_motion
         now = monotonic()
-        if self.shimmer:
+        animated = view.cfg["animate"] and not self.reduce_motion
+        if reuse and self.refining and not animated and self.target == (self.width, self.height):
+            if now >= self.resume_at:
+                self._refine(now + .012)
+            return
+        if animated:
             view.phase += .65*(now-view.last)
         view.last = now
-        width, height = max(1, self.width), max(1, self.height)
-        # Limite de amostras apenas para a prévia interativa.
-        limit = 72 if self.shimmer or view.drag else 180
-        scale = min(1, limit/max(width, height))
-        w, h = max(1, round(width*scale)), max(1, round(height*scale))
-        data = self.renderer.render(w, h, view.phase)
+        self.target = self.width, self.height
+        self.refining = not animated and max(self.target) > 48
+        self.shimmer = animated or self.refining
+        self.lines = None
+        if not self.shimmer:
+            self._display(*self.target, self.renderer.render(*self.target, view.phase))
+            return
+        w, h = self._size(self.preview_size)
+        data = b"".join(self.renderer.scanlines(w, h, view.phase, preview=True))
+        self._display(w, h, data)
+        elapsed = monotonic() - now
+        if elapsed > .032:
+            self.preview_size = max(16, self.preview_size - 4)
+        elif elapsed < .015:
+            self.preview_size = min(72, self.preview_size + 4)
+        self.resume_at = monotonic() + .12
+        self.limit = 72
+
+    def _size(self, limit):
+        scale = min(1, limit/max(self.target))
+        return tuple(max(1, round(n*scale)) for n in self.target)
+
+    def _refine(self, deadline):
+        # A new camera event discards unfinished rows before publication.
+        w, h = self._size(self.limit)
+        if self.lines is None:
+            self.lines = self.renderer.scanlines(w, h, self.view.phase)
+            self.pixels = bytearray()
+        for line in self.lines:
+            self.pixels.extend(line)
+            if monotonic() >= deadline:
+                return
+        self._display(w, h, bytes(self.pixels))
+        self.lines = None
+        if self.limit == 180 or max(self.target) <= self.limit:
+            self.refining = self.shimmer = False
+        else:
+            self.limit = 180
+
+    def _display(self, w, h, data):
+        width, height = self.target
         self.frame = Drawing(width, height)
         self.frame.commands.append(Command("framebuffer", (width, height, w, h, data)))
 
     def pointer(self, x, y, size, down):
         self.view.drag = (x, y) if down else None
-        if not down:
-            self.refresh()
 
     def mouse_move(self, x, y):
         if self.view.drag is None:

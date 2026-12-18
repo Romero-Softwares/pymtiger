@@ -40,6 +40,54 @@ class SoftwareTests(unittest.TestCase):
         glass.material = replace(glass.material, ior=1.1)
         self.assertNotEqual(data, self.render())
 
+    def test_preview_keeps_shadows_and_first_bounce(self):
+        from pymtiger.optics import configuration
+        from pymtiger.software import SoftwareRenderer
+
+        def preview(bounces, shadows):
+            cfg = configuration(self.scene, 48, 30, bounces, shadows, False)
+            return b"".join(SoftwareRenderer(cfg).scanlines(48, 30, preview=True))
+
+        frame = preview(3, True)
+        self.assertEqual(frame, self.render(bounces=1, shadows=True))
+        self.assertNotEqual(frame, preview(3, False))
+        self.assertNotEqual(frame, preview(0, True))
+        self.assertEqual(preview(0, False), self.render(bounces=0, shadows=False))
+
+    def test_progressive_camera(self):
+        with patch("pymtiger.native_ui.show_window") as show:
+            self.scene.show_pc(width=96, height=60, driver="cpu")
+        window = show.call_args.args[0]
+        window.pointer(0, 0, None, True)
+        window.mouse_move(12, 4)
+        window.pointer(12, 4, None, False)
+        self.assertTrue(window.refining)
+        window._refine(0)
+        self.assertTrue(window.pixels)
+        window.wheel(-60)
+        self.assertIsNone(window.lines)
+        window.resume_at = 0
+        with patch("pymtiger.software_window.monotonic", return_value=1):
+            self.assertTrue(window.expire())
+            self.assertEqual(window.frame.commands[0].args[2], 72)
+            self.assertTrue(window.expire())
+            self.assertFalse(window.expire())
+        self.assertEqual(window.frame.commands[0].args[-1], window.renderer.render(96, 60))
+
+    def test_native_preview_settles(self):
+        from unittest.mock import Mock
+        from pymtiger.native_gl import View
+        from pymtiger.optics import configuration
+        view = View(configuration(self.scene, 96, 60, 3, True, False), 96, 60)
+        renderer = Mock()
+        with patch("pymtiger.native_gl.monotonic", return_value=1):
+            view.zoom(1)
+            self.assertTrue(view.paint(renderer, Mock()))
+            renderer.draw.assert_called_with(96, 60, 0., preview=True)
+        with patch("pymtiger.native_gl.monotonic", return_value=2):
+            self.assertFalse(view.paint(renderer, Mock()))
+            renderer.draw.assert_called_with(96, 60, 0., preview=False)
+
     def test_window(self):
         with patch("pymtiger.native_ui.show_window") as show:
             self.scene.show_pc(width=48, height=30, driver="cpu")
@@ -74,7 +122,13 @@ class SoftwareTests(unittest.TestCase):
 
     @unittest.skipUnless(os.getenv("PYMTIGER_TEST_GL") == "1", "OpenGL 3.3")
     def test_opengl_parity(self):
+        from functools import partialmethod
+        from pymtiger.native_gl import Renderer
+
         cpu, gpu = self.render(), self.render("opengl")
         self.assertEqual(len(cpu), len(gpu))
         self.assertLess(sum(abs(a-b) for a, b in zip(cpu, gpu))/len(cpu), 2)
+        with patch.object(Renderer, "draw", partialmethod(Renderer.draw, preview=True)):
+            preview = self.render("opengl", bounces=3, shadows=True)
+        self.assertEqual(preview, self.render("opengl", bounces=1, shadows=True))
 

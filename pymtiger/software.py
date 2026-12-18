@@ -49,6 +49,39 @@ def intersects(bounds, o, d, limit):
     return True
 
 
+def _mesh_tree(meshes):
+    """Flat BVH. A miss skips all descendants without recursion per ray."""
+    nodes = []
+
+    def build(items):
+        if len(items) == 1:
+            mat, bounds, triangles = items[0]
+            nodes.append((bounds, len(nodes)+1, mat, triangles))
+            return
+        bounds = [(min(b[i][0] for _, b, _ in items),
+                   max(b[i][1] for _, b, _ in items)) for i in RGB]
+        axis = max(RGB, key=lambda i: bounds[i][1]-bounds[i][0])
+        # Separate broad surfaces (floor, walls) from clusters of small props.
+        span = bounds[axis][1]-bounds[axis][0]
+        broad = [item for item in items
+                 if item[1][axis][1]-item[1][axis][0] > .7*span]
+        if 0 < len(broad) < len(items)//2:
+            items.sort(key=lambda item: item[1][axis][0]-item[1][axis][1])
+            middle = len(broad)
+        else:
+            items.sort(key=lambda item: sum(item[1][axis]))
+            middle = len(items)//2
+        index = len(nodes)
+        nodes.append(None)
+        build(items[:middle])
+        build(items[middle:])
+        nodes[index] = (bounds, len(nodes), None, None)
+
+    if meshes:
+        build(meshes[:])
+    return nodes
+
+
 class SoftwareRenderer:
     def __init__(self, cfg):
         self.cfg = cfg
@@ -66,14 +99,25 @@ class SoftwareRenderer:
             if not mesh:
                 continue
             triangles = []
-            for row in mesh:
+            for rank, row in enumerate(mesh, m[12]):
                 a = row[:3]
                 e = advance(row[4:7], a, -1)
                 f = advance(row[8:11], a, -1)
-                triangles.append((a, e, f, unit(cross(e, f))))
-            axes = ([v for row in mesh for v in row[i:12:4]] for i in RGB)
-            bounds = [(min(axis)-EPS, max(axis)+EPS) for axis in axes]
-            self.meshes.append((m, bounds, triangles))
+                triangles.append((a, e, f, unit(cross(e, f)), rank))
+            self._partition(m, mesh, triangles)
+        self.nodes = _mesh_tree(self.meshes)
+
+    def _partition(self, material, mesh, triangles):
+        axes = ([v for row in mesh for v in row[i:12:4]] for i in RGB)
+        bounds = [(min(axis)-EPS, max(axis)+EPS) for axis in axes]
+        if len(mesh) <= 16:
+            self.meshes.append((material, bounds, triangles))
+            return
+        axis = max(RGB, key=lambda i: bounds[i][1]-bounds[i][0])
+        order = sorted(range(len(mesh)), key=lambda j: sum(mesh[j][axis:12:4]))
+        mid = len(order)//2
+        for group in (order[:mid], order[mid:]):
+            self._partition(material, [mesh[j] for j in group], [triangles[j] for j in group])
 
     def hit(self, o, d, limit=1e15):
         nearest = None
@@ -90,10 +134,45 @@ class SoftwareRenderer:
             if EPS < t < limit:
                 limit = t
                 nearest = mat, t, unit(advance(q, d, t))
-        for mat, bounds, triangles in self.meshes:
-            if not intersects(bounds, o, d, limit):
+        ox, oy, oz = o
+        dx, dy, dz = d
+        if dx and dy and dz:
+            ix, iy, iz = 1/dx, 1/dy, 1/dz
+            sx, sy, sz = dx < 0, dy < 0, dz < 0
+        else:
+            ix = None
+        best_rank = -1
+        index = 0
+        nodes = self.nodes
+        while index < len(nodes):
+            bounds, skip, mat, triangles = nodes[index]
+            if ix is None:
+                if not intersects(bounds, o, d, limit):
+                    index = skip
+                    continue
+            else:
+                # Slab test with one reciprocal per axis per ray.
+                x, y, z = bounds
+                near, far = (x[sx]-ox)*ix, (x[1-sx]-ox)*ix
+                if far < EPS or near > limit:
+                    index = skip
+                    continue
+                a, b = (y[sy]-oy)*iy, (y[1-sy]-oy)*iy
+                if a > near:
+                    near = a
+                if b < far:
+                    far = b
+                if far < EPS or near > limit or near > far:
+                    index = skip
+                    continue
+                a, b = (z[sz]-oz)*iz, (z[1-sz]-oz)*iz
+                if b < EPS or a > limit or a > far or b < near:
+                    index = skip
+                    continue
+            index += 1
+            if mat is None:
                 continue
-            for a, e, f, normal in triangles:
+            for a, e, f, normal, rank in triangles:
                 p = cross(d, f)
                 det = dot(e, p)
                 if abs(det) < 1e-8:
@@ -107,15 +186,20 @@ class SoftwareRenderer:
                 if v < 0 or u+v > 1:
                     continue
                 t = dot(f, r)/det
-                if EPS < t < limit:
+                # Preserve the original face order for coincident surfaces.
+                if t > EPS and (t < limit or (t == limit and rank < best_rank)):
+                    best_rank = rank
                     limit = t
                     nearest = mat, t, normal
         return nearest
 
-    def trace(self, o, d, lights):
+    def trace(self, o, d, lights, preview=False):
         result = [0., 0., 0.]
         weight = [1., 1., 1.]
-        for _ in range(self.cfg["bounces"]+1):
+        bounces = self.cfg["bounces"]
+        if preview:
+            bounces = min(1, bounces)
+        for _ in range(bounces + 1):
             hit = self.hit(o, d)
             if not hit:
                 break
@@ -186,6 +270,9 @@ class SoftwareRenderer:
 
     def render(self, width, height, phase=0.):
         """RGBA de baixo para cima, igual a glReadPixels."""
+        return b"".join(self.scanlines(width, height, phase))
+
+    def scanlines(self, width, height, phase=0., *, preview=False):
         cfg = self.cfg
         cy, sy = cos(cfg["yaw"]), sin(cfg["yaw"])
         cp, sp = cos(cfg["pitch"]), sin(cfg["pitch"])
@@ -199,13 +286,13 @@ class SoftwareRenderer:
             x, y, z, *rest = lights[0]
             lights[0] = [cos(phase)*x-sin(phase)*z, y, sin(phase)*x+cos(phase)*z, *rest]
         origin = rotate(0, 0, cfg["distance"])
-        data = bytearray()
         for y in range(height):
+            data = bytearray()
             v = (2*y+1-height)/height
             for x in range(width):
                 d = unit(rotate((2*x+1-width)/height, v, -2.25))
-                color = self.trace(origin, d, lights)
+                color = self.trace(origin, d, lights, preview)
                 data.extend(round(255*(c/(1+c))**(1/2.2)) for c in color)
                 data.append(255)
-        return bytes(data)
+            yield bytes(data)
 

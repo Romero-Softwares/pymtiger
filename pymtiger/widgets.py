@@ -1,4 +1,5 @@
 from html import escape
+from itertools import chain
 from .drawing import Drawing
 from .svg import render
 
@@ -44,7 +45,9 @@ class Instrument:
     def curve(self, parts, color, top, bottom, left=20):
         s = self.signal
         segment = []
-        for i, value in enumerate((*s.history, None)):
+        count = len(s.history)
+        span = s.history.maxlen - 1
+        for i, value in enumerate(chain(s.history, (None,))):
             if value is None:
                 if len(segment) == 1:
                     x, y = segment[0]
@@ -53,7 +56,7 @@ class Instrument:
                     parts.line(segment, color, 2.5)
                 segment.clear()
                 continue
-            x = 340 - (len(s.history)-1-i)*(340-left)/(s.history.maxlen-1)
+            x = 340 - (count-1-i)*(340-left)/span
             segment.append((x, bottom - s.ratio(value)*(bottom-top)))
 
 
@@ -67,6 +70,40 @@ class Metric(Instrument):
         parts.text(20, 102, reading, theme.text, 42)
         parts.text(340, 102, self.signal.unit, theme.muted, 18, "end")
         self.curve(parts, color, 134, 228)
+
+
+class Sparkline(Instrument):
+    """Curva compacta com a última leitura e lacunas de aquisição."""
+
+    def draw(self, parts, theme, color, reading, key):
+        parts.text(20, 78, f"{reading} {self.signal.unit}", theme.text, 24)
+        self.curve(parts, color, 98, 222)
+
+
+class Histogram(Instrument):
+    """Distribuição das leituras dentro da escala do sinal."""
+
+    def __init__(self, signal, *, bins=10, icon="pulse", effects=None):
+        super().__init__(signal, icon=icon, effects=effects)
+        if type(bins) is not int or not 1 <= bins <= 80:
+            raise ValueError("Use de 1 a 80 classes")
+        self.bins = bins
+
+    def draw(self, parts, theme, color, reading, key):
+        s = self.signal
+        counts = [0] * self.bins
+        for value in s.history:
+            if value is not None and s.low <= value <= s.high:
+                counts[min(self.bins-1, int(s.ratio(value)*self.bins))] += 1
+        peak = max(counts)
+        step = 320 / self.bins
+        for i, count in enumerate(counts):
+            if count:
+                height = max(1, round(128 * count / peak))
+                parts.rect(round(20+i*step), 202-height, round(step)-2, height, color)
+        parts.text(20, 62, f"n = {sum(counts)}", theme.secondary, 13)
+        parts.text(20, 225, f"{s.low:g}", theme.muted, 13)
+        parts.text(340, 225, f"{s.high:g} {s.unit}", theme.muted, 13, "end")
 
 
 class Trend(Instrument):

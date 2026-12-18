@@ -1,5 +1,6 @@
 """Repintura e transições dos controles próprios."""
 from .drawing import Command, Drawing
+from math import ceil, floor
 from .colors import mix
 
 
@@ -28,8 +29,19 @@ def padding(cmd):
     return cmd.args[-1] + 1 if cmd.operation == "rect" else 2
 
 
+def _bounds(cmd):
+    if cmd.operation in ("circle", "ellipse"):
+        x, y, rx = cmd.args[:3]
+        ry = rx if cmd.operation == "circle" else cmd.args[3]
+        return x-rx, y-ry, 2*rx, 2*ry
+    if cmd.operation == "segment":
+        x, y, u, v = cmd.args[:4]
+        return min(x, u), min(y, v), abs(u-x), abs(v-y)
+    return cmd.args[:4]
+
+
 def damage(before, after):
-    """Une os limites antigos e novos dos retângulos alterados."""
+    """Une os limites antigos e novos das formas alteradas."""
     full = (0, 0, after.width, after.height)
     if (before.width, before.height) != full[2:] or len(before.commands) != len(after.commands):
         return full
@@ -37,11 +49,11 @@ def damage(before, after):
     for old, new in zip(before.commands, after.commands):
         if old is new or old == new:
             continue
-        if old.operation != new.operation or old.operation not in BOXES:
+        if old.operation != new.operation or old.operation not in BOXES + ("circle", "ellipse", "segment"):
             return full
         for cmd in (old, new):
-            x, y, width, height = cmd.args[:4]
-            pad = padding(cmd)
+            x, y, width, height = _bounds(cmd)
+            pad = abs(cmd.args[5])+2 if cmd.operation == "segment" else padding(cmd)
             left, top = min(left, x-pad), min(top, y-pad)
             right, bottom = max(right, x+width+pad), max(bottom, y+height+pad)
     left, top = max(0, left), max(0, top)
@@ -49,7 +61,7 @@ def damage(before, after):
     if left < right and top < bottom:
         if any(cmd.operation == "effect" for cmd in after.commands):
             return full
-        return left, top, right, bottom
+        return floor(left), floor(top), ceil(right), ceil(bottom)
 
 
 def interpolate(start, end, progress, curve="ease-out"):
