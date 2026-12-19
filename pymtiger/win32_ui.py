@@ -2,6 +2,7 @@
 import ctypes as c
 from ctypes import wintypes as w
 from functools import lru_cache
+from pathlib import Path
 from time import monotonic
 from .repaint import BOXES, damage, interpolate, padding
 from .shadow import pixels
@@ -36,6 +37,10 @@ bind(user, "RegisterClassW", w.ATOM, P)
 bind(user, "UnregisterClassW", I, S, P)
 bind(user, "LoadCursorW", P, P, P)
 bind(user, "SetCursor", P, P)
+bind(user, "ClientToScreen", I, P, P)
+bind(user, "ClipCursor", I, P)
+bind(user, "SetCursorPos", I, I, I)
+bind(user, "GetCursorPos", I, P)
 bind(user, "TrackMouseEvent", I, P)
 
 
@@ -45,6 +50,7 @@ class MouseTrack(c.Structure):
 
 bind(user, "CreateIcon", P, P, I, I, w.BYTE, w.BYTE, P, P)
 bind(user, "DestroyIcon", I, P)
+bind(user, "LoadImageW", P, P, S, w.UINT, I, I, w.UINT)
 bind(user, "CreateWindowExW", P, w.DWORD, S, S, w.DWORD, I, I, I, I, P, P, P, P)
 bind(user, "DefWindowProcW", c.c_ssize_t, P, w.UINT, w.WPARAM, w.LPARAM)
 bind(user, "BeginPaint", P, P, P)
@@ -348,14 +354,15 @@ def draw_region(target, frame, bounds, dpi=96, surface_factory=Surface):
         x0, y0, x1, y1 = scale_bounds(bounds, dpi, 96)
         # Recompõe as camadas na ordem original, inclusive sob controles arredondados.
         from .gpu_frame import pixels
-        if len(frame.commands) == 1 and frame.commands[0].operation == "framebuffer":
+        background = frame.commands and frame.commands[0].operation == "framebuffer"
+        if background:
             from .software_window import region
             accelerated = region(frame, bounds, dpi/96)
         else:
             accelerated = pixels(frame, bounds, dpi/96) if surface_factory is Surface else None
         if accelerated:
             c.memmove(bits, accelerated, len(accelerated))
-        commands = () if accelerated else frame.commands
+        commands = frame.commands[1:] if background else (() if accelerated else frame.commands)
         # Guarda apenas o fundo anterior ao primeiro efeito interativo da janela.
         cache = getattr(frame, "static_pixels", None)
         start = 0
@@ -432,7 +439,17 @@ KEYS = {8: "BackSpace", 9: "Tab", 13: "Return", 27: "Escape", 33: "Prior",
         39: "Right", 40: "Down", 46: "Delete"}
 
 
+def tiger_icon():
+    path = Path(__file__).parent / "assets" / "pymtiger.ico"
+    # IMAGE_ICON, LR_LOADFROMFILE | LR_DEFAULTSIZE
+    return user.LoadImageW(None, str(path), 1, 0, 0, 0x10 | 0x40)
+
+
 def make_icon(instance, app):
+    if app.icon == "pymtiger":
+        icon = tiger_icon()
+        if icon:
+            return icon
     from .icons import window_pixels
     mask = (c.c_ubyte * 128)()
     data = window_pixels(app.icon, app.theme.accent)
@@ -486,7 +503,8 @@ def clipboard_text(hwnd, text=None):
 def show(view, *, surface_factory=None):
     previous = (set_awareness(-4) or set_awareness(-3)) if set_awareness else None
     try:
-        _show(view, surface_factory or getattr(view, "surface_factory", None) or Surface)
+        default = FastSurface if getattr(view, "fast_polygons", False) else Surface
+        _show(view, surface_factory or getattr(view, "surface_factory", None) or default)
     finally:
         if previous:
             set_awareness(previous)
@@ -522,7 +540,8 @@ def _show(view, surface_factory):
     initial = view.width, view.height
     animate = I(1)
     user.SystemParametersInfoW(0x1042, 0, c.byref(animate), 0)  # SPI_GETCLIENTAREAANIMATION
-    view.reduce_motion = not animate.value
+    # A preferência de efeitos da interface não deve interromper a física.
+    view.reduce_motion = not animate.value and not getattr(view, "game_loop", False)
     duration = view.session.app.hover_ms / 1000 if animate.value else 0
     displayed = view.frame
     transition = None
@@ -534,11 +553,47 @@ def _show(view, surface_factory):
     closed = False
     high = None
 
+    capture_mouse = getattr(view, "capture_mouse", False)
+    focused = False
+    center = None
+
+    def sync_mouse(hwnd):
+        nonlocal center
+        if center is not None:
+            user.KillTimer(hwnd, 5)
+            user.ClipCursor(None)
+            user.SetCursor(cursors["default"])
+            center = None
+        if not focused:
+            return
+        rect, origin = w.RECT(), w.POINT()
+        if not user.GetClientRect(hwnd, c.byref(rect)) or not user.ClientToScreen(hwnd, c.byref(origin)):
+            return
+        if rect.right < 2 or rect.bottom < 2:
+            return
+        x, y = origin.x, origin.y
+        bounds = w.RECT(x, y, x + rect.right, y + rect.bottom)
+        target = (x + rect.right // 2, y + rect.bottom // 2)
+        if user.ClipCursor(c.byref(bounds)):
+            if user.SetCursorPos(*target):
+                center = target
+                user.SetCursor(None)
+                # Também amostra o cursor quando WM_MOUSEMOVE não chega.
+                user.SetTimer(hwnd, 5, view.frame_ms, None)
+            else:
+                user.ClipCursor(None)
+
     @proc
     def dispatch(hwnd, msg, wp, lp):
+        nonlocal focused
         nonlocal last_notice, accessibility, timer_running
         nonlocal closed, high, displayed, transition, dpi
         try:
+            if capture_mouse and msg in (2, 3, 5, 7, 8):
+                # Destroy, move, resize, focus gained/lost.
+                if msg in (2, 7, 8) or (msg == 5 and wp == 1):
+                    focused = msg == 7
+                sync_mouse(hwnd)
             if msg == 0x3D and c.c_int(lp).value == -25:
                 import os
                 if os.getenv("PYMTIGER_UIA") == "1":
@@ -636,8 +691,21 @@ def _show(view, surface_factory):
                 _, _, width, height = scale_bounds((0, 0, lp & 65535, (lp >> 16) & 65535), dpi, 96)
                 view.resize(max(1, width), max(1, height))
             elif msg == 32 and lp & 65535 == 1:  # WM_SETCURSOR, HTCLIENT
-                user.SetCursor(cursors[view.mouse_cursor])
+                user.SetCursor(None if center else cursors[view.mouse_cursor])
                 return 1
+            elif center and (msg == 512 or (msg == 0x113 and wp == 5)):
+                point = w.POINT()
+                if not user.GetCursorPos(c.byref(point)):
+                    return 0
+                dx, dy = point.x - center[0], point.y - center[1]
+                if not (dx or dy) or not user.SetCursorPos(*center):
+                    return 0
+                if not view.on_relative_move(dx * 96 / dpi, dy * 96 / dpi):
+                    return 0
+                view.refresh(reuse=True)
+                displayed = view.frame
+            elif msg in (513, 514) and center:
+                return 0
             elif msg == 512:
                 track = MouseTrack(c.sizeof(MouseTrack), 2, hwnd, 0)
                 user.TrackMouseEvent(c.byref(track))
@@ -660,6 +728,16 @@ def _show(view, surface_factory):
                 view.wheel(-c.c_short(wp >> 16).value // 2)
             elif msg == 517:
                 view.context_menu(*mouse_point(lp, dpi))
+            elif msg == 8 and hasattr(view, "release_controls"):  # WM_KILLFOCUS
+                view.release_controls()
+            elif msg in (256, 257) and hasattr(view, "control_keys") and (
+                    wp in KEYS or 65 <= wp <= 90) and (
+                    key := KEYS.get(wp, chr(wp)).lower()) in view.control_keys:
+                if msg == 256 and lp & (1 << 30):
+                    return 0
+                view.set_control(key, msg == 256)
+            elif msg == 258 and hasattr(view, "control_keys") and chr(wp).lower() in view.control_keys:
+                return 0
             elif msg == 256 and wp in b"ACXVZY" and user.GetKeyState(17) & 0x8000:
                 from .editing import Editor
                 from .ui import Field, TextArea
@@ -703,7 +781,7 @@ def _show(view, surface_factory):
                 command, view.window_command = view.window_command, None
                 if not user.PostMessageW(hwnd, 0x112, SYSTEM_COMMANDS[command], 0):
                     raise c.WinError(c.get_last_error())
-            if view.mouse_position is not None:
+            if view.mouse_position is not None and not center:
                 user.SetCursor(cursors[view.mouse_cursor])
             if msg != 0x113:
                 if transition is not None:
@@ -716,7 +794,8 @@ def _show(view, surface_factory):
                         if user.SetTimer(hwnd, 1, 16, None):
                             transition = previous, monotonic()
                             return 0
-            bounds = damage(previous, displayed)
+            bounds = ((0, 0, displayed.width, displayed.height)
+                      if getattr(view, "full_redraw", False) else damage(previous, displayed))
             if bounds:
                 pixels = scale_bounds(bounds, 96, dpi)
                 user.InvalidateRect(hwnd, c.byref(w.RECT(*pixels)), False)

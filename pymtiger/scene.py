@@ -250,11 +250,11 @@ class Scene3D:
         return show(self, width, height, bounces, shadows, animate, driver=driver)
 
     def render_pc(self, *, width=320, height=200, bounces=4, shadows=True, phase=0.,
-                  driver="auto"):
-        """Devolve bytes RGBA de baixo para cima, sem abrir janela visível."""
+                  driver="auto", camera=None):
+        """RGBA de baixo para cima. Camera de first_person usa o plano XZ e olhos em Y=0.5."""
         from .pc import show
         return show(self, width, height, bounces, shadows, False, capture=True,
-                    phase=phase, driver=driver)
+                    phase=phase, driver=driver, camera=camera)
 
     def html(self, *, width=800, height=500, bounces=4, shadows=True, animate=False):
         """Página WebGL 2 autônoma com iluminação por pixel."""

@@ -19,7 +19,7 @@ class Attributes(c.Structure):
                 ("propagate", c.c_long), ("override", I), ("colormap", L), ("cursor", L)]
 
 
-def run(view, title, create, capture):
+def run(view, title, create, capture, *, session=None):
     x = library("libX11.so.6", {
         "XOpenDisplay": (P, S), "XCloseDisplay": (I, P), "XDefaultScreen": (I, P),
         "XDefaultRootWindow": (L, P), "XCreateColormap": (L, P, L, P, I),
@@ -51,6 +51,8 @@ def run(view, title, create, capture):
         stack.callback(x.XCloseDisplay, display)
         # GLX_RGBA, GLX_DOUBLEBUFFER, canais RGB de 8 bits.
         options = (I * 9)(4, 5, 8, 8, 9, 8, 10, 8, 0)
+        if session:
+            options = (I * 11)(4, 5, 8, 8, 9, 8, 10, 8, 12, 24, 0)
         visual = gl.glXChooseVisual(display, x.XDefaultScreen(display), options)
         if not visual:
             raise RuntimeError("Visual GLX indisponível")
@@ -70,6 +72,8 @@ def run(view, title, create, capture):
             raise RuntimeError("Falha ao ativar GLX")
         stack.callback(gl.glXMakeCurrent, old[0] or display, old[1], old[2])
         renderer = create(bind)
+        if session:
+            return session(renderer)
         if capture:
             renderer.draw(view.width, view.height, view.phase)
             return renderer.read(view.width, view.height)

@@ -10,7 +10,7 @@ def studio():
                     lights=[Light3D((-3, 4, 3), "#fff3dc", 95),
                             Light3D((3, 2, -2), "#68cfff", 60)])
     scene.add(Mesh.box(7, .15, 5), position=(0, -.85, 0), color="#475877",
-              material=Material3D(roughness=.28, reflectivity=.32))
+              material=Material3D(roughness=.28, reflectivity=.34))
     scene.add(Mesh.sphere(.77), position=(-.92, 0, 0), color="#d4e4ff",
               material=Material3D(metallic=1, roughness=.14))
     scene.add(Mesh.sphere(.77), position=(.85, 0, .18), color="#ebffff",

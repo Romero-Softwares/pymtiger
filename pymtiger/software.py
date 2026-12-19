@@ -285,12 +285,13 @@ class SoftwareRenderer:
         if lights:
             x, y, z, *rest = lights[0]
             lights[0] = [cos(phase)*x-sin(phase)*z, y, sin(phase)*x+cos(phase)*z, *rest]
-        origin = rotate(0, 0, cfg["distance"])
+        origin = cfg.get("eye") or rotate(0, 0, cfg["distance"])
+        focal = cfg.get("focal", 2.25)
         for y in range(height):
             data = bytearray()
             v = (2*y+1-height)/height
             for x in range(width):
-                d = unit(rotate((2*x+1-width)/height, v, -2.25))
+                d = unit(rotate((2*x+1-width)/height, v, -focal))
                 color = self.trace(origin, d, lights, preview)
                 data.extend(round(255*(c/(1+c))**(1/2.2)) for c in color)
                 data.append(255)

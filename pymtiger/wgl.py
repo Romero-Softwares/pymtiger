@@ -1,7 +1,7 @@
 """Janela OpenGL Win32 com contexto privado WGL."""
 from contextlib import ExitStack
 
-from .win32_ui import Class, I, P, bind, c, gdi, module, proc, user, w
+from .win32_ui import Class, I, P, bind, c, gdi, module, proc, tiger_icon, user, w
 
 gl = c.WinDLL("opengl32")
 address = bind(gl, "wglGetProcAddress", P, c.c_char_p)
@@ -29,7 +29,7 @@ def function(name, result, *args):
     return c.WINFUNCTYPE(result, *args)(ptr)
 
 
-def run(view, title, create, capture):
+def run(view, title, create, capture, *, session=None):
     @proc
     def callback(hwnd, msg, key, data):
         x, y = c.c_short(data).value, c.c_short(data >> 16).value
@@ -63,7 +63,10 @@ def run(view, title, create, capture):
     with ExitStack() as stack:
         instance = module(None)
         name = f"PyMTigerGL{id(view)}"
-        cls = Class(0x20, callback, 0, 0, instance, None, user.LoadCursorW(None, 32512), None, None, name)
+        icon = tiger_icon()
+        if icon:
+            stack.callback(user.DestroyIcon, icon)
+        cls = Class(0x20, callback, 0, 0, instance, icon, user.LoadCursorW(None, 32512), None, None, name)
         if not user.RegisterClassW(c.byref(cls)):
             raise c.WinError(c.get_last_error())
         stack.callback(user.UnregisterClassW, name, instance)
@@ -79,6 +82,8 @@ def run(view, title, create, capture):
         stack.callback(user.ReleaseDC, hwnd, dc)
         # PIXELFORMATDESCRIPTOR: janela, OpenGL, buffer duplo, RGBA 32 bits.
         fmt = (c.c_ubyte * 40)(40, 0, 1, 0, 0x25, 0, 0, 0, 0, 32)
+        if session:
+            fmt[23] = 24  # cDepthBits
         index = gdi.ChoosePixelFormat(dc, fmt)
         if not index or not gdi.SetPixelFormat(dc, index, fmt):
             raise RuntimeError("Formato de pixel OpenGL indisponível")
@@ -91,6 +96,8 @@ def run(view, title, create, capture):
             raise RuntimeError("Falha ao ativar WGL")
         stack.callback(current, *old)
         renderer = create(function)
+        if session:
+            return session(renderer)
         if capture:
             renderer.draw(view.width, view.height, view.phase)
             return renderer.read(view.width, view.height)

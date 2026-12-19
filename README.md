@@ -1,22 +1,47 @@
 # PyMTiger
 
+<img src="https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v1.3.0/pymtiger/assets/pymtiger.png" width="96" alt="Tigre da PyMTiger">
+
 Crie interfaces para Windows, Linux e navegador local com controles desenhados
 pela PyMTiger. A biblioteca também inclui gráficos vetoriais, cenas 3D e painéis
 de telemetria. Use Python 3.10 ou superior.
+
+### Primeira pessoa — Estação Aurora
+
+Execute `python exemplo_primeira_pessoa.py` na raiz do projeto. Use WASD para
+andar com aceleração e frenagem suaves. No Windows, a janela captura o mouse
+ao receber foco e o libera ao perder foco. Mova o mouse sem clicar ou use as
+setas para olhar ao redor. R reinicia a partida e Esc fecha o jogo.
+Siga o minimapa até o portal dourado. O exemplo usa `GameWindow` e a câmera
+de `pymtiger.first_person` para projetar um mapa 2D em perspectiva. As janelas
+projetam faixas de sol e sombras no piso. Os reflexos são simulados com base
+na profundidade das paredes visíveis. A iluminação é estática. Use `python exemplo_primeira_pessoa.py --gl` para experimentar o cenário 3D em OpenGL.
+
+### Sinuca experimental
+
+Na raiz do repositório, execute `python exemplo_sinuca.py` no Windows ou Linux.
+O exemplo usa `pymtiger.game.GameWindow` para janela, eventos e atualização
+da física, e `pymtiger.drawing.Drawing` para desenhar cada quadro.
+Encaçape as seis bolas coloridas com o menor número de tacadas. Arraste em
+qualquer lugar da mesa no sentido oposto ao lançamento e solte. A distância
+controla a força. A branca volta à mesa após uma falta. Use P para pausar e
+R para reiniciar. Em `pymtiger.billiards`, use `Table.shoot(vx, vy)` em m/s
+e `Table.advance(segundos)` a cada quadro. O modelo plano aproxima o atrito
+e a perda de energia nas colisões, sem rotação ou efeito lateral.
 
 ![Vidro fosco, metal, neon e um anel 3D com reflexo](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/pc/materiais.png)
 
 Execute `python exemplo_efeitos.py` para ver os efeitos em movimento.
 
-## Versão 1.2.0
+## Versão 1.3.0
 
-Instale com `python -m pip install pymtiger==1.2.0`. Crie um painel com
+Instale com `python -m pip install pymtiger==1.3.0`. Crie um painel com
 `python -m pymtiger new oficina`. Entre na pasta e execute `python app.py`.
 Abra `editor.html` para compor o painel, salve `painel.json` ao lado do app e reinicie.
 O segundo modelo está em `python -m pymtiger new cena --template 3d`.
 
-Consulte o [guia de migração e integrações](https://github.com/Romero-Softwares/pymtiger/blob/v1.2.0/docs/v1.md)
-e a [referência de API](https://github.com/Romero-Softwares/pymtiger/blob/v1.2.0/docs/api.md)
+Consulte o [guia de migração e integrações](https://github.com/Romero-Softwares/pymtiger/blob/v1.3.0/docs/v1.md)
+e a [referência de API](https://github.com/Romero-Softwares/pymtiger/blob/v1.3.0/docs/api.md)
 para coleta, alertas, relatórios, análise, extensões e renderização física opcional.
 
 ## Coleta e visualização

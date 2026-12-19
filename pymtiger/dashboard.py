@@ -161,8 +161,12 @@ class Dashboard:
             def do_GET(self):
                 nonlocal last
                 if self.path == "/favicon.ico":
-                    self.send_response(204)
+                    icon = (Path(__file__).parent / "assets" / "pymtiger.ico").read_bytes()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "image/x-icon")
+                    self.send_header("Content-Length", str(len(icon)))
                     self.end_headers()
+                    self.wfile.write(icon)
                     return
                 if self.path != "/":
                     return self.send_error(404)

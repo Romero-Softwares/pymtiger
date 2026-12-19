@@ -786,7 +786,7 @@ class Session:
 
 class App:
     def __init__(self, title, *pages, initial=None, theme=Theme(), setup=None,
-                 hover_ms=120, hover_curve="ease-out", sidebar=False, custom_titlebar=True, icon="app",
+                 hover_ms=120, hover_curve="ease-out", sidebar=False, custom_titlebar=True, icon="pymtiger",
                  storage=None, pixel_font=False, page_ms=160, effects=None,
                  titlebar=None, statusbar=None):
         for bar in (titlebar, statusbar):

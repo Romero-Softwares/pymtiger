@@ -106,7 +106,7 @@ def attach(view, resources):
         if interface == PROPS:
             target = wire.get("s")
             if target == APP:
-                props = dict(ToolkitName=("s", "PyMTiger"), Version=("s", "1.2.0"),
+                props = dict(ToolkitName=("s", "PyMTiger"), Version=("s", "1.3.0"),
                              AtspiVersion=("s", "2.1"), Id=("i", app_id))
             elif target == ACTION and actionable:
                 props = dict(NActions=("i", 1))

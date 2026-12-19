@@ -23,8 +23,9 @@ class TestMotor(TestCase):
                 html = pagina()
                 cliente.request("GET", "/favicon.ico")
                 icone = cliente.getresponse()
-                self.assertEqual(icone.status, 204)
-                self.assertEqual(icone.read(), b"")
+                self.assertEqual(icone.status, 200)
+                self.assertEqual(icone.getheader("Content-Type"), "image/x-icon")
+                self.assertTrue(icone.read().startswith(b"\x00\x00\x01\x00"))
                 self.assertNotIn('http-equiv="refresh"', html)
                 acoes = dict(findall(r'<button formaction="([^"]+)">([^<]+)</button>', html))
                 destinos = {nome: rota for rota, nome in acoes.items()}

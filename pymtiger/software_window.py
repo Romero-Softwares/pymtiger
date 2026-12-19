@@ -17,7 +17,10 @@ def region(frame, bounds, scale):
         if source != previous:
             start = source*w*4
             row = data[start:start+w*4]
-            line = bytearray().join(row[x:x+4] for x in columns)
+            if width*scale == w and 0 <= left < right <= w:
+                line = bytearray(row[left*4:right*4])
+            else:
+                line = bytearray().join(row[x:x+4] for x in columns)
             line[0::4], line[2::4] = line[2::4], line[0::4]
             previous = source
         result.extend(line)

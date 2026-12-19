@@ -1,5 +1,6 @@
 """Small, local WSGI form renderer."""
 from collections import OrderedDict
+from pathlib import Path
 from html import escape
 from http.cookies import SimpleCookie, CookieError
 from secrets import token_urlsafe
@@ -279,6 +280,9 @@ def render(session, token):
     badge.icon(4, 4, session.app.icon, "#ffffff", 24)
     icon = ('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" '
             'style="vertical-align:middle">' + svg_fragment(badge) + '</svg>')
+    favicon = icon
+    if session.app.icon == "pymtiger":
+        favicon = (Path(__file__).parent / "assets" / "pymtiger.svg").read_text("utf-8")
     header = f'<h1>{icon} {title}</h1>'
     footer = ""
     if session.app.titlebar:
@@ -290,6 +294,7 @@ def render(session, token):
         style = bar_style(session.app.statusbar, session.theme)
         footer = f'<footer class="segments" role="status" style="{style}">{sections}</footer>'
     parts = [f'<!doctype html><html lang="pt-BR"><meta charset="utf-8">'
+             f'<link rel="icon" href="data:image/svg+xml,{quote(favicon)}">'
              f'<meta name="viewport" content="width=device-width,initial-scale=1">'
              f'<link rel="icon" href="data:image/svg+xml,{quote(icon)}">'
              f'<title>{title}</title><style>{STYLE}{theme_css(session.theme, session.app.hover_ms, session.app.hover_curve)}{border_css}</style>'

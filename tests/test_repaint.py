@@ -57,6 +57,7 @@ class RepaintTests(unittest.TestCase):
                 patch.object(win, "client_bounds", return_value=(0, 0, 840, 660)), \
                 patch.object(win, "set_awareness", return_value=123) as awareness:
             api.CreateIcon.return_value = api.LoadCursorW.return_value = 1
+            api.LoadImageW.return_value = 2
             api.CreateWindowExW.return_value = 42
 
             def change_monitor(*args):

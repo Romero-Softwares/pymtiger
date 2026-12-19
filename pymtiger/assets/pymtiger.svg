@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
+  <title>PyMTiger</title>
+  <rect width="128" height="128" rx="29" fill="#101d32"/>
+  <defs>
+    <linearGradient id="fur" x2="0" y2="1">
+      <stop stop-color="#ffc44d"/>
+      <stop offset="1" stop-color="#ff651a"/>
+    </linearGradient>
+    <g id="half">
+      <path fill="url(#fur)" d="M64 21H49L37 26Q10 9 15 37L21 51 15 69 26 85 51 104H64Z"/>
+      <path fill="#101d32" d="M22 28L35 33 26 43ZM38 25L52 46 49 20ZM16 55L36 66 15 63ZM17 72L40 78 24 83ZM30 45L55 56 59 75 49 67 37 64Z"/>
+      <path fill="#fff" d="M36 54L51 60 49 64 42 63ZM29 84L49 72 64 81V110H56L43 101Z"/>
+    </g>
+  </defs>
+  <use href="#half"/>
+  <use href="#half" transform="translate(128 0) scale(-1 1)"/>
+  <path fill="#101d32" d="M57 20H71L64 52ZM53 80H75L67 89V93L77 99 64 97 51 99 61 93V89Z"/>
+</svg>

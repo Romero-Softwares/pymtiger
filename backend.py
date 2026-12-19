@@ -54,6 +54,8 @@ def sources():
                     continue  # Importação condicional apenas no Python 3.11+
                 if name.split(".")[0] not in sys.stdlib_module_names | {"pymtiger"}:
                     raise ValueError(f"{path}:{node.lineno}: importação externa {name}")
+    files.extend(ROOT / "pymtiger" / "assets" / f"pymtiger.{ext}"
+                 for ext in ("svg", "png", "ico"))
     return files
 
 

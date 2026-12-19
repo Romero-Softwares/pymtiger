@@ -1,5 +1,79 @@
 # PyMTiger • roteiro de engenharia
 
+## Jogos 3D com realismo e fluidez
+
+A Estação Aurora será a cena de referência. Aplicar os materiais ao piso, aos
+painéis e aos vidros existentes. Preservar o modo vetorial e a API orbital.
+Cada etapa deve incluir testes de regressão, um exemplo reproduzível e uma
+comparação com a etapa anterior na mesma máquina.
+
+### 1. Câmera e renderização nativa
+
+- [x] 1.1 Capturar uma cena com a câmera do jogo em OpenGL ou CPU.
+  Verificar movimento, inclinação, campo de visão, retorno à órbita e paridade
+  de pixels em `tests/test_camera_render.py` com `PYMTIGER_TEST_GL=1`.
+- [x] 1.2 Gerar malhas do mapa completo da Aurora. Piso e teto compartilham
+  bases contíguas por linha. `tests/test_aurora_gl.py` confere as fronteiras
+  de colisão e compara três pontos projetados, incluindo o portal.
+- [ ] 1.3 Reutilizar contexto, shaders e geometria em WGL e GLX. Atualizar
+  a câmera por quadro, medir o intervalo entre apresentações e testar
+  redimensionamento, captura do mouse, perda de foco e Esc. Manter opção
+  de voltar ao modo vetorial se o driver falhar.
+
+Execute `python exemplo_primeira_pessoa.py --gl` para testar a etapa 1.3.
+Sem a opção, a partida continua vetorial. O modo experimental mantém a malha
+e os shaders no contexto OpenGL durante a partida. A resolução interna fica
+em 960 × 600. A janela compõe a mira e o mapa após a leitura dos pixels.
+O reflexo do piso é simulado e pode mostrar luzes atrás de paredes.
+
+Medição local no Windows com WGL, incluindo atualização, leitura, HUD e
+desenho em memória com FastSurface a 96 DPI. A câmera girou 0,01 rad por
+quadro na posição inicial. Após cinco quadros de aquecimento, a média de
+60 quadros foi 43,64 ms no modo vetorial e 32,75 ms no OpenGL. Os efeitos
+visuais diferem entre os modos. Ainda faltam medir a apresentação na janela,
+reduzir as cópias, validar GLX e conferir os eventos interativos da etapa 1.3.
+
+Exemplo de captura isolada. O mapa orienta o movimento. As malhas da cena
+são fornecidas separadamente. A posição (x, y) vira (x, 0.5, y) em 3D.
+
+```python
+from pymtiger.first_person import Camera
+from pymtiger.scene import Mesh, Scene3D
+
+camera = Camera(["....", "...#", "...."], 1.5, 1.5)
+scene = Scene3D()
+scene.add(Mesh.box(), position=(3.5, .5, 1.5))
+rgba = scene.render_pc(camera=camera, width=160, height=90, driver="auto")
+assert len(rgba) == 160 * 90 * 4
+```
+
+Os pixels começam na linha inferior. A captura recria recursos e lê pixels
+de volta para a CPU. Reservar esse caminho para imagens e testes.
+
+### Etapas seguintes
+
+| Ordem | Entrega | Critério de aceite |
+|---|---|---|
+| 2. Materiais e luz | Levar PBR, metais, vidro e luzes móveis à Aurora. Adicionar sombras suaves, reflexos dinâmicos, antisserrilhamento, SSAO, HDR, exposição, bloom, névoa e luz volumétrica em incrementos separados. | Comparar capturas com a câmera e a luz em movimento. Registrar custo e permitir desligar cada efeito. |
+| 3. Fluidez | Monitor de FPS, descarte fora do campo de visão, LOD, instancing, batching, cache de geometria e materiais, resolução dinâmica, VSync e limite de FPS. | Medir cada otimização no percurso abaixo. Verificar que objetos fora da tela ainda contribuem para sombras e reflexos. |
+| 4. Recursos | Importar glTF/GLB, modelos, UV, texturas, mapas de normal, relevo e rugosidade. Carregar em segundo plano e liberar o cache de texturas. | Abrir um modelo texturizado, reutilizá-lo e descarregá-lo. Testar arquivo inválido e textura ausente sem bloquear a janela. |
+| 5. Física e animação | Passo fixo, corpos 2D/3D, gravidade, massa, atrito, elasticidade e colisões. Controlador com corrida, salto, agachamento, escadas e câmeras em primeira e terceira pessoa. Animação esquelética, clipes e transições. | Repetir o mesmo percurso em 30 e 120 FPS, comparar posições e testar transições sem atravessar paredes. Preservar a sinuca. |
+| 6. Áudio, partículas e IA | Som espacial, música e mixagem, emissores com limite de partículas, navegação, busca de caminhos e estados de NPCs. | Um personagem desvia de obstáculos, produz som posicional e ativa partículas. Repetir sem dispositivo de áudio. |
+| 7. Editor | Estender o Studio com hierarquia, seleção, transformações, inspetor de materiais, luzes, recursos, animação, desfazer, prévia, depuração e exportação. | Editar, salvar, reabrir e executar uma cena preservando referências e propriedades. |
+| 8. Distribuição | Empacotar biblioteca, shaders, recursos e projeto exportado. Documentar drivers, compatibilidade e migração. | Instalar em ambientes limpos de Windows e Linux, testar OpenGL e CPU e verificar a exportação web nos recursos compatíveis. |
+
+### Medição de desempenho
+
+Metas por perfil, ainda sem medição em partida completa. Econômico 30 FPS
+(33,33 ms), equilibrado 60 FPS (16,67 ms), alto desempenho 120 FPS (8,33 ms)
+e competitivo 144 FPS (6,94 ms). Priorizar o equilibrado.
+
+Após 10 s de aquecimento, repetir três vezes um percurso de 60 s a 1280×720
+com caminhada, giro e passagem pelo vidro. Registrar GPU, driver, CPU, VSync,
+resolução interna, efeitos, FPS médio e tempos p50, p95 e p99 entre apresentações.
+Considerar o perfil atendido quando o p95 ficar dentro do orçamento em cada
+execução. Reportar separadamente o tempo de preparação em Python.
+
 ## Beta 0.5.0b1
 
 Aplicações de uso geral com páginas, formulários, ações e tabelas no desktop e na web local. Os exemplos são `exemplo_universal.py` e `exemplo_galeria.py`. A prévia inclui persistência JSON opcional, VectorView e os controles descritos no README.

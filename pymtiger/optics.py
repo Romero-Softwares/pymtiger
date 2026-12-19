@@ -74,6 +74,7 @@ precision highp float;
 precision highp int;
 uniform highp sampler2D scene;
 uniform vec3 camera;
+uniform vec4 eyeFocal;
 uniform float angle;
 uniform bool shadows;
 uniform bool preview;
@@ -195,11 +196,12 @@ vec3 trace(vec3 o,vec3 d){
 void main(){
     vec2 size=vec2(${canvas.width}.0,${canvas.height}.0);
     vec2 uv=(2.*gl_FragCoord.xy-size)/size.y;
-    vec3 o=vec3(0,0,camera.z), d=normalize(vec3(uv,-2.25));
+    float focal=eyeFocal.w>0. ? eyeFocal.w : 2.25;
+    vec3 o=vec3(0,0,camera.z), d=normalize(vec3(uv,-focal));
     o.yz=rot(-camera.y)*o.yz;
     d.yz=rot(-camera.y)*d.yz;
     o.xz=rot(camera.x)*o.xz;
     d.xz=rot(camera.x)*d.xz;
-    vec3 c=trace(o,d);
+    vec3 c=trace(o+eyeFocal.xyz,d);
     pixel=vec4(pow(c/(1.+c),vec3(1./2.2)),1.);
 }"""

@@ -61,6 +61,12 @@ class Renderer:
         rows = cfg["rows"]
         if len(rows) > limit.value:
             raise RuntimeError("Malha excede o limite de textura da GPU")
+        program = self.compile_program(vertex, fragment)
+        location = bind("glGetUniformLocation", I, U, S)
+        self.setup_scene(program, location, cfg, rows)
+
+    def compile_program(self, vertex, fragment):
+        bind = self.bind
         program = bind("glCreateProgram", U)()
         for kind, source in ((0x8B31, vertex), (0x8B30, fragment)):
             shader = bind("glCreateShader", U, U)(kind)
@@ -73,7 +79,13 @@ class Renderer:
         bind("glLinkProgram", None, U)(program)
         self.check("Program", program, 0x8B82)
         bind("glUseProgram", None, U)(program)
-        location = bind("glGetUniformLocation", I, U, S)
+        return program
+
+    def setup_scene(self, program, location, cfg, rows):
+        bind = self.bind
+        if "eye" in cfg:
+            bind("glUniform4f", None, I, F, F, F, F)(
+                location(program, b"eyeFocal"), *cfg["eye"], cfg["focal"])
         self.loc = {k: location(program, k.encode()) for k in ("resolution", "camera", "angle", "shadows", "preview")}
         vao, tex = U(), U()
         bind("glGenVertexArrays", None, I, P)(1, c.byref(vao))

@@ -1,0 +1,198 @@
+"""Execute python exemplo_primeira_pessoa.py e encontre o portal dourado."""
+from math import cos, exp, hypot, pi, sin
+
+from exemplo_aurora_cenario import station, station_faces
+from pymtiger.drawing import Command
+from pymtiger.first_person import Camera
+from pymtiger.game import GameWindow
+
+
+MAP = (
+    "#############",
+    "#.....#....G#",
+    "###.#.#.###.#",
+    "#...#...#...#",
+    "#.#######.#.#",
+    "#...#.....#.#",
+    "#.#.#.#####.#",
+    "#.#.........#",
+    "#############",
+)
+
+
+class Game(GameWindow):
+    renderer = None
+
+    def run_gl(self):
+        from pymtiger.game_gl import mesh_session
+        from warnings import warn
+
+        started = False
+
+        def play(renderer):
+            nonlocal started
+            started = True
+            self.renderer = renderer
+            self.refresh()
+            return self.run()
+
+        try:
+            return mesh_session(station_faces(self.camera), (self.width, self.height), play)
+        except (RuntimeError, OSError) as error:
+            if started:
+                raise
+            warn(f"OpenGL indisponível ({error}). Usando modo vetorial.", RuntimeWarning)
+            return self.run()
+        finally:
+            self.renderer = None
+
+    playing = False
+    fast_polygons = True
+    full_redraw = True
+    capture_mouse = True
+    control_keys = frozenset(("w", "a", "s", "d", "up", "down", "left", "right", "q", "e"))
+
+    def __init__(self):
+        self.reset()
+        super().__init__("PyMTiger   /   Estação Aurora", 960, 600)
+
+    def reset(self):
+        self.camera = Camera(MAP, 1.5, 1.5)
+        self.held = set()
+        self.release_controls()
+        self.won = False
+
+    def release_controls(self):
+        self.held.clear()
+        self.velocity = (0.0, 0.0)
+        self.drag = None
+        self.playing = False
+        self.last_tick = None
+        self.shimmer = False
+
+    def set_control(self, key, down):
+        if self.won or down == (key in self.held):
+            return
+        if self.playing:
+            self.refresh(reuse=True)
+            if self.won:
+                return
+        if down:
+            self.held.add(key)
+        else:
+            self.held.discard(key)
+        if not self.held and not any(self.velocity):
+            self.playing = self.shimmer = False
+            self.last_tick = None
+        elif not self.playing:
+            self.playing = True
+            self.refresh()
+
+    def update(self, seconds):
+        keys = self.held
+        dt = min(seconds, .05)
+        turn = ("right" in keys or "e" in keys) - ("left" in keys or "q" in keys)
+        tilt = ("up" in keys) - ("down" in keys)
+        forward = ("w" in keys) - ("s" in keys)
+        right = ("d" in keys) - ("a" in keys)
+        self.camera.look(turn * 2.4 * dt, tilt * 1.6 * dt)
+        speed = 2.2 / max(1, hypot(forward, right))
+        # Integra a velocidade exponencial no intervalo inteiro do quadro.
+        tau = .085 if forward or right else .05
+        blend = 1 - exp(-dt / tau)
+        vf, vr = self.velocity
+        df = (forward * speed - vf) * blend
+        dr = (right * speed - vr) * blend
+        self.velocity = vf + df, vr + dr
+        self.walk(forward * speed * dt - tau * df, right * speed * dt - tau * dr)
+        if not (forward or right) and hypot(*self.velocity) < .01:
+            self.velocity = (0.0, 0.0)
+            if not keys:
+                self.playing = self.shimmer = False
+                self.last_tick = None
+
+    def walk(self, forward, right):
+        cam = self.camera
+        cam.move(forward, right)
+        self.won = (cam.x - 11.5) ** 2 + (cam.y - 1.5) ** 2 < .9 ** 2
+        if self.won:
+            self.release_controls()
+
+    def on_key(self, name, shift):
+        key = name.lower()
+        if key == "escape":
+            self.release_controls()
+            self.window_command = "close"
+        elif key == "r":
+            self.reset()
+        elif not self.won:
+            cam = self.camera
+            turn = (key in ("right", "e")) - (key in ("left", "q"))
+            cam.look(turn * pi / 16, ((key == "up") - (key == "down")) * pi / 24)
+            forward = (key == "w") - (key == "s")
+            self.walk(.2 * forward, .2 * ((key == "d") - (key == "a")))
+
+    def on_pointer(self, x, y, down):
+        self.drag = (x, y) if down else None
+
+    def on_move(self, x, y):
+        if self.drag is None or self.won:
+            return False
+        px, py = self.drag
+        self.drag = (x, y)
+        return self.on_relative_move(x - px, y - py)
+
+    def on_relative_move(self, dx, dy):
+        if self.won or not (dx or dy):
+            return False
+        sensitivity = pi / max(1, self.width)
+        self.camera.look(dx * sensitivity, -dy * sensitivity)
+        return True
+
+    def draw(self, frame):
+        w, h = self.width, self.height
+        mid = h / 2
+        cam = self.camera
+        scale = min(w / 960, h / 600)
+        if self.renderer is not None:
+            try:
+                pixels = self.renderer.pixels(cam)
+                frame.commands.append(Command("framebuffer", (w, h, *self.renderer.size, pixels)))
+            except (RuntimeError, OSError) as error:
+                from warnings import warn
+                self.renderer = None
+                warn(f"Falha OpenGL ({error}). Usando modo vetorial.", RuntimeWarning)
+        if self.renderer is None:
+            station(frame, cam, w, h)
+        frame.circle(w/2, mid, 4*scale, "#112033")
+        frame.circle(w/2, mid, 2*scale, "#ffffff")
+        self.minimap(frame, scale)
+        label = "Portal alcançado!    R para jogar de novo" if self.won else "Encontre o portal dourado"
+        frame.rect(w/2-190*scale, 18*scale, 380*scale, 44*scale, "#091523", 10*scale)
+        frame.text(w/2, 46*scale, label, "#ffcf62", max(1, round(17*scale)), "middle")
+        frame.rect(0, h-44*scale, w, 44*scale, "#091523")
+        frame.text(w/2, h-17*scale, "WASD   Andar      •      Mouse ou setas   Olhar      •      R   Reiniciar      •      Esc   Sair",
+                   "#d9effb", max(1, round(15*scale)), "middle")
+
+    def minimap(self, frame, scale):
+        u = 11 * scale
+        frame.rect(u, u, 15*u, 11*u, "#091523", u)
+        for y, row in enumerate(MAP):
+            for x, cell in enumerate(row):
+                if cell != ".":
+                    frame.rect((2+x)*u, (2+y)*u, u, u, "#ffcf62" if cell == "G" else "#476079")
+        cam = self.camera
+        x, y = (2+cam.x)*u, (2+cam.y)*u
+        frame.circle(x, y, .38*u, "#61e6df")
+        frame.segment(x, y, x+u*cos(cam.angle), y+u*sin(cam.angle), "#61e6df", 2*scale)
+
+
+if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--gl", action="store_true", help="Usar malhas 3D e OpenGL")
+    game = Game()
+    if parser.parse_args().gl:
+        game.run_gl()
+    else:
+        game.run()
