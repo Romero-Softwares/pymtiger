@@ -191,7 +191,6 @@ Assinaturas públicas e descrições disponíveis no código. Veja também o [gu
     - `html(self, title='PyMTiger')`
     - `replace(self, index, content, *layers)`
     - `show_pc(self, title='PyMTiger')`
-    - `show_qt(self, title='PyMTiger')`
     - `step(self, delta=1)`
     - `svg(self)`
     - `toggle(self)`

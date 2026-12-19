@@ -1,10 +1,10 @@
 # PyMTiger
 
 Copyright (c) 2026 MTD Softwares. A partir da versão 1.4.0, a PyMTiger
-é distribuída sob a [GNU General Public License, versão 3](https://github.com/Romero-Softwares/pymtiger/blob/v1.4.0/LICENSE)
+é distribuída sob a [GNU General Public License, versão 3](https://github.com/Romero-Softwares/pymtiger/blob/v1.4.1/LICENSE)
 (`GPL-3.0-only`). A versão 1.3.0 permanece sob a licença MIT.
 
-<img src="https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v1.4.0/pymtiger/assets/pymtiger.png" width="96" alt="Tigre da PyMTiger">
+<img src="https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v1.4.1/pymtiger/assets/pymtiger.png" width="96" alt="Tigre da PyMTiger">
 
 Crie interfaces para Windows, Linux e navegador local com controles desenhados
 pela PyMTiger. A biblioteca também inclui gráficos vetoriais, cenas 3D e painéis
@@ -13,17 +13,17 @@ de telemetria. Use Python 3.10 ou superior.
 Instale pelo [PyPI](https://pypi.org/project/pymtiger/) com
 `python -m pip install --upgrade pymtiger`. O pacote base usa apenas a biblioteca padrão.
 Para explorar gráficos de sinais, zoom e cursores sincronizados, baixe o
-[código-fonte](https://github.com/Romero-Softwares/pymtiger/releases/tag/v1.4.0)
+[código-fonte](https://github.com/Romero-Softwares/pymtiger/releases/tag/v1.4.1)
 e execute `python exemplo_sinais.py`.
 
 ### Studio 3D experimental
 
-Na pasta do código-fonte, execute `python -m pymtiger.studio3d` com Tkinter.
+Em uma instalação do Python com suporte gráfico, execute `python -m pymtiger.studio3d`.
 Para a prévia jogável e o jogo exportado, instale o complemento com
 `python -m pip install panda3d-gltf==1.3.0`. O editor abre uma cena de
 demonstração. Use **Aplicar** após editar e **Prévia 3D** para salvar e jogar.
 O botão **WebGL** gera uma página estática dos volumes sem o complemento.
-Consulte o [guia de cenas e distribuição](https://github.com/Romero-Softwares/pymtiger/blob/v1.4.0/docs/studio3d.md).
+Consulte o [guia de cenas e distribuição](https://github.com/Romero-Softwares/pymtiger/blob/v1.4.1/docs/studio3d.md).
 
 ### Primeira pessoa — Estação Aurora
 
@@ -52,15 +52,15 @@ e a perda de energia nas colisões, sem rotação ou efeito lateral.
 
 Execute `python exemplo_efeitos.py` para ver os efeitos em movimento.
 
-## Versão 1.4.0
+## Versão 1.4.1
 
-Instale com `python -m pip install pymtiger==1.4.0`. Crie um painel com
+Instale com `python -m pip install pymtiger==1.4.1`. Crie um painel com
 `python -m pymtiger new oficina`. Entre na pasta e execute `python app.py`.
 Abra `editor.html` para compor o painel, salve `painel.json` ao lado do app e reinicie.
 O segundo modelo está em `python -m pymtiger new cena --template 3d`.
 
-Consulte o [guia de migração e integrações](https://github.com/Romero-Softwares/pymtiger/blob/v1.4.0/docs/v1.md)
-e a [referência de API](https://github.com/Romero-Softwares/pymtiger/blob/v1.4.0/docs/api.md)
+Consulte o [guia de migração e integrações](https://github.com/Romero-Softwares/pymtiger/blob/v1.4.1/docs/v1.md)
+e a [referência de API](https://github.com/Romero-Softwares/pymtiger/blob/v1.4.1/docs/api.md)
 para coleta, alertas, relatórios, análise, extensões e renderização física opcional.
 
 ## Coleta e visualização
@@ -256,7 +256,7 @@ durante o movimento e 180 em repouso. A captura por CPU dispensa janela e
 OpenGL, usa a resolução solicitada e retorna RGBA de baixo para cima.
 Resoluções altas e malhas complexas podem demorar.
 
-A b5 usa apenas a biblioteca padrão do Python para instalar, construir e executar o pacote. As janelas e a acessibilidade usam recursos do sistema operacional. Os atalhos `show_qt()` e `backend="qt"` agora abrem janelas próprias, sem incorporação em aplicativos externos.
+As janelas e os recursos de acessibilidade da PyMTiger usam APIs do sistema operacional.
 
 ### Materiais e luz
 
@@ -689,9 +689,7 @@ Os nomes incluem o estado das chaves e o valor dos seletores.
 
 Execute `python -m tools.benchmark_plot_fps` para medir o movimento do cursor
 e a leitura de quadros RGBA de 1024 × 384 com 1.048.576 amostras.
-A opção `--compare` requer NumPy, PyQtGraph e PySide6 no ambiente de medição.
-O teste compara OpenGL com pintura Qt em QImage, com redução por extremos,
-e usa a mediana de cinco lotes de 50 quadros após aquecimento.
+O teste usa a mediana de cinco lotes de 50 quadros após aquecimento.
 A taxa mede a geração de imagens em memória, sem apresentação no monitor.
 
 No Windows, `python -m tools.benchmark_panel_fps` abre o exemplo de sinais
@@ -706,31 +704,16 @@ aquisição contínua nem confirma quantos quadros o monitor físico exibiu.
 
 Acrescente `--pan` para deslocar a janela de 8.192 amostras pelo histórico
 de 65.536 posições, na ida e na volta, com o cursor no centro. A taxa conta
-atualizações completas da janela. Nesse modo, o Qt recorta as curvas pela
-faixa visível e informa separadamente as pinturas adicionais dos gráficos.
-O tempo dessas pinturas entra na medição. Para comparar, execute também
-`python -m tools.benchmark_panel_fps --pan --qt`.
+atualizações completas da janela.
 
-Para medir o zoom sincronizado, use `python -m tools.benchmark_panel_fps --zoom`
-e repita com `--qt`. A janela percorre de 8.192 a 65.536 amostras e volta
-à escala inicial em 150 quadros. O Qt ajusta a redução por picos à escala.
-Use `--dwm` nas duas execuções para aguardar o compositor.
+Para medir o zoom sincronizado, use `python -m tools.benchmark_panel_fps --zoom`.
+A janela percorre de 8.192 a 65.536 amostras e volta à escala inicial em 150 quadros.
+Use `--dwm` para aguardar o compositor.
 
 Nos gráficos vinculados, `plot.focus_samples(8192, center=32768)` centraliza
 a faixa nos dados retidos pelo gráfico de referência e posiciona o cursor
 no centro da faixa efetiva. Retorna o par `(início, fim_exclusivo)` e
 notifica os observadores uma vez. Sem centro explícito, usa o centro atual.
-
-Para comparar janelas, use o mesmo interpretador com NumPy, PySide6 e
-PyQtGraph disponíveis apenas no ambiente de medição. Execute em sequência
-`python -m tools.benchmark_panel_fps` e `python -m tools.benchmark_panel_fps --qt`.
-Repita ambos com `--dwm` e confira se as dimensões físicas impressas coincidem.
-O modo Qt usa dois PlotWidget com redução por picos, preserva a lacuna na
-saída e, no cenário padrão, verifica uma pintura por gráfico a cada intervalo medido. Os dois
-modos percorrem as mesmas 8.192 amostras visíveis com passo de 73. O painel
-Qt reproduz os rótulos dos dez controles sem executar ações. Estilos,
-composição e redução das curvas diferem entre os painéis. O resultado
-compara essas configurações específicas de repintura.
 
 Para acelerar a carga inicial e o fluxo contínuo, passe lotes de `array('d')`
 do módulo padrão `array` a `plot.extend()`. Com capacidade a partir de 64,
@@ -758,14 +741,6 @@ Use `plot.extrema()` para consultar o mínimo e o máximo visíveis pelo índice
 de blocos. O resultado é `None` quando só há lacunas ou a vista está vazia.
 Ative `plot.auto_y = True` para ajustar a escala vertical à vista sem mudar
 os limites do sinal. No exemplo, o botão **Ajuste vertical** controla as duas séries.
-
-Para medir a redução por extremos, execute `python -m tools.benchmark_envelope`
-em um ambiente de comparação com NumPy, PySide6 e PyQtGraph 0.13.7.
-Esses pacotes são opcionais e usados apenas pelo comparativo. O script confere
-mínimos e máximos por bloco e alterna entre 512 e 1024 blocos sem lacunas.
-Mede a geração da lista em Python e a atualização de PlotDataItem com leitura
-dos dados exibidos. A carga inicial inclui a construção do índice da PyMTiger,
-enquanto o Qt recebe vetores NumPy prontos. Não mede pintura nem GPU.
 
 **Pico da entrada** posiciona os dois cursores no primeiro máximo visível.
 `plot.extrema_points()` retorna os pares (índice, valor) do mínimo e do máximo

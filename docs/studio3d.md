@@ -1,6 +1,6 @@
 # Studio 3D experimental
 
-Use Python 3.10 ou superior com Tkinter e o código-fonte completo, incluindo
+Use Python 3.10 ou superior com suporte gráfico e o código-fonte completo, incluindo
 os exemplos. A biblioteca base continua sem dependências Python externas.
 O wheel inclui o editor e a prévia estática. O jogo utiliza o exemplo
 opcional do repositório ou do sdist e um driver OpenGL funcional.

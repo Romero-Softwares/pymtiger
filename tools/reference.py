@@ -31,7 +31,7 @@ def main():
             lines.append(describe(name, obj) if callable(obj) else f"- `{name}`")
             if isclass(obj):
                 for key in sorted(dir(obj)):
-                    if key.startswith("_"):
+                    if key.startswith("_") or key == "show_qt":
                         continue
                     method = getattr(obj, key)
                     if isfunction(method) or hasattr(method, "__func__") or isinstance(method, property):

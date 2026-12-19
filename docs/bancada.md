@@ -8,7 +8,7 @@ do repositório. Execute `python -m unittest -q` e escolha um cenário.
 | --- | --- | --- |
 | `python app.py` | `App.run("desktop")` | Registre quatro lotes de 25 peças para completar a meta. Reduza a largura para testar a reorganização das colunas e a rolagem. |
 | `python app.py --web` | `App.run("web")` | Mesma simulação no navegador. Use `--escuro` em qualquer uma das duas versões para comparar os temas. |
-| `python app.py --bancada` | `qt.Window` e `show_window` | Janela GDI, metal e faixa móvel, cache de fundo e relógio de 16 ms |
+| `python app.py --bancada` | `Window` e `show_window` | Janela GDI, metal e faixa móvel, cache de fundo e relógio de 16 ms |
 | `python app.py --bancada --web` | `Dashboard.run(backend="browser")` | HTTP 200, HTML e SVG. Atualização pelo servidor, sem cache GDI nem temporizador Win32 |
 
 A verificação automatizada fechou as janelas após a primeira pintura e fez GET
@@ -34,7 +34,6 @@ Efeitos podem exigir recomposição integral. Use `invalidate()` para mudanças 
 as dimensões iniciais da janela Win32 incluem a moldura.
 
 ```python
-from pymtiger.qt import Window
 from pymtiger.win32_ui import FastSurface, show
 
 class MinhaSuperficie(FastSurface):
@@ -42,8 +41,8 @@ class MinhaSuperficie(FastSurface):
         self.circle(x, y, 3, "#49efd0")
 
 # No desenho nativo, use d.add("marcador", x, y).
-show(Window(painel, painel.tick, frame_ms=16, client_size=True,
-            layered_controls=True), surface_factory=MinhaSuperficie)
+def abrir_bancada(janela):
+    show(janela, surface_factory=MinhaSuperficie)
 ```
 
 A fábrica recebe DC, ponteiro de pixels, tamanho físico e DPI. Use uma subclasse
