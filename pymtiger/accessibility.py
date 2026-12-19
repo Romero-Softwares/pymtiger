@@ -4,6 +4,8 @@ from .ui import Slider, FilePicker, Tabs, TreeView
 
 def announcement(view):
     s = view.session
+    if hasattr(view, "accessible_items") and view.panel.focus is not None:
+        return view.accessible_label(view.panel.focus)
     if s.dialog:
         button = s.dialog.buttons[view.focus[1]] if view.focus and view.focus[0] == "d" else ""
         return " ".join((s.dialog.title, s.dialog.message, button))

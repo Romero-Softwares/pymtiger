@@ -1,5 +1,68 @@
 # PyMTiger • roteiro de engenharia
 
+## Prioridades atuais — texto, Web e Linux
+
+### Urgente — campos nativos (em andamento)
+
+- [x] Posicionar o cursor e selecionar por arraste em campos simples de uma linha.
+  Preservar Shift+setas, Ctrl+A/C/X/V e recolher a seleção com as setas.
+- [x] No X11, manter UTF-8 via XIM, interpretar símbolos Unicode sem XIM
+  e integrar a área de transferência via `xclip` opcional.
+- [ ] Validar cópia e colagem entre aplicativos, teclas mortas, IME e layouts
+  não latinos em Linux real. Tratar falhas da ferramenta de cópia.
+- [x] Seleção por arraste entre linhas visíveis de TextArea, inclusive reversa.
+- [ ] Tratar deslocamento horizontal, rolagem automática, mouse fora do campo e toque.
+
+### Urgente — sessões Web (em andamento)
+
+- [x] Tornar configuráveis os padrões de 256 sessões por processo e uma hora
+  de inatividade. Vincular a sessão opcionalmente à identidade do servidor WSGI.
+- [x] Login WSGI opcional via HTTPS, PBKDF2, bloqueio por conta,
+  troca do identificador ao entrar, saída e revogação.
+- [ ] Revisão independente de segurança, rotação periódica e sessões compartilhadas.
+- [x] Estado JSON por conta WSGI em SQLite com transações, esquema inicial
+  versionado e detecção de conflito entre sessões da mesma conta.
+- [ ] Validar concorrência entre processos, migrações e recuperação de falhas.
+
+O servidor HTTP embutido mantém sessões em memória. Login local exige WSGI com HTTPS.
+Restringir o uso a ambientes locais ou redes internas controladas.
+
+### Wayland direto — saída do experimental
+
+- [ ] Validar sem XWayland em GNOME e KDE, com teclado, IME, clipboard,
+  toque, redimensionamento, escala fracionária e troca de monitor.
+- [x] Testar cancelamento de repetição, composição e controles ao perder foco.
+- [ ] Automatizar regressões de reconexão e encerramento. Promover
+  a estável após registrar os resultados em Linux físico e atualizar a documentação.
+
+### Editores de texto complexos
+
+- [x] Seleção por palavra e linha, recuo em bloco, busca literal e
+  substituição por API com desfazer e refazer agrupados.
+- [x] Painel nativo de busca literal (Ctrl+F) e substituição (Ctrl+H).
+  Tab alterna campos e botões. Enter busca ou substitui a seleção atual,
+  Shift+Enter volta à ocorrência anterior nos campos e Esc fecha o painel.
+  O botão Todas substitui em uma operação, reversível com Ctrl+Z após fechar.
+- [ ] Validar os atalhos em desktop real no Windows, X11 e Wayland.
+- [x] Preparar apenas as linhas visíveis do TextArea nativo e reutilizar o
+  índice de linhas em cliques e redesenhos. `python -S -m tools.benchmark_editor`
+  compara a preparação anterior com a indexação inicial e os redesenhos.
+- [x] Manter até 100 operações inversas por campo e atualizar o índice ao
+  desfazer e refazer. O benchmark mede alocações Python retidas e pico
+  durante 100 inserções. Substituir todo o documento ainda guarda o texto anterior.
+- [x] Medir inserção e retrocesso perto do fim do texto com preparação das
+  linhas visíveis. Validar grupos Unicode localmente na edição e na busca.
+  Se mais de 4096 posições precisarem de deslocamento, reconstruir o índice
+  no próximo acesso. Desfazer e refazer também usam reconstrução sob demanda.
+- [ ] Medir latência até a pintura em tela, memória do histórico e acessibilidade.
+
+### Gráficos científicos
+
+- [x] Buffer circular, extremos incrementais, intervalos vinculados, cursor,
+  zoom, deslocamento e FFT unilateral em Python puro.
+- [ ] Medir latência até a tela em diferentes equipamentos e comparar
+  com outras bibliotecas usando os mesmos dados e resolução.
+
 ## Jogos 3D com realismo e fluidez
 
 A Estação Aurora será a cena de referência. Aplicar os materiais ao piso, aos
@@ -33,6 +96,30 @@ quadro na posição inicial. Após cinco quadros de aquecimento, a média de
 visuais diferem entre os modos. Ainda faltam medir a apresentação na janela,
 reduzir as cópias, validar GLX e conferir os eventos interativos da etapa 1.3.
 
+### Avanço das etapas 1.3, 2 e 3 no Windows
+
+Execute `python exemplo_primeira_pessoa.py --gl --pbr --stats`. Use WASD
+para iniciar a medição. O painel mostra FPS médio e tempos p50, p95 e p99
+dos últimos 600 intervalos ativos entre pinturas distintas (WM_PAINT).
+Isso mede a entrega ao GDI, sem sincronização com a varredura do monitor.
+Pausas não entram na média. O painel depende do backend Win32.
+
+- [x] Ler BGRA no WGL e enviar ao GDI com StretchDIBits, incluindo escala
+  e recorte. Ainda há leitura da GPU para a CPU.
+- [x] Comparar `--gl` com `--light` (luz pontual que acompanha o jogador)
+  e `--pbr` (mesma luz com GGX, rugosidade e metalicidade por cor).
+  Use `--no-reflections` para remover o reflexo simulado do piso.
+- [ ] Adicionar sombras, transmissão do vidro e reflexos com oclusão.
+  A luz atual pode atravessar paredes. Validar GLX e a partida interativa.
+
+Nova comparação local em memória nas mesmas condições acima, 960 × 600,
+96 DPI, cinco quadros de aquecimento e média de 60 quadros com giro.
+O caminho anterior mediu 26,27 ms e o BGRA mediu 10,74 ms sem luz móvel,
+11,48 ms com luz difusa e 15,09 ms com PBR. O ensaio exclui a apresentação
+na janela e não comprova o perfil de 60 FPS. Para testar a integração,
+defina `PYMTIGER_TEST_GL=1` e execute
+`python -m unittest discover -s tests -p test_aurora_gl.py -v`.
+
 Exemplo de captura isolada. O mapa orienta o movimento. As malhas da cena
 são fornecidas separadamente. A posição (x, y) vira (x, 0.5, y) em 3D.
 
@@ -50,6 +137,11 @@ assert len(rgba) == 160 * 90 * 4
 Os pixels começam na linha inferior. A captura recria recursos e lê pixels
 de volta para a CPU. Reservar esse caminho para imagens e testes.
 
+Ensaio curto na janela Win32 com PBR e painel ativos, sem captura do mouse,
+giro de 0,01 rad por atualização e 100 intervalos desde a abertura. Média
+de 39,87 FPS, p50 de 24,44 ms, p95 de 36,46 ms e p99 de 40,36 ms.
+O p95 excedeu o orçamento de 16,67 ms. Falta executar o percurso completo.
+
 ### Etapas seguintes
 
 | Ordem | Entrega | Critério de aceite |
@@ -62,7 +154,39 @@ de volta para a CPU. Reservar esse caminho para imagens e testes.
 | 7. Editor | Estender o Studio com hierarquia, seleção, transformações, inspetor de materiais, luzes, recursos, animação, desfazer, prévia, depuração e exportação. | Editar, salvar, reabrir e executar uma cena preservando referências e propriedades. |
 | 8. Distribuição | Empacotar biblioteca, shaders, recursos e projeto exportado. Documentar drivers, compatibilidade e migração. | Instalar em ambientes limpos de Windows e Linux, testar OpenGL e CPU e verificar a exportação web nos recursos compatíveis. |
 
+### Etapas 4 a 8 • integração experimental 1.4.0
+
+O [Studio 3D](docs/studio3d.md) compartilha cenas JSON com a prévia Scene3D
+e o exemplo opcional `exemplo_play3d.py`. A Aurora continua no motor original.
+
+- 4. Importação assíncrona glTF/GLB, texturas e UV pelo complemento. Cache por
+  sessão. Falta verificar mapas de relevo e descarregamento individual.
+- 5. Bullet a 120 Hz, caixas, esferas, cápsula e animação Actor. Comparação
+  30/120 para queda livre com contato. Faltam percurso completo, colisão
+  agachada e integração de física 2D no editor.
+- 6. NPC por grade, passos posicionais, música e até 128 partículas.
+  Falta avaliar mixagem em equipamento de áudio real.
+- 7. Editor Tk, hierarquia, inspetor, desfazer, prévia, depuração e JSON.
+  A planta é simplificada e não há edição de ossos.
+- 8. ZIP de jogo, WebGL estático, wheel e sdist. Verificar a publicação
+  separadamente. Testes em `tests/test_studio3d.py`.
+
 ### Medição de desempenho
+
+A malha estática da Aurora usa índices OpenGL de 16 ou 32 bits quando
+economizam espaço. Na cena inicial, os buffers de geometria passaram
+de 1.625.664 para 1.187.428 bytes, incluindo índices. A montagem usa
+um dicionário temporário na CPU. Para comparar os pixels com a
+triangulação anterior, execute a suíte com PYMTIGER_TEST_GL=1
+(tests/test_mesh_buffers.py). A economia de bytes não mede FPS.
+
+Com `renderer.pixels(camera, culling=True)`, a câmera testa caixas de
+até 96 triângulos contra os seis planos de visão. Intervalos adjacentes
+são unidos e reutilizados enquanto a câmera e a projeção permanecem
+iguais. Consulte `renderer.submitted // 3` após o desenho para contar os
+triângulos enviados. Na posição inicial da Aurora a 640 × 400, foram
+11.366 de 16.934. O recurso é opcional porque o custo de testar caixas
+e emitir várias chamadas de desenho pode superar a economia na GPU.
 
 Metas por perfil, ainda sem medição em partida completa. Econômico 30 FPS
 (33,33 ms), equilibrado 60 FPS (16,67 ms), alto desempenho 120 FPS (8,33 ms)

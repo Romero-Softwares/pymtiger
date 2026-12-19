@@ -2,7 +2,7 @@
 import sys
 from functools import lru_cache
 from .ui import Field, Label, Widget, Slider, Switch, RadioButton, TextArea, DatePicker
-from .editing import Editor
+from .editing import Editor, boundaries
 from . import panels
 from .ui import Bar, DisplayText, ImageView, TreeView, FilePicker
 from time import monotonic
@@ -82,6 +82,8 @@ class Window(Editor):
         self.fit = pixel_font.fit if app.pixel_font else fit
         self.session = app.session()
         self.init_editor()
+        self.search = None
+        self.text_drag = None
         self.collapsed = {}
         self.folder = ""
         self.option_index = 0
@@ -99,6 +101,8 @@ class Window(Editor):
         self.window_buttons = [Widget() for _ in range(3)]
         self.window_command = None
         self.focus = self.pressed = self.open = None
+        self._prefix = ""
+        self._prefix_until = 0.0
         self.hover = self.mouse_position = None
         self.scroll = self.cursor = 0
         self.scroll_grab = None
@@ -269,6 +273,30 @@ class Window(Editor):
                 offset = 38
             d.text(x + offset, y + 24, fit(item.title, w - offset - 10, 15), color, 15)
 
+    def text_position(self, key, x, y):
+        from unicodedata import normalize
+        value = self.session.values[self.control(key).key]
+        left, top, _, _ = self.boxes[key]
+        available = x - left - 12
+        offset, size = 0, 16
+        if isinstance(self.control(key), TextArea):
+            offsets = self.line_offsets(key, value)
+            start = self.area_start.get(key, 0)
+            row = min(len(offsets)-1, start + max(0, min(4, (y-top-6)//21)))
+            offset = offsets[row]
+            end = offsets[row+1]-1 if row+1 < len(offsets) else len(value)
+            value, available, size = value[offset:end], x-left-10, 15
+        stops = boundaries(value)
+        lo, hi = 0, len(stops)
+        while lo + 1 < hi:
+            mid = (lo + hi) // 2
+            prefix = normalize("NFC", value[:stops[mid]])
+            if available > 0 and self.fit(prefix, available, size) == prefix:
+                lo = mid
+            else:
+                hi = mid
+        return offset + stops[lo]
+
     def mouse_move(self, x, y):
         self.mouse_position = (x, y)
         if self.scroll_grab is not None:
@@ -278,6 +306,11 @@ class Window(Editor):
                 self.wheel(target-self.scroll)
             return True
         hit = self.hit_test(x, y)
+        if self.text_drag and self.pressed == self.focus == hit == self.text_drag[0]:
+            self.anchor = self.text_drag[1]
+            self.cursor = self.text_position(hit, x, y)
+            self.refresh(reuse=True)
+            return True
         if self.pressed and self.pressed[0] == "f" and isinstance(self.control(self.pressed), Slider):
             self.pick(self.pressed, x, y)
             self.refresh(reuse=not self.session._listeners)
@@ -332,6 +365,7 @@ class Window(Editor):
             if parent and s.values[parent[0].key] != parent[1]:
                 self.open = None
         self.boxes = {}
+        self.area_start = {}
         d = self.frame = Drawing(self.width, self.height, pixel_font=s.app.pixel_font)
         d.reduce_motion = self.reduce_motion
         d.effect(0, 0, self.width, self.height, s.app.effects, fill=BG)
@@ -535,7 +569,9 @@ class Window(Editor):
                                selected - visible // 2))
             y = max(0, min(y + 40, self.height - min(visible, len(choices)) * 38))
             for j, label in enumerate(choices[start:start+visible], start):
-                box(("o", j), x, w, t.disabled if browsing and j == selected else WHITE)
+                box(("o", j), x, w, t.disabled if j == selected else WHITE)
+                if j == selected:
+                    d.rect(x + 2, y + 3, 4, 32, t.accent, 2)
                 d.text(x + 12, y + 24, fit(label or "Selecione", w-24, 15), INK, 15)
                 y += 38
         if self.popup:
@@ -564,6 +600,11 @@ class Window(Editor):
                 d.text(left+10, top+21, fit(tip, width-20, 14), WHITE)
         if s.dialog:
             self.draw_dialog(s.dialog)
+        if self.search:
+            if s.dialog or not self.focus or self.control(self.focus) is not self.search.target:
+                self.search = None
+            else:
+                self.search.draw(self)
         self.update_effects()
         hit = self.hit_test(*self.mouse_position) if self.mouse_position else None
         if hit != self.hover:
@@ -661,6 +702,7 @@ class Window(Editor):
             return
         self.anchor = None
         previous, self.focus = self.focus, key
+        self._prefix = ""
         if previous:
             self.session.emit(self.control(previous), "blur")
         if key:
@@ -678,6 +720,8 @@ class Window(Editor):
         return False
 
     def context_menu(self, x, y):
+        if self.search:
+            return
         if self.session.page.context and not self.session.dialog:
             self.open = self.pressed = None
             self.menu = False
@@ -702,7 +746,11 @@ class Window(Editor):
             s.emit(field, "change", value)
 
     def pointer(self, x, y, size, down):
+        if self.search:
+            self.search.pointer(self, x, y, down)
+            return self.refresh()
         self.mouse_position = (x, y)
+        drag, self.text_drag = self.text_drag, None
         if self.scroll_grab is not None and not down:
             self.scroll_grab = None
             return self.refresh(reuse=True)
@@ -736,6 +784,12 @@ class Window(Editor):
                 self.session.emit(self.control(hit), "press", (x, y))
             if hit is None or hit[0] != "o":
                 self.set_focus(hit)
+                if hit and hit[0] == "f":
+                    field = self.control(hit)
+                    if type(field) in (Field, TextArea) and not field.checkbox and not field.options:
+                        self.anchor = None
+                        self.cursor = self.text_position(hit, x, y)
+                        self.text_drag = hit, self.cursor, self.area_start.get(hit, 0)
                 if self.open is not None and hit != ("f", self.open):
                     self.open = None
         else:
@@ -754,7 +808,12 @@ class Window(Editor):
                     self.edit(target, "Drop", False, isinstance(target, TextArea), value)
                     self.session.emit(target, "drop", value)
             elif hit and hit == pressed:
-                if hit[0] == "f" and isinstance(self.control(hit), (RadioButton, Slider, DatePicker)):
+                if drag and drag[0] == hit:
+                    position = self.text_position(hit, x, y)
+                    self.activate(*hit)
+                    self.cursor = position
+                    self.anchor = drag[1] if drag[1] != self.cursor else None
+                elif hit[0] == "f" and isinstance(self.control(hit), (RadioButton, Slider, DatePicker)):
                     self.pick(hit, x, y)
                 else:
                     self.activate(*hit)
@@ -839,8 +898,40 @@ class Window(Editor):
         key = ("p", index)
         self.set_focus(key if self.enabled(key) else self.menu_key)
 
+    def _choice_key(self, field, name, value):
+        choices = ("", *field.options)
+        pos = choices.index(value)
+        if name in ("Home", "End", "Up", "Down"):
+            self._prefix = ""
+            if name in ("Home", "End"):
+                pos = 1 if name == "Home" else len(choices) - 1
+            else:
+                pos = (pos + (1 if name == "Down" else -1)) % len(choices)
+        elif len(name) == 1 and name.isprintable() and name != " ":
+            now = monotonic()
+            prefix = self._prefix if now < self._prefix_until else ""
+            char = name.casefold()
+            if prefix == char:
+                prefix = ""
+            self._prefix = prefix + char
+            self._prefix_until = now + 0.8
+            start = pos if prefix else pos + 1
+            for offset in range(len(choices)):
+                index = (start + offset) % len(choices)
+                if choices[index].casefold().startswith(self._prefix):
+                    pos = index
+                    break
+        else:
+            return
+        if choices[pos] != value:
+            self.session.values[field.key] = choices[pos]
+            self.session.emit(field, "change", choices[pos])
+
     def key(self, name, shift=False):
         s = self.session
+        if self.search and not s.dialog:
+            self.search.key(self, name, shift)
+            return self.refresh()
         if s.dialog:
             if name in ("Tab", "Left", "Right"):
                 self.focus = ("d", (self.focus[1]+1) % len(s.dialog.buttons))
@@ -906,7 +997,12 @@ class Window(Editor):
             else:
                 f = s.page.fields[i]
                 v = s.values[f.key]
-                if isinstance(f, (Slider, RadioButton, DatePicker)):
+                if isinstance(f, Slider) and name in ("Home", "End"):
+                    limit = str(f.minimum if name == "Home" else f.maximum)
+                    if limit != v:
+                        s.values[f.key] = limit
+                        s.emit(f, "change", limit)
+                elif isinstance(f, (Slider, RadioButton, DatePicker)):
                     if name not in ("Left", "Up", "Right", "Down"):
                         return
                     step = 1 if name in ("Down", "Right") else -1
@@ -932,13 +1028,16 @@ class Window(Editor):
                         self.option_index = (self.option_index + (1 if name == "Down" else -1)) % count
                     elif name in ("Return", " "):
                         self.activate("o", self.option_index)
-                elif f.options and name in ("Up", "Down"):
-                    choices = ("", *f.options)
-                    s.values[f.key] = choices[(choices.index(v) + (1 if name == "Down" else -1)) % len(choices)]
-                    s.emit(f, "change", s.values[f.key])
                 elif f.checkbox or f.options:
                     if name in ("Return", " "):
+                        self._prefix = ""
                         self.activate(kind, i)
+                    elif f.options:
+                        self._choice_key(f, name, v)
+                elif name in ("Ctrl+f", "Ctrl+h") and type(f) in (Field, TextArea):
+                    from .search_panel import SearchPanel
+                    self.text_drag = self.pressed = None
+                    self.search = SearchPanel(self, f, name == "Ctrl+h")
                 elif name == "Return" and s.page.actions and not isinstance(f, TextArea):
                     self.activate("a", 0)
                 else:

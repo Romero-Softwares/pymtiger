@@ -1,5 +1,6 @@
 """Rasterização em pixels físicos sobre o destino BGRA opaco do compositor."""
 from functools import lru_cache
+from itertools import chain
 from math import ceil, floor, hypot, sqrt
 
 
@@ -34,15 +35,22 @@ def _fill(buf, size, box, radius, pixel):
         return
     radius = max(0, min(radius, (right-left)//2, (bottom-top)//2))
     full = pixel * (min(width, right)-max(0, left))
-    for y in range(max(0, top), min(height, bottom)):
+    first, last = max(0, top), min(height, bottom)
+    middle, stop = max(first, top+radius), min(last, bottom-radius)
+    if middle < stop:
+        stride = width*4
+        offset = middle*stride + max(0, left)*4
+        for pos in range(offset, offset+(stop-middle)*stride, stride):
+            buf[pos:pos+len(full)] = full
+    if not radius:
+        return
+    for y in chain(range(first, min(last, middle)), range(max(first, stop), last)):
         row = min(y-top, bottom-1-y)
-        inset = 0
-        if row < radius:
-            inset, edge = _corner(radius, row)
-            for dx, alpha in edge:
-                for x in (left+dx, right-1-dx):
-                    if 0 <= x < width:
-                        _cover(buf, (y*width+x)*4, pixel, alpha)
+        inset, edge = _corner(radius, row)
+        for dx, alpha in edge:
+            for x in (left+dx, right-1-dx):
+                if 0 <= x < width:
+                    _cover(buf, (y*width+x)*4, pixel, alpha)
         start, end = max(0, left+inset), min(width, right-inset)
         if start < end:
             offset = (y*width+start)*4
@@ -155,10 +163,8 @@ def bezier(buf, size, points, color, thickness=1, dash=0):
     line(buf, size, path, color, thickness, dash)
 
 
-def line(buf, size, points, color, thickness=1, dash=0):
-    """União de segmentos com extremidades redondas e fase contínua."""
+def _line_coverage(size, points, thickness, dash):
     width, height = size
-    pixel = _pixel(color)
     reach = thickness/2 + .5
     coverage = {}
     phase = 0
@@ -184,5 +190,55 @@ def line(buf, size, points, color, thickness=1, dash=0):
                 if alpha > coverage.get(offset, 0):
                     coverage[offset] = alpha
         phase += length
-    for offset, alpha in coverage.items():
+    return coverage.items()
+
+
+@lru_cache(maxsize=32)
+def _axis_mask(width, x, y, u, v, thickness, dash):
+    # Coordenadas relativas permitem reutilizar o traço ao mover o cursor.
+    height = ceil(max(y, v) + thickness/2 + .5)
+    if x == u and y < v:
+        return tuple(_vertical_mask(width, x, y, v, thickness, dash))
+    return tuple(_line_coverage((width, height), ((x, y), (u, v)), thickness, dash))
+
+
+def _vertical_mask(width, x, y, end, thickness, dash):
+    # Dentro do segmento a cobertura depende apenas da coluna.
+    reach = thickness/2 + .5
+    columns = [(i, i+.5-x) for i in range(floor(x-reach), ceil(x+reach))]
+    def row(distance):
+        for i, dx in columns:
+            alpha = round(255 * min(1, reach-hypot(dx, distance)))
+            if alpha > 0:
+                yield i*4, alpha
+
+    body = tuple(row(0))
+    for j in range(floor(y-reach), ceil(end+reach)):
+        dy = j+.5-y
+        t = min(end-y, max(0, dy))
+        if dash and t % (2*dash) >= dash:
+            continue
+        offset = j*width*4
+        for delta, alpha in body if dy == t else row(dy-t):
+            yield offset+delta, alpha
+
+
+def line(buf, size, points, color, thickness=1, dash=0):
+    """União de segmentos com extremidades redondas e fase contínua."""
+    pixel = _pixel(color)
+    if len(points) == 2 and 0 < thickness <= 4:
+        (x, y), (u, v) = points
+        width, height = size
+        pad = ceil(thickness/2 + .5)
+        if ((x == u or y == v)
+                and max(abs(u-x), abs(v-y)) <= 1024
+                and pad <= min(x, u) and max(x, u)+pad <= width
+                and pad <= min(y, v) and max(y, v)+pad <= height):
+            left, top = floor(min(x, u))-pad, floor(min(y, v))-pad
+            base = (top*width+left)*4
+            mask = _axis_mask(width, x-left, y-top, u-left, v-top, thickness, dash)
+            for delta, alpha in mask:
+                _cover(buf, base+delta, pixel, alpha)
+            return
+    for offset, alpha in _line_coverage(size, points, thickness, dash):
         _cover(buf, offset, pixel, alpha)

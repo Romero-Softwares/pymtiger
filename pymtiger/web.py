@@ -358,11 +358,31 @@ def render(session, token):
 
 
 class Web:
-    def __init__(self, app):
+    def __init__(self, app, *, max_sessions=256, idle_timeout=3600, require_user=False,
+                 user_db=None, accounts=None):
+        self.accounts = accounts
+        if accounts is not None:
+            if require_user:
+                raise ValueError("Escolha login local ou REMOTE_USER")
+            require_user = True
+        self.user_state = None
+        if user_db is not None and not require_user:
+            raise ValueError("user_db exige require_user=True.")
+        for value in (max_sessions, idle_timeout):
+            if type(value) is not int or value < 1:
+                raise ValueError("Os limites de sessão devem ser inteiros positivos.")
+        if require_user and app.storage:
+            raise ValueError("O arquivo storage é compartilhado entre usuários.")
+        self.max_sessions = max_sessions
+        if user_db is not None:
+            from .user_state import UserState
+            self.user_state = UserState(user_db)
+        self.idle_timeout = idle_timeout
+        self.require_user = require_user
         self.app = app
         self.sessions = OrderedDict()
         self.lock = RLock()
-        self.cookie = "mt_" + token_urlsafe(8)
+        self.cookie = ("__Host-mt_" if accounts is not None else "mt_") + token_urlsafe(8)
 
     def __call__(self, env, start):
         def reply(status, body="", headers=()):
@@ -374,6 +394,13 @@ class Web:
 
         if env["PATH_INFO"] != "/":
             return reply("404 Not Found")
+        user = env.get("REMOTE_USER") if self.require_user else None
+        if self.accounts is not None:
+            if env.get("wsgi.url_scheme") != "https":
+                return reply("403 Forbidden", "HTTPS obrigatório")
+            user = None
+        elif self.require_user and (not isinstance(user, str) or not user.strip()):
+            return reply("403 Forbidden")
         method = env["REQUEST_METHOD"]
         if method not in ("GET", "POST"):
             return reply("405 Method Not Allowed", headers=[("Allow", "GET, POST")])
@@ -388,30 +415,73 @@ class Web:
         except (ValueError, CookieError):
             return reply("400 Bad Request")
 
+        login = self.accounts is not None and method == "POST" and "_login" in data
+        if login:
+            if not sid.startswith("login-") or data["_login"] != [sid]:
+                return reply("403 Forbidden")
+            user = self.accounts.login(data.get("_name", [""])[0], data.get("_password", [""])[0])
+            if not user:
+                return reply("403 Forbidden", 'Acesso negado. <a href="/">Voltar</a>')
+
         with self.lock:
             now = monotonic()
-            while self.sessions and next(iter(self.sessions.values()))[0] < now - 3600:
+            while self.sessions and next(iter(self.sessions.values()))[0] <= now - self.idle_timeout:
                 self.sessions.popitem(last=False)
-            if sid not in self.sessions:
-                if method == "POST":
+            if self.accounts is not None and not login:
+                if sid in self.sessions:
+                    user = self.sessions[sid][3]
+                    if not self.accounts.valid(user):
+                        del self.sessions[sid]
+                if sid not in self.sessions:
+                    if method == "POST":
+                        return reply("403 Forbidden")
+                    challenge = "login-" + token_urlsafe()
+                    return reply("200 OK", '<!doctype html><html lang="pt-BR"><title>Entrar</title>'
+                                 '<form method="post"><label>Conta <input name="_name" required '
+                                 'autocomplete="username"></label><label>Senha <input type="password" '
+                                 'name="_password" autocomplete="current-password" required></label>'
+                                 f'<button name="_login" value="{challenge}">Entrar</button></form></html>',
+                                 [("Set-Cookie", f"{self.cookie}={challenge}; Path=/; Secure; HttpOnly; SameSite=Strict")])
+            if sid not in self.sessions or self.sessions[sid][3] != user:
+                if method == "POST" and not login:
                     return reply("403 Forbidden", "Sessão expirada. Reabra a página.")
-                if len(self.sessions) >= 256:
+                if len(self.sessions) >= self.max_sessions:
                     self.sessions.popitem(last=False)
-                sid = token_urlsafe()
-                self.sessions[sid] = now, self.app.session(), token_urlsafe()
-            _, session, token = self.sessions[sid]
-            self.sessions.move_to_end(sid)
+                sid = ("session-" if login else "") + token_urlsafe()
+                name = user[0] if self.accounts is not None else user
+                session = (self.app.session(user_state=self.user_state, user=name)
+                           if self.user_state else self.app.session())
+                self.sessions[sid] = now, session, token_urlsafe(), user
+                if login:
+                    return reply("303 See Other", headers=[("Location", "/"),
+                                 ("Set-Cookie", f"{self.cookie}={sid}; Path=/; Secure; HttpOnly; SameSite=Strict")])
+            _, session, token, _ = self.sessions[sid]
             if method == "POST":
                 if data.get("_token") != [token]:
                     return reply("403 Forbidden", "Formulário antigo. Reabra a página.")
+                if self.accounts is not None and data.get("_logout") == ["1"]:
+                    del self.sessions[sid]
+                    return reply("303 See Other", headers=[("Location", "/"),
+                                 ("Set-Cookie", f"{self.cookie}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict")])
                 values = {f.key: (f.key in data if f.checkbox else data.get(f.key, [""])[0])
                           for f in session.page.fields}
                 try:
                     session.submit(data.get("_cmd", [""])[0], values)
                 except ValueError:
                     return reply("400 Bad Request")
-                self.sessions[sid] = now, session, token_urlsafe()
+                if self.user_state and session.save_error:
+                    del self.sessions[sid]
+                    return reply("409 Conflict", "Não foi possível salvar. Reabra a página.")
+                self.sessions[sid] = now, session, token_urlsafe(), user
+                self.sessions.move_to_end(sid)
                 return reply("303 See Other", headers=[("Location", "/")])
-            self.sessions[sid] = now, session, token
-            return reply("200 OK", render(session, token),
-                         [("Set-Cookie", f"{self.cookie}={sid}; Path=/; HttpOnly; SameSite=Strict")])
+            self.sessions[sid] = now, session, token, user
+            self.sessions.move_to_end(sid)
+            secure = "; Secure" if env.get("wsgi.url_scheme") == "https" else ""
+            html = render(session, token)
+            if self.accounts is not None:
+                html = html.removesuffix("</html>") + (
+                    f'<form method="post"><input type="hidden" name="_token" value="{token}">'
+                    '<button name="_logout" value="1">Sair</button></form></html>')
+            return reply("200 OK", html,
+                         [("Set-Cookie", f"{self.cookie}={sid}; Path=/; HttpOnly; SameSite=Strict{secure}")])

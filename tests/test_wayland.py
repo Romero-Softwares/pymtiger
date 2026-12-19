@@ -15,6 +15,13 @@ class WaylandTest(unittest.TestCase):
     def setUp(self):
         self.view = Window(App("PyMTiger", Page("Página", (Field("nome", "Nome"),))))
 
+    def test_missing_sdl(self):
+        with patch("pymtiger.wayland.bindings", side_effect=OSError), patch(
+            "pymtiger.wayland_direct.show", return_value="shm"
+        ) as direct:
+            self.assertEqual(show(self.view, once=True), "shm")
+            direct.assert_called_once_with(self.view, once=True)
+
     def test_events(self):
         self.view.set_focus(("f", 0))
         dispatch(self.view, struct.pack("=I8x32s", 0x303, "ação".encode()), None)
@@ -210,4 +217,4 @@ class WaylandTest(unittest.TestCase):
     def test_present(self):
         mode = show(self.view, once=True)
         print("Wayland:", mode)
-        self.assertIn(mode, ("accelerated", "software"))
+        self.assertIn(mode, ("accelerated", "software", "shm"))

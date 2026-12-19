@@ -1,5 +1,6 @@
 """Lista de desenho em coordenadas locais, sem dependência de janela."""
 from dataclasses import dataclass
+from functools import cached_property
 from math import isfinite
 from .borders import check_border
 from .colors import mix
@@ -10,6 +11,14 @@ from .icons import draw_icon
 class Command:
     operation: str
     args: tuple
+
+
+class _Polyline(tuple):
+    """Pares imutáveis da curva atual, reutilizados entre quadros."""
+
+    @cached_property
+    def svg_points(self):
+        return " ".join(f"{x:g},{y:g}" for x, y in self)
 
 
 class Drawing:
@@ -204,7 +213,9 @@ class Drawing:
         self.add("bezier", points, color, thickness, dashed)
 
     def line(self, points, color, thickness=1, dashed=False):
-        self.add("line", tuple((x, y) for x, y in points), color, thickness, dashed)
+        if not isinstance(points, _Polyline):
+            points = tuple((x, y) for x, y in points)
+        self.add("line", points, color, thickness, dashed)
 
     def segment(self, x1, y1, x2, y2, color, thickness=1, dashed=False):
         self.add("segment", x1, y1, x2, y2, color, thickness, dashed)

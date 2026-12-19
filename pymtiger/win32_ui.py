@@ -84,6 +84,7 @@ bind(gdi, "SetWindowExtEx", I, P, I, I, P)
 bind(gdi, "SetViewportExtEx", I, P, I, I, P)
 bind(gdi, "DeleteDC", I, P)
 bind(gdi, "BitBlt", I, P, I, I, I, I, P, I, I, w.DWORD)
+bind(gdi, "StretchDIBits", I, P, I, I, I, I, I, I, I, I, P, P, w.UINT, w.DWORD)
 bind(gdi, "SelectObject", P, P, P)
 bind(gdi, "DeleteObject", I, P)
 bind(gdi, "CreateFontW", P, *([I] * 13), S)
@@ -137,6 +138,14 @@ def fit_text(text, width, size, weight=600, family="Segoe UI"):
 
 
 class Surface:
+    def plot_bgra(self, x, y, width, height, data):
+        if width <= 0 or height <= 0 or not isinstance(data, bytes) or len(data) != width*height*4:
+            raise ValueError("Quadro de curva inválido")
+        source = (I * 10)(40, width, height, (32 << 16) | 1)
+        if gdi.StretchDIBits(self.dc, x, y, width, height, 0, 0, width, height,
+                             data, source, 0, 0xCC0020) == -1:
+            raise c.WinError()
+
     def __init__(self, dc, bits, size, dpi=96):
         self.scale = dpi / 96
         self.bits, self.size = bits, size
@@ -328,16 +337,33 @@ def mouse_point(lp, dpi):
     return tuple((c.c_short(v).value * 96 + 47) // dpi for v in (lp, lp >> 16))
 
 
+class _PanelBitmap:
+    """DIB desmarcado do DC entre pinturas, com vida limitada ao cache."""
+    def __init__(self, handle, bits):
+        from weakref import finalize
+        self.handle = handle
+        self.bits = bits
+        finalize(self, gdi.DeleteObject, handle)
+
+
 def draw_region(target, frame, bounds, dpi=96, surface_factory=Surface):
     left, top, right, bottom = bounds
     width, height = right-left, bottom-top
     if width <= 0 or height <= 0:
         return
+    cache = getattr(frame, "static_pixels", None)
+    reusable = getattr(frame, "reuse_bitmap", False) and cache is not None
+    saved = cache.pop("bitmap", None) if reusable else None
     dc = gdi.CreateCompatibleDC(target)
-    # BITMAPINFOHEADER com altura negativa para linhas de cima para baixo.
-    header = (I * 10)(40, width, -height, (32 << 16) | 1)
-    bits = P()
-    bitmap = gdi.CreateDIBSection(dc, header, 0, c.byref(bits), None, 0)
+    if saved and cache.get("key", ())[:2] == (bounds, dpi):
+        gdi.GdiFlush()
+        bitmap, bits = saved.handle, saved.bits
+    else:
+        saved = None
+        # BITMAPINFOHEADER com altura negativa para linhas de cima para baixo.
+        header = (I * 10)(40, width, -height, (32 << 16) | 1)
+        bits = P()
+        bitmap = gdi.CreateDIBSection(dc, header, 0, c.byref(bits), None, 0)
     old = gdi.SelectObject(dc, bitmap)
     surface = None
     try:
@@ -356,15 +382,26 @@ def draw_region(target, frame, bounds, dpi=96, surface_factory=Surface):
         from .gpu_frame import pixels
         background = frame.commands and frame.commands[0].operation == "framebuffer"
         if background:
-            from .software_window import region
-            accelerated = region(frame, bounds, dpi/96)
+            args = frame.commands[0].args
+            if len(args) == 6 and args[5] == "BGRA":
+                logical_w, logical_h, sw, sh, data, _ = args
+                if sw <= 0 or sh <= 0 or not isinstance(data, bytes) or len(data) != sw*sh*4:
+                    raise ValueError("Framebuffer BGRA inválido")
+                # Altura positiva preserva a ordem de linhas do OpenGL.
+                source = (I * 10)(40, sw, sh, (32 << 16) | 1)
+                if not gdi.StretchDIBits(dc, 0, 0, logical_w, logical_h, 0, 0,
+                                       sw, sh, data, source, 0, 0xCC0020):
+                    raise c.WinError()
+                accelerated = None
+            else:
+                from .software_window import region
+                accelerated = region(frame, bounds, dpi/96)
         else:
             accelerated = pixels(frame, bounds, dpi/96) if surface_factory is Surface else None
         if accelerated:
             c.memmove(bits, accelerated, len(accelerated))
         commands = frame.commands[1:] if background else (() if accelerated else frame.commands)
         # Guarda apenas o fundo anterior ao primeiro efeito interativo da janela.
-        cache = getattr(frame, "static_pixels", None)
         start = 0
         if commands and cache is not None:
             split = frame.dynamic_start
@@ -374,6 +411,8 @@ def draw_region(target, frame, bounds, dpi=96, surface_factory=Surface):
                 start = split
             else:
                 cache.clear()
+                if saved:
+                    c.memset(bits, 0, width*height*4)
 
         def operations():
             cut = split if commands and cache is not None else len(commands)
@@ -404,9 +443,13 @@ def draw_region(target, frame, bounds, dpi=96, surface_factory=Surface):
             raise c.WinError()
         if not gdi.BitBlt(target, left, top, width, height, dc, 0, 0, 0xCC0020):
             raise c.WinError()
+        if reusable and "key" in cache:
+            saved = saved or _PanelBitmap(bitmap, bits)
+            cache["bitmap"] = saved
     finally:
         gdi.SelectObject(dc, old)
-        gdi.DeleteObject(bitmap)
+        if saved is None:
+            gdi.DeleteObject(bitmap)
         gdi.DeleteDC(dc)
         for font in surface.fonts.values() if surface else ():
             gdi.DeleteObject(font)
@@ -600,7 +643,7 @@ def _show(view, surface_factory):
                     from .uia import Tree
                     if accessibility is None:
                         accessibility = Tree(hwnd)
-                    accessibility.update(view, dpi)
+                    accessibility.update(view, dpi, announce=False)
                     return accessibility.result(wp, lp)
             if view.titlebar:
                 if msg == 0x83:  # WM_NCCALCSIZE
@@ -631,6 +674,9 @@ def _show(view, surface_factory):
                         not view.reduce_motion or getattr(view, "refining", False)):
                     timer_running = bool(user.SetTimer(hwnd, 4, getattr(view, "frame_ms", 33), None))
                 paint(hwnd, displayed, dpi=dpi, surface_factory=surface_factory)
+                monitor = getattr(view, "frame_monitor", None)
+                if monitor is not None:
+                    monitor.present(displayed, monotonic(), view.playing)
                 return 0
             if msg == 0x0318:  # WM_PRINTCLIENT
                 paint(hwnd, displayed, wp, dpi, surface_factory)
@@ -669,7 +715,7 @@ def _show(view, surface_factory):
                     transition = None
             elif accessibility and msg == 0x803F:
                 accessibility.focus(view, wp)
-            elif accessibility and msg == 3:
+            elif accessibility and (msg in (3, 7) or (msg == 8 and not hasattr(view, "release_controls"))):
                 accessibility.update(view, dpi)
                 return user.DefWindowProcW(hwnd, msg, wp, lp)
             elif msg == 0x02E0:  # WM_DPICHANGED
@@ -738,7 +784,7 @@ def _show(view, surface_factory):
                 view.set_control(key, msg == 256)
             elif msg == 258 and hasattr(view, "control_keys") and chr(wp).lower() in view.control_keys:
                 return 0
-            elif msg == 256 and wp in b"ACXVZY" and user.GetKeyState(17) & 0x8000:
+            elif msg == 256 and wp in b"ACXVZYDLIUFH" and user.GetKeyState(17) & 0x8000:
                 from .editing import Editor
                 from .ui import Field, TextArea
                 field = view.control(view.focus) if view.focus else None
@@ -748,7 +794,8 @@ def _show(view, surface_factory):
                     Editor.clipboard = clipboard_text(hwnd) or ""
                     if not Editor.clipboard:
                         return 0
-                selected = editing and view.anchor is not None and view.anchor != view.cursor
+                editor = getattr(view, "search", None) or view
+                selected = editing and editor.anchor is not None and editor.anchor != editor.cursor
                 view.key("Ctrl+" + chr(wp).lower())
                 if selected and wp in (67, 88):
                     clipboard_text(hwnd, Editor.clipboard)

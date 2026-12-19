@@ -1,5 +1,8 @@
 """Janela X11 com bindings mínimos para as bibliotecas do sistema."""
 import ctypes as c
+import shutil
+import subprocess
+from functools import lru_cache
 from contextlib import ExitStack
 from select import select
 from time import monotonic
@@ -99,10 +102,45 @@ def input_context(x, display, window, resources):
     return ic
 
 
+@lru_cache(maxsize=1)
+def keysym_converter():
+    try:
+        convert = c.CDLL("libxkbcommon.so.0").xkb_keysym_to_utf32
+    except (OSError, AttributeError):
+        return None
+    convert.argtypes, convert.restype = [U], U
+    return convert
+
+
+def xclip(text=None):
+    reading = text is None
+    try:
+        result = subprocess.run(
+            ["xclip", "-selection", "clipboard", "-target", "UTF8_STRING",
+             "-out" if reading else "-in"],
+            input=b"" if reading else text.encode("utf8"),
+            stdout=subprocess.PIPE if reading else subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, timeout=1, check=True)
+        if reading:
+            return result.stdout.decode("utf8")
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        return None
+
+
 def lookup_text(x, ic, event):
     buf = c.create_string_buffer(64)
     if not ic:
-        n = x.XLookupString(c.byref(event), buf, len(buf), None, None)
+        symbol = L()
+        n = x.XLookupString(c.byref(event), buf, len(buf), c.byref(symbol), None)
+        key = symbol.value
+        if 0x01000100 <= key <= 0x0110FFFF:
+            code = key & 0xFFFFFF
+            return "" if 0xD800 <= code <= 0xDFFF else chr(code)
+        if key > 255:
+            convert = keysym_converter()
+            code = convert(key) if convert else 0
+            if code:
+                return chr(code)
         return buf.raw[:n].decode("latin1")
     status, symbol = I(), L()
     for _ in range(2):
@@ -244,6 +282,8 @@ def run(board, tick=None, *, view=None):
                 cursors[name] = x.XCreateFontCursor(display, code)
                 resources.callback(x.XFreeCursor, display, cursors[name])
         ic = input_context(x, display, window, resources) if form else None
+        if form and shutil.which("xclip"):
+            view.system_copy = view.system_paste = xclip
         if ic:
             mask |= 1 << 21  # FocusChangeMask
         x.XSelectInput(display, window, mask)
@@ -279,7 +319,7 @@ def run(board, tick=None, *, view=None):
                     name = (x.XKeysymToString(symbol) or b"").decode()
                     if form:
                         text = lookup_text(x, ic, event)
-                        if event.input.state & 4 and name.lower() in ("a", "c", "x", "v", "y", "z"):
+                        if event.input.state & 4 and name.lower() in tuple("acxvzydliufh"):
                             name = "Ctrl+" + name.lower()
                         elif text and text.isprintable():
                             for char in text[:-1]:

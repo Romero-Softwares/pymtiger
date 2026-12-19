@@ -18,6 +18,9 @@ from .ui import Slider, DatePicker, ProgressBar, TextArea
 
 
 def text_field(view):
+    panel = getattr(view, "search", None)
+    if panel:
+        return panel.fields[panel.index] if panel.index < 2 else None
     key = view.focus
     if not key or key[0] != "f" or view.session.dialog or view.popup or not view.enabled(key):
         return None
@@ -30,7 +33,8 @@ def shortcut(view, key, shift):
     field = text_field(view)
     if field is None:
         return
-    selected = view.anchor is not None and view.anchor != view.cursor
+    editor = getattr(view, "search", None) or view
+    selected = editor.anchor is not None and editor.anchor != editor.cursor
     if key == "Ctrl+v":
         try:
             result = subprocess.run(["wl-paste", "--no-newline", "--type", "text"],
@@ -92,6 +96,7 @@ class TextInput:
         self.delete = (0, 0)
 
     def update(self, view, external):
+        view = getattr(view, "search", None) or view
         value = view.session.values[self.field.key]
         state = value, view.cursor, view.anchor
         if state == self.context:
@@ -112,6 +117,8 @@ class TextInput:
         self.context = None
         self.deferred = False
         view.preedit = ""
+        if getattr(view, "search", None):
+            view.search.preedit = ""
         if self.field is not None and self.entered:
             self.send(self.id, 2)
             self.commit()
@@ -174,8 +181,9 @@ class TextInput:
             serial, = struct.unpack("=I", body)
             if (self.field is not None and self.field is text_field(view)
                     and (self.serial-serial) % 2**32 <= (self.serial-self.first_serial) % 2**32):
-                view.preedit = self.preedit
-                self.apply(view)
+                editor = getattr(view, "search", None) or view
+                editor.preedit = self.preedit
+                self.apply(editor)
                 self.deferred = serial != self.serial
                 if not self.deferred and self.field is text_field(view):
                     self.update(view, False)
@@ -196,11 +204,14 @@ class Wire:
         self.pending = bytearray()
         self.fds = []
         self.free = []
+        self._available = set()
         self.next_id = 4
 
     def allocate(self):
         if self.free:
-            return self.free.pop()
+            target = self.free.pop()
+            self._available.remove(target)
+            return target
         self.next_id += 1
         return self.next_id - 1
 
@@ -233,8 +244,13 @@ class Wire:
             if target == 1:
                 if opcode == 0:
                     raise RuntimeError(body[12:].rstrip(b"\0").decode(errors="replace"))
+                if opcode != 1 or len(body) != 4:
+                    raise ValueError("Evento wl_display inválido")
                 released, = struct.unpack("=I", body)
+                if released >= self.next_id or released in self._available:
+                    raise ValueError("Identificador Wayland inválido ou já liberado")
                 if released >= 4:
+                    self._available.add(released)
                     self.free.append(released)
             else:
                 yield target, opcode, body
@@ -327,19 +343,24 @@ class Keyboard:
         return min(timeout, self.deadline - now)
 
     def event(self, view, opcode, args):
+        if opcode == 2:
+            self.held = None
+            if self.compose:
+                self.api.xkb_compose_state_reset(self.compose)
+            if hasattr(view, "release_controls"):
+                view.release_controls()
+            return
         if opcode == 5:
-            self.rate, self.delay = min(args[0], 100), args[1] / 1000
+            self.rate, self.delay = max(0, min(args[0], 100)), args[1] / 1000
             self.held = None
             return
-        if opcode in (2, 4) or (opcode == 3 and (args[3] or
+        if opcode == 4 or (opcode == 3 and (args[3] or
                 (self.held and self.held[0] == args[2]))):
             self.held = None
         if not self.state:
             return
         api = self.api
-        if opcode == 2 and self.compose:
-            api.xkb_compose_state_reset(self.compose)
-        elif opcode == 4:
+        if opcode == 4:
             api.xkb_state_update_mask(self.state, *args[1:4], 0, 0, args[4])
         elif opcode == 3 and args[3]:
             symbol = api.xkb_state_key_get_one_sym(self.state, args[2]+8)
@@ -355,7 +376,11 @@ class Keyboard:
                 if composed is not None:
                     field = text_field(view)
                     if composed and field is not None:
-                        view.edit(field, "Drop", False, isinstance(field, TextArea), composed)
+                        if getattr(view, "search", None):
+                            for char in composed:
+                                view.key(char)
+                        else:
+                            view.edit(field, "Drop", False, isinstance(field, TextArea), composed)
                         view.refresh()
                     return
             if key.isprintable():
@@ -647,8 +672,8 @@ def show(view, *, once=False):
                         send(seat, 2, touch_id)
                     elif not args[0] & 4:
                         touch.event(view, 4, b"")
-                    if not args[0] & 2:
-                        keyboard.held = None
+                    if not args[0] & 2 and keys is not None:
+                        keyboard.event(view, 2, ())
                     if args[0] & 1 and pointer is None:
                         pointer = wire.allocate()
                         send(seat, 0, pointer)

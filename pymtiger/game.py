@@ -1,8 +1,35 @@
 """Jogos 2D com desenho e eventos da janela nativa."""
+from collections import deque
+from math import ceil
 from time import monotonic
 
 from .drawing import Drawing
 from .native_ui import CanvasWindow, show_window
+
+
+class FrameMonitor:
+    """Intervalos em ms entre pinturas de quadros distintos durante a partida."""
+
+    def __init__(self, capacity=600):
+        self.intervals = deque(maxlen=capacity)
+        self.last = self.frame = None
+
+    def present(self, frame, now, playing):
+        if not playing:
+            self.last = self.frame = None
+            return
+        if frame is self.frame:
+            return
+        if self.last is not None and now > self.last:
+            self.intervals.append((now-self.last)*1000)
+        self.last, self.frame = now, frame
+
+    def summary(self):
+        times = sorted(self.intervals)
+        if not times:
+            return {}
+        stats = {f"p{p}": times[ceil(p*len(times)/100)-1] for p in (50, 95, 99)}
+        return dict(stats, fps=1000*len(times)/sum(times))
 
 
 class GameWindow(CanvasWindow):

@@ -6,14 +6,23 @@ from .svg import render
 
 
 class Desktop:
-    def __init__(self, board):
+    def __init__(self, board, *, curves=None):
+        self.curves = curves
         self.board = board
         self.focus = None
         self.pressed = None
         self.refresh()
 
     def refresh(self):
-        base = self.base = self.board.drawing()
+        if self.curves is None:
+            base = self.base = self.board.drawing()
+        else:
+            from .plot import _native_curves
+            token = _native_curves.set(self.curves)
+            try:
+                base = self.base = self.board.drawing()
+            finally:
+                _native_curves.reset(token)
         theme = self.board.theme
         self.width = base.width
         self.buttons = {}

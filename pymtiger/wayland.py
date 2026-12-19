@@ -46,14 +46,15 @@ def dispatch(view, data, api):
             view.key(char)
     elif kind == 0x300:
         sym, mod = struct.unpack_from("=iH", data, 20)
-        if mod & 0xc0 and 0 <= sym < 128 and sym in b"acxvyz":
+        if mod & 0xc0 and 0 <= sym < 128 and sym in b"acxvyzfh":
             if sym == ord("v"):
                 ptr = api.SDL_GetClipboardText()
                 try:
                     Editor.clipboard = c.string_at(ptr).decode("utf8", "replace") if ptr else ""
                 finally:
                     api.SDL_free(ptr)
-            selected = view.anchor is not None and view.anchor != view.cursor
+            editor = getattr(view, "search", None) or view
+            selected = editor.anchor is not None and editor.anchor != editor.cursor
             view.key("Ctrl+" + chr(sym))
             if selected and sym in b"cx":
                 api.SDL_SetClipboardText(Editor.clipboard.encode())
@@ -76,9 +77,13 @@ def dispatch(view, data, api):
 def show(view, *, once=False):
     try:
         api = bindings()
+    except OSError:
+        from .wayland_direct import show as direct_show
+        return direct_show(view, once=once)
+    try:
         libs = (None, *render_bindings())
     except OSError as exc:
-        raise RuntimeError("Wayland requer SDL2, Cairo e librsvg no Linux") from exc
+        raise RuntimeError("Renderização Wayland requer Cairo e librsvg no Linux") from exc
 
     def check(value):
         if value is None or value < 0:

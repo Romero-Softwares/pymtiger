@@ -126,10 +126,10 @@ class Renderer:
         if error:
             raise RuntimeError(f"OpenGL: erro {error:#x}")
 
-    def read(self, width, height):
+    def read(self, width, height, *, bgra=False):
         buf = c.create_string_buffer(width*height*4)
         self.bind("glReadPixels", None, I, I, I, I, U, U, P)(
-            0, 0, width, height, 0x1908, 0x1401, buf)
+            0, 0, width, height, 0x80E1 if bgra else 0x1908, 0x1401, buf)
         if self.error():
             raise RuntimeError("Falha ao ler pixels OpenGL")
         return buf.raw

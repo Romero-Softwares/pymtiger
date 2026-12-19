@@ -599,6 +599,8 @@ class MessageBox(Dialog):
 class Session:
     def __init__(self, app):
         self.app = app
+        self._save_state = app.save if app.storage else None
+        self.save_error = False
         self.dialog = None
         self._pending = None
         self.toast = ""
@@ -678,10 +680,11 @@ class Session:
             self.values[f.key] = value
 
     def _accept(self, state, result):
-        if self.app.storage and (not isinstance(result, Dialog) or isinstance(result, MessageBox)):
+        if self._save_state and (not isinstance(result, Dialog) or isinstance(result, MessageBox)):
             try:
-                self.app.save(state)
+                self._save_state(state)
             except (TypeError, ValueError, OSError) as exc:
+                self.save_error = True
                 self.error = True
                 self.message = f"Falha ao salvar dados: {exc}"
                 return
@@ -696,6 +699,7 @@ class Session:
             self.reset()
 
     def submit(self, command, data):
+        self.save_error = False
         if self.dialog:
             dialog = self.dialog
             if command not in {f"d{i}" for i in range(len(dialog.buttons))}:
@@ -832,9 +836,13 @@ class App:
         finally:
             path.unlink(missing_ok=True)
 
-    def session(self):
+    def session(self, *, user_state=None, user=None):
         import json
         session = Session(self)
+        if user_state is not None:
+            if self.storage or not isinstance(user, str) or not user.strip():
+                raise ValueError("Persistência por conta exige uma identidade e banco exclusivo.")
+            user_state.bind(session, user)
         if self.storage and self.storage.exists():
             session.state = json.loads(self.storage.read_text(encoding="utf8"))
             session.reset()
@@ -842,9 +850,11 @@ class App:
             self.setup(session)
         return session
 
-    def wsgi(self):
+    def wsgi(self, *, max_sessions=256, idle_timeout=3600, require_user=False, user_db=None,
+             accounts=None):
         from .web import Web
-        return Web(self)
+        return Web(self, max_sessions=max_sessions, idle_timeout=idle_timeout,
+                   require_user=require_user, user_db=user_db, accounts=accounts)
 
     def open_window(self):
         """Inicia uma sessão desktop independente."""

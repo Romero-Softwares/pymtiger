@@ -3,6 +3,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Lock
 from pathlib import Path
 from secrets import token_urlsafe
+from select import select
 from time import monotonic
 import webbrowser
 
@@ -109,6 +110,10 @@ class Dashboard:
                 tile = Drawing(360, 250)
                 tile.append(widget.svg(t, key=i))
             frame.group(x, y, tile)
+            if hasattr(tile, "probe_start"):
+                if not hasattr(frame, "probe_lengths"):
+                    frame.probe_lengths = []
+                frame.probe_lengths.append(len(tile.commands) - tile.probe_start)
         frame.border(0, 0, width, height, self.border)
         return frame
 
@@ -149,7 +154,7 @@ class Dashboard:
                 f'<div id="connection" role="status" style="color:{t.text}"></div>'
                 f'{svg}</body></html>')
 
-    def server(self, tick=None):
+    def server(self, tick=None, *, port=0):
         board = self
         token = token_urlsafe()
         last = monotonic()
@@ -157,6 +162,12 @@ class Dashboard:
 
         class Handler(BaseHTTPRequestHandler):
             timeout = 10
+
+            def handle(self):
+                # Navegadores podem abrir conexões antecipadas e nunca usá-las.
+                # Depois do primeiro byte, mantenha o timeout normal do HTTP.
+                if select([self.connection], [], [], self.timeout)[0]:
+                    super().handle()
 
             def do_GET(self):
                 nonlocal last
@@ -197,9 +208,12 @@ class Dashboard:
                         return
                 self.send_error(404)
 
-        return ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        return ThreadingHTTPServer(("127.0.0.1", port), Handler)
 
-    def run(self, tick=None, *, backend="browser"):
+    def run(self, tick=None, *, backend="browser", port=0, open_browser=True):
+        if backend == "pc-gl":
+            from .qt import run_gl
+            return run_gl(self, tick)
         if backend in ("pc", "qt"):
             from .qt import run
             return run(self, tick)
@@ -207,11 +221,12 @@ class Dashboard:
             from .x11 import run
             return run(self, tick)
         if backend != "browser":
-            raise ValueError("Use browser, pc ou x11")
-        with self.server(tick) as server:
+            raise ValueError("Use browser, pc, pc-gl ou x11")
+        with self.server(tick, port=port) as server:
             url = f"http://127.0.0.1:{server.server_port}/"
             print(url, flush=True)
-            webbrowser.open(url)
+            if open_browser:
+                webbrowser.open(url)
             try:
                 server.serve_forever()
             except KeyboardInterrupt:

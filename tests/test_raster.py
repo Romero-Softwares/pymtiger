@@ -6,6 +6,26 @@ from pymtiger.drawing import Drawing
 
 
 class RasterTests(unittest.TestCase):
+    def test_vertical_mask_matches_general_path(self):
+        for x in (4, 4.125, 4.5, 4.999):
+            for thickness in (0.5, 1.25, 4):
+                for dash in (0, 6.25):
+                    points = [(x, 4.75), (x, 28.125)]
+                    actual = bytearray(bytes(range(256))*16)
+                    expected = actual.copy()
+                    raster.line(actual, (32, 32), points, "#abcdef", thickness, dash)
+                    raster.line(expected, (32, 32), points + [points[-1]], "#abcdef", thickness, dash)
+                    self.assertEqual(actual, expected)
+
+    def test_moving_fractional_cursor_matches_uncached_path(self):
+        for shift in (0, 4, 13, 27):
+            points = [(shift+3.75, 26.25), (shift+3.75, 4.5)]
+            actual = bytearray(32*32*4)
+            expected = actual.copy()
+            raster.line(actual, (32, 32), points, "#abcdef", 1.25, 6.25)
+            raster.line(expected, (32, 32), points + [points[-1]], "#abcdef", 1.25, 6.25)
+            self.assertEqual(actual, expected)
+
     def test_ellipse_coverage(self):
         buf = bytearray(20*20*4)
         raster.ellipse(buf, (20, 20), 10, 10, 9, 5, "#ffffff")

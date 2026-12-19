@@ -5,14 +5,14 @@ backend-path = ["."]
 
 [project]
 name = "pymtiger"
-version = "1.3.0"
+version = "1.4.0"
 authors = [{name = "MTD Softwares"}]
-license = "MIT"
+license = "GPL-3.0-only"
 license-files = ["LICENSE"]
 description = "Interfaces web e desktop, gráficos vetoriais, cenas 3D e supervisão industrial em Python"
 requires-python = ">=3.10"
 readme = "README.md"
-keywords = ["gui", "desktop", "widgets", "dashboard", "svg"]
+keywords = ["gui", "desktop", "widgets", "dashboard", "svg", "plotting", "real-time", "data-visualization", "telemetry", "opengl", "3d", "gráficos", "telemetria"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Developers",
@@ -23,5 +23,7 @@ classifiers = [
 ]
 
 [project.urls]
+Documentation = "https://github.com/Romero-Softwares/pymtiger/blob/main/docs/api.md"
+Changelog = "https://github.com/Romero-Softwares/pymtiger/releases"
 Repository = "https://github.com/Romero-Softwares/pymtiger"
 Issues = "https://github.com/Romero-Softwares/pymtiger/issues"

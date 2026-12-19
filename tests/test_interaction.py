@@ -1,7 +1,7 @@
 import unittest
 
 from pymtiger.native_ui import Window
-from pymtiger.ui import Action, App, Field, Page
+from pymtiger.ui import Action, App, Field, Page, Slider
 from pymtiger.web import render
 
 
@@ -55,6 +55,41 @@ class InteractionTests(unittest.TestCase):
         v.set_enabled(self.button, True)
         v.key("Return")
         self.assertEqual(len(self.calls), 1)
+
+    def test_choice_keyboard(self):
+        field = Field("city", "Cidade", ("Belém", "Brasília", "Curitiba"))
+        view = Window(App("Demo", Page("A", (field,))))
+        view.set_focus(("f", 0))
+        view.key("Return")
+        from unittest.mock import patch
+        with patch("pymtiger.native_ui.monotonic", return_value=10) as clock:
+            view.key("B")
+            self.assertEqual(view.session.values["city"], "Belém")
+            view.key("r")
+            self.assertEqual(view.session.values["city"], "Brasília")
+            clock.return_value = 11
+            view.key("b")
+            self.assertEqual(view.session.values["city"], "Belém")
+            view.key("b")
+            self.assertEqual(view.session.values["city"], "Brasília")
+        view.key("End")
+        self.assertEqual(view.session.values["city"], "Curitiba")
+        view.key("Home")
+        self.assertEqual(view.session.values["city"], "Belém")
+        view.key("Up")
+        self.assertEqual(view.session.values["city"], "")
+
+    def test_slider_keyboard_limits(self):
+        slider = Slider("n", "N", minimum=-10, maximum=20, step=5)
+        view = Window(App("Demo", Page("A", (slider,))))
+        view.set_focus(("f", 0))
+        view.key("End")
+        self.assertEqual(view.session.values["n"], "20")
+        view.key("Home")
+        self.assertEqual(view.session.values["n"], "-10")
+        view.set_enabled(slider, False)
+        view.key("End")
+        self.assertEqual(view.session.values["n"], "-10")
 
     def test_web(self):
         s = self.app.session()

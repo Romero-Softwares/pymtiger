@@ -3,6 +3,8 @@ from html import escape
 from functools import lru_cache
 from math import cos, radians, sin
 
+from .drawing import _Polyline
+
 
 @lru_cache(maxsize=1)
 def _lens_texture():
@@ -55,9 +57,13 @@ class SVG:
     def raw_svg(self, fragment):
         self.parts.append(fragment)
 
-    def framebuffer(self, width, height, w, h, data):
+    def framebuffer(self, width, height, w, h, data, order="RGBA"):
         from base64 import b64encode
         from .png import png
+        if order == "BGRA":
+            data = bytearray(data)
+            data[0::4], data[2::4] = data[2::4], data[0::4]
+            data = bytes(data)
         encoded = b64encode(png(w, h, data)).decode("ascii")
         self.parts.append(f'<image xmlns:xlink="http://www.w3.org/1999/xlink" '
                           f'width="{width}" height="{height}" preserveAspectRatio="none" '
@@ -214,7 +220,8 @@ class SVG:
                           f'stroke-linejoin="round"/>')
 
     def line(self, points, color, thickness, dashed):
-        coords = " ".join(f"{x:g},{y:g}" for x, y in points)
+        coords = (points.svg_points if isinstance(points, _Polyline)
+                  else " ".join(f"{x:g},{y:g}" for x, y in points))
         dash = ' stroke-dasharray="5 5"' if dashed else ""
         self.parts.append(f'<polyline points="{coords}" fill="none" stroke="{escape(color)}" '
                           f'stroke-width="{thickness}" stroke-linejoin="round"{dash}/>')

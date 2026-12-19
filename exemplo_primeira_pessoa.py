@@ -4,7 +4,16 @@ from math import cos, exp, hypot, pi, sin
 from exemplo_aurora_cenario import station, station_faces
 from pymtiger.drawing import Command
 from pymtiger.first_person import Camera
-from pymtiger.game import GameWindow
+from pymtiger.game import FrameMonitor, GameWindow
+
+
+# Rugosidade e fração metálica por acabamento. Luzes preservam a cor emissiva.
+MATERIALS = {
+    "#35455c": (.38, .15), "#485b74": (.32, .15),
+    "#617888": (.36, .85), "#839dac": (.28, .9), "#839ba8": (.31, .8),
+    "#c16c27": (.35, .9), "#ffb638": (.27, .85), "#adc4cc": (.22, .05),
+    "#70e0e6": (-1, 0), "#e2ffff": (-1, 0), "#fff5ac": (-1, 0),
+}
 
 
 MAP = (
@@ -22,8 +31,10 @@ MAP = (
 
 class Game(GameWindow):
     renderer = None
+    bgra = False
 
     def run_gl(self):
+        import sys
         from pymtiger.game_gl import mesh_session
         from warnings import warn
 
@@ -33,11 +44,13 @@ class Game(GameWindow):
             nonlocal started
             started = True
             self.renderer = renderer
+            self.bgra = sys.platform == "win32"
             self.refresh()
             return self.run()
 
         try:
-            return mesh_session(station_faces(self.camera), (self.width, self.height), play)
+            return mesh_session(station_faces(self.camera), (self.width, self.height), play,
+                                materials=MATERIALS)
         except (RuntimeError, OSError) as error:
             if started:
                 raise
@@ -45,6 +58,7 @@ class Game(GameWindow):
             return self.run()
         finally:
             self.renderer = None
+            self.bgra = False
 
     playing = False
     fast_polygons = True
@@ -52,7 +66,11 @@ class Game(GameWindow):
     capture_mouse = True
     control_keys = frozenset(("w", "a", "s", "d", "up", "down", "left", "right", "q", "e"))
 
-    def __init__(self):
+    def __init__(self, *, lighting=False, pbr=False, reflections=True, stats=False):
+        self.lighting = lighting or pbr
+        self.pbr = pbr
+        self.reflections = reflections
+        self.frame_monitor = FrameMonitor() if stats else None
         self.reset()
         super().__init__("PyMTiger   /   Estação Aurora", 960, 600)
 
@@ -156,8 +174,11 @@ class Game(GameWindow):
         scale = min(w / 960, h / 600)
         if self.renderer is not None:
             try:
-                pixels = self.renderer.pixels(cam)
-                frame.commands.append(Command("framebuffer", (w, h, *self.renderer.size, pixels)))
+                light = (cam.x, cam.y, .72, 3.2) if self.lighting else None
+                pixels = self.renderer.pixels(cam, light=light, pbr=self.pbr,
+                                              reflections=self.reflections, bgra=self.bgra)
+                args = (w, h, *self.renderer.size, pixels)
+                frame.commands.append(Command("framebuffer", args + (("BGRA",) if self.bgra else ())))
             except (RuntimeError, OSError) as error:
                 from warnings import warn
                 self.renderer = None
@@ -167,6 +188,14 @@ class Game(GameWindow):
         frame.circle(w/2, mid, 4*scale, "#112033")
         frame.circle(w/2, mid, 2*scale, "#ffffff")
         self.minimap(frame, scale)
+        if self.frame_monitor:
+            stats = self.frame_monitor.summary()
+            if stats:
+                frame.rect(w-210*scale, 12*scale, 198*scale, 58*scale, "#091523", 8*scale)
+                for i, line in enumerate(("{fps:.1f} FPS   p50 {p50:.1f} ms",
+                                          "p95 {p95:.1f}   p99 {p99:.1f} ms")):
+                    frame.text(w-111*scale, (35+21*i)*scale, line.format(**stats),
+                               "#61e6df", max(1, round(14*scale)), "middle")
         label = "Portal alcançado!    R para jogar de novo" if self.won else "Encontre o portal dourado"
         frame.rect(w/2-190*scale, 18*scale, 380*scale, 44*scale, "#091523", 10*scale)
         frame.text(w/2, 46*scale, label, "#ffcf62", max(1, round(17*scale)), "middle")
@@ -191,8 +220,14 @@ if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser()
     parser.add_argument("--gl", action="store_true", help="Usar malhas 3D e OpenGL")
-    game = Game()
-    if parser.parse_args().gl:
+    parser.add_argument("--light", action="store_true", help="Luz móvel com a câmera")
+    parser.add_argument("--pbr", action="store_true", help="Luz móvel com materiais PBR")
+    parser.add_argument("--no-reflections", action="store_true", help="Desligar reflexo do piso")
+    parser.add_argument("--stats", action="store_true", help="FPS e percentis no Windows")
+    options = parser.parse_args()
+    game = Game(lighting=options.light, pbr=options.pbr,
+                reflections=not options.no_reflections, stats=options.stats)
+    if options.gl or options.light or options.pbr or options.no_reflections:
         game.run_gl()
     else:
         game.run()

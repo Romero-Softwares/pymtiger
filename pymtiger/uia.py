@@ -13,13 +13,16 @@ UNKNOWN, SIMPLE, FRAGMENT, ROOT = [UUID(value).bytes_le for value in (
     "f7063da8-8359-439c-9297-bbc5299a7d87", "620ce2a5-ab8f-40a9-86cb-de3c75599b58")]
 LIVE = {}
 FOCUS = 0x8000 + 63
+FOCUS_CHANGED = 20005
 uia, ole = functions()
+uia.UiaRaiseAutomationEvent.argtypes = (P, I)
 uia.UiaReturnRawElementProvider.argtypes = (P, w.WPARAM, w.LPARAM, P)
 uia.UiaReturnRawElementProvider.restype = c.c_ssize_t
 ole.SafeArrayCreateVector.argtypes = (c.c_ushort, I, c.c_ulong)
 ole.SafeArrayCreateVector.restype = P
 ole.SafeArrayPutElement.argtypes = (P, c.POINTER(I), P)
 user = c.WinDLL("user32")
+user.GetFocus.restype = P
 user.ClientToScreen.argtypes = (P, c.POINTER(w.POINT))
 user.PostMessageW.argtypes = (P, w.UINT, w.WPARAM, w.LPARAM)
 
@@ -172,28 +175,45 @@ class Provider:
         return self.give(path, out)
 
 
+def items(view):
+    if hasattr(view, "accessible_items"):
+        yield from view.accessible_items()
+        return
+    for path, (name, role, state) in snapshot(view).items():
+        _, kind, index = path.rsplit("_", 2)
+        key = kind, int(index)
+        yield path, name, role[1], state, view.boxes[key], key
+
+
 class Tree:
     def __init__(self, hwnd):
         self.hwnd = hwnd
         self.providers = {}
         self.nodes = {}
 
-    def update(self, view, dpi):
+    def update(self, view, dpi, *, announce=True):
+        previous = next((p for p, node in self.nodes.items() if node[2] & 4096), None)
+        active = user.GetFocus() == self.hwnd
+        current = None
         origin = w.POINT()
         user.ClientToScreen(self.hwnd, c.byref(origin))
         scale = dpi/96
         nodes = {"": (view.session.app.title, "application", 256 | (1 << 25),
                       (origin.x, origin.y, view.width*scale, view.height*scale), None)}
-        for path, (name, role, state) in snapshot(view).items():
-            _, kind, index = path.rsplit("_", 2)
-            key = kind, int(index)
-            x, y, width, height = view.boxes[key]
+        for path, name, role, state, bounds, key in items(view):
+            if not active:
+                state &= ~4096
+            elif state & 4096:
+                current = path
+            x, y, width, height = bounds
             box = origin.x+x*scale, origin.y+y*scale, width*scale, height*scale
-            nodes[path] = name, role[1], state, box, key
+            nodes[path] = name, role, state, box, key
         for path in nodes:
             if path not in self.providers:
                 self.providers[path] = Provider(self, path, len(self.providers)+1)
         self.nodes = nodes
+        if announce and current and current != previous and uia.UiaClientsAreListening():
+            uia.UiaRaiseAutomationEvent(self.providers[current].interfaces[SIMPLE], FOCUS_CHANGED)
 
     def result(self, wp, lp):
         return uia.UiaReturnRawElementProvider(self.hwnd, wp, lp,
@@ -201,7 +221,12 @@ class Tree:
 
     def focus(self, view, number):
         for path, node in self.nodes.items():
-            if self.providers[path].number == number and node[4] and view.enabled(node[4]):
+            if self.providers[path].number != number or node[4] is None:
+                continue
+            if hasattr(view, "focus_item"):
+                view.focus_item(node[4])
+                return
+            if view.enabled(node[4]):
                 view.set_focus(node[4])
                 view.refresh()
                 return

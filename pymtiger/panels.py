@@ -88,11 +88,8 @@ def paint(view, key, field, label, x, y, w, fit):
         if view.enabled(key):
             d.circle(x+14+amount, y+19, 9, t.accent)
     elif isinstance(field, TextArea):
-        start = 0
-        if view.focus == key:
-            start = max(0, value[:view.cursor].count("\n")-4)
-            value = view.visible_editor(value, w-20, 15)
-        for i, line in enumerate(value.split("\n")[start:start+5]):
+        view.area_start[key], lines = view.area_lines(key, value, w-20, 15)
+        for i, line in enumerate(lines):
             d.text(x+10, y+21+i*21, fit(line, w-20, 15), t.ink, 15, weight=400)
     else:
         if isinstance(field, DatePicker):

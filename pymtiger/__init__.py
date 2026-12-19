@@ -19,9 +19,10 @@ from .dashboard import Dashboard
 from . import gradient as _gradient_module
 from .core import DARK, LIGHT, VIOLET, Signal, Theme, gradient
 from .widgets import Instrument, Gauge, Metric, Tank, Trend, ICONS, Histogram, Sparkline
+from .plot import LivePlot, PlotRange
 
 __all__ = ["Border", "Panel", "Button", "Icon", "Icon3D", "ICON_GROUPS", "ICON_NAMES", "Picture", "Drawing", "Command", "Slides", "Dashboard", "Instrument", "DARK", "LIGHT", "VIOLET", "Signal", "Theme", "gradient",
-           "Gauge", "Metric", "Tank", "Trend", "ICONS", "Toggle",
+           "Gauge", "Metric", "Tank", "Trend", "ICONS", "Toggle", "LivePlot", "PlotRange",
            "MovingAverage", "RunningStats", "Histogram", "Sparkline",
            "AnalyzedTelemetry", "SampleArchive", "read_samples", "write_samples",
            "Bloom", "LiquidGlass", "PointerGloss", "Glass", "Gloss", "Glow", "Metal", "Reflection", "Gradient", "InnerShadow", "Shimmer", "Material3D",

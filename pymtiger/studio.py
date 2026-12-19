@@ -85,27 +85,83 @@ _EDITOR = """<!doctype html><html lang="pt-BR"><meta charset=utf-8>
 <title>PyMTiger | Editor</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-body{background:#10151e;color:#edf4ff;font:16px system-ui;margin:4vw}
+body{background:#10151e;color:#edf4ff;font:14px system-ui;margin:clamp(8px,2vw,20px)}
 header,article{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
 button,input,select{font:inherit;background:#233244;color:inherit;border:1px solid #567;
-border-radius:7px;padding:10px}button{cursor:pointer}button:hover,:focus-visible{outline:3px solid #51dfc3}
+border-radius:7px;padding:7px}button{cursor:pointer}button:hover,:focus-visible{outline:3px solid #51dfc3}
 #save{color:#10151e;background:#51dfc3;font-weight:bold}
-main{display:grid;gap:16px;margin:24px 0;overflow:auto}article{background:#192431;padding:12px;border-radius:12px}
-img{width:100%}h1{font-weight:500}output{display:block;margin-top:16px}
+main{display:grid;gap:12px;margin:12px 0;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr))}
+article{background:#192431;padding:8px;border-radius:12px;gap:6px;min-width:0;max-width:304px}
+article button{font-size:13px;padding:6px}
+img{width:100%;min-width:0;height:auto}h1{font-size:22px;font-weight:500;margin:0 0 12px}output{display:block;margin-top:16px}
+button:disabled{opacity:.5;cursor:default}input,select{max-width:100%;box-sizing:border-box}
+article.active{box-shadow:inset 0 0 0 2px #51dfc3}
+body.preview header,body.preview article button,body.preview output{display:none}
+body.preview article{box-shadow:none}
 </style><h1>PyMTiger · Editor de painéis</h1>
 <header><input id="title" aria-label="Título" value="Operação">
-<label>Colunas <input type=number min=1 max=6 value=2 id="cols"></label>
+<label>Colunas <input type=number required min=1 max=6 value=2 id="cols"></label>
 <select aria-label="Instrumento e sinal" id="pick">OPTIONS</select>
 <button id="add">Adicionar</button><button id="save">Salvar JSON</button>
 <label>Abrir JSON <input id="load" type=file accept=".json"></label></header>
+<header>
+<button id="undo">Desfazer</button><button id="redo">Refazer</button>
+<button id="replace">Aplicar ao selecionado</button><button id="copy">Duplicar</button>
+</header>
+<button id="preview" aria-pressed="false">Prévia</button>
 <output role=status aria-atomic="true"></output><main aria-label="Instrumentos do painel"></main>
 <script>
 const $=id=>document.getElementById(id), grid=document.querySelector('main'),
 statusLine=document.querySelector('output'), choices=Array.from($('pick').options)
-let items=[],drag
+let items=[],drag,selected=-1
+const past=[],future=[]
+function snapshot(){
+ return {title:$('title').value,columns:+$('cols').value,items:items.slice(),selected}
+}
+let current=snapshot()
+function commit(index,message){
+ past.push(current)
+ if(past.length>100)past.shift()
+ future.length=0
+ selected=index
+ current=snapshot()
+ draw(document.activeElement?.matches('input')?null:index,message)
+}
+function restore(from,to){
+ if(!from.length)return
+ to.push(current)
+ current=from.pop()
+ items=current.items.slice()
+ $('title').value=current.title
+ $('cols').value=current.columns
+ selected=current.selected
+ draw(selected)
+}
+$('undo').onclick=()=>restore(past,future)
+$('redo').onclick=()=>restore(future,past)
+document.addEventListener('keydown',e=>{
+ if(!(e.ctrlKey||e.metaKey)||e.target.matches('input,select')||document.body.classList.contains('preview'))return
+ const key=e.key.toLowerCase()
+ if(key==='z'||key==='y'){
+  e.preventDefault()
+  $(key==='y'||e.shiftKey?'redo':'undo').click()
+ }
+})
+$('preview').onclick=()=>{
+ const on=document.body.classList.toggle('preview')
+ $('preview').setAttribute('aria-pressed',String(on))
+ $('preview').textContent=on?'Voltar à edição':'Prévia'
+ document.querySelector('h1').textContent=on?current.title:'PyMTiger · Editor de painéis'
+ draw()
+}
 function draw(focus,message=''){
+ $('undo').disabled=!past.length
+ $('redo').disabled=!future.length
+ $('copy').disabled=$('replace').disabled=selected<0
+ const preview=document.body.classList.contains('preview')
  grid.replaceChildren()
- grid.style.gridTemplateColumns='repeat('+Math.min(6,Math.max(1,+$('cols').value||1))+',minmax(220px,1fr))'
+ const columns=Math.min(6,Math.max(1,+$('cols').value||1))
+ grid.style.maxWidth=(columns*320+(columns-1)*12)+'px'
  items.forEach((option,i)=>{
   const card=document.createElement('article'),img=new Image()
   img.src='data:image/svg+xml;base64,'+option.dataset.img
@@ -113,6 +169,17 @@ function draw(focus,message=''){
   const label=option.text+', posição '+(i+1)+' de '+items.length
   card.setAttribute('aria-label',label)
   card.append(img)
+  if(preview){grid.append(card);return}
+  card.classList.toggle('active',i===selected)
+  const select=document.createElement('button')
+  select.textContent=i===selected?'Selecionado':'Selecionar'
+  select.setAttribute('aria-pressed',String(i===selected))
+  select.onclick=img.onclick=()=>{
+   current.selected=selected=i
+   $('pick').selectedIndex=choices.indexOf(option)
+   draw(i)
+  }
+  card.append(select)
   card.draggable=true
   card.ondragstart=e=>{drag=i;e.dataTransfer.setData('text/plain',String(i))}
   card.ondragend=()=>drag=undefined
@@ -128,16 +195,37 @@ function draw(focus,message=''){
   }
   grid.append(card)
  })
- statusLine.textContent=message+items.length+' instrumentos · Arraste ou use os botões para reordenar.'
+ statusLine.textContent=message+(items.length===0 ? 'Nenhum instrumento. Escolha um instrumento e clique em Adicionar.'
+  : items.length===1 ? '1 instrumento'
+  : items.length+' instrumentos · Arraste ou use os botões para reordenar.')
  if(focus!=null)(grid.children[focus]?.querySelector('button:enabled')||$('add')).focus()
 }
 function move(i,j){
+ if(i===j)return
  const [item]=items.splice(i,1)
  if(j!==null)items.splice(j,0,item)
- draw(j??Math.min(i,items.length-1),item.text+(j===null?' removido. ':' movido para a posição '+(j+1)+'. '))
+ commit(j??Math.min(i,items.length-1),item.text+(j===null?' removido. ':' movido para a posição '+(j+1)+'. '))
 }
-$('add').onclick=()=>{if($('pick').selectedIndex>=0)items.push(choices[$('pick').selectedIndex]);draw()}
-$('cols').oninput=()=>draw()
+$('add').onclick=()=>{
+ if($('pick').selectedIndex<0)return
+ items.push(choices[$('pick').selectedIndex])
+ commit(items.length-1)
+}
+$('copy').onclick=()=>{
+ items.splice(selected+1,0,items[selected])
+ commit(selected+1,'Instrumento duplicado. ')
+}
+$('replace').onclick=()=>{
+ const option=choices[$('pick').selectedIndex]
+ if(!option||items[selected]===option)return
+ items[selected]=option
+ commit(selected,'Instrumento atualizado. ')
+}
+$('title').onchange=()=>{if(current.title!==$('title').value)commit(selected)}
+$('cols').onchange=()=>{
+ if(!$('cols').checkValidity())$('cols').value=current.columns
+ else if(current.columns!==+$('cols').value)commit(selected)
+}
 $('save').onclick=()=>{
  if(!$('cols').reportValidity()||!+$('cols').value)return
  const a=document.createElement('a')
@@ -148,10 +236,13 @@ $('save').onclick=()=>{
 $('load').onchange=async e=>{
  try{
  const data=JSON.parse(await e.target.files[0].text())
- const next=data.items.map(([k,s])=>choices.find(o=>{const [a,b]=JSON.parse(o.value);return a===k&&b===s}))
+ if(typeof data.title!=='string'||!Array.isArray(data.items))throw Error()
+ const lookup=new Map(choices.map(o=>[JSON.stringify(JSON.parse(o.value)),o]))
+ const next=data.items.map(pair=>lookup.get(JSON.stringify(pair)))
  if(next.includes(undefined)||!Number.isInteger(data.columns)||data.columns<1||data.columns>6)throw Error()
- items=next;$('title').value=data.title;$('cols').value=data.columns;draw()
+ items=next;$('title').value=data.title;$('cols').value=data.columns;commit(next.length?0:-1)
  }catch{statusLine.textContent='Arquivo inválido ou instrumento indisponível.'}
+ finally{e.target.value=''}
 }
 draw()
 </script></html>"""

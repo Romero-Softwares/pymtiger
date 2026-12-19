@@ -2,6 +2,7 @@
 from time import monotonic
 
 from .desktop import Desktop
+from .controls import Toggle
 from .drawing import Drawing
 from .native_ui import CanvasWindow, show_window
 from .process import Selector
@@ -11,7 +12,7 @@ class Window(CanvasWindow):
     frame_ms = 100
 
     def __init__(self, board, tick=None, *, layered_controls=False, surface_factory=None,
-                 client_size=False, frame_ms=None):
+                 client_size=False, frame_ms=None, curves=None):
         self.layered_controls = layered_controls
         self.surface_factory = surface_factory
         self.client_size = client_size
@@ -19,7 +20,9 @@ class Window(CanvasWindow):
             if not isinstance(frame_ms, int) or frame_ms < 1:
                 raise ValueError("Intervalo inválido")
             self.frame_ms = frame_ms
-        self.panel = Desktop(board)
+        self.panel = Desktop(board, curves=curves)
+        self._plot_pixels = {}
+        self._last_tiles = ()
         self.tick = tick
         self.deadline = monotonic() + 1
         self.offset = 0
@@ -38,6 +41,11 @@ class Window(CanvasWindow):
         background = getattr(base, "_background", None)
         if background is None:
             self.frame.commands.extend(panel.frame.flattened(0, -self.offset))
+            lengths = getattr(base, "probe_lengths", None)
+            if lengths and not panel.board.border and not panel.board.effects:
+                self._cache_plots(lengths)
+            else:
+                self._plot_pixels.clear()
         else:
             from .effects import Shimmer
             frame = self.frame
@@ -72,6 +80,37 @@ class Window(CanvasWindow):
                 self.frame.shimmer_strip(*cmd.args)
         self.shimmer = self.shimmer or bool(self.tick)
 
+    def _cache_plots(self, lengths):
+        # Os cartões da grade não se sobrepõem. Durante o deslocamento,
+        # preserve o fundo e componha as curvas junto com os cursores.
+        frame = self.frame
+        starts = []
+        for i, cmd in enumerate(frame.commands):
+            if cmd.operation == "plot_bgra":
+                starts.append(i + 1)
+            elif cmd.operation not in ("rect", "text", "line", "segment"):
+                self._plot_pixels.clear()
+                return
+        if len(starts) != len(lengths):
+            self._plot_pixels.clear()
+            return
+        static, probes = [], []
+        tiles = tuple(frame.commands[i - 1].args[-1] for i in starts)
+        moving = len(tiles) == len(self._last_tiles) and any(
+            current is not previous for current, previous in zip(tiles, self._last_tiles))
+        self._last_tiles = tiles
+        pos = 0
+        for start, count in zip(starts, lengths):
+            cut = start - 1 if moving else start
+            static.extend(frame.commands[pos:cut])
+            pos = start + count
+            probes.extend(frame.commands[cut:pos])
+        static.extend(frame.commands[pos:])
+        frame.dynamic_start = len(static)
+        frame.static_pixels = self._plot_pixels
+        frame.reuse_bitmap = True
+        frame.commands[:] = static + probes
+
     def invalidate(self, bounds=None):
         """Solicita repintura de (esquerda, topo, direita, base) em unidades lógicas."""
         if bounds is not None:
@@ -86,6 +125,35 @@ class Window(CanvasWindow):
     def wheel(self, delta):
         self.offset += delta * 48
         self.refresh()
+
+    def accessible_label(self, label):
+        action = self.panel.board.actions[label]
+        if isinstance(action, Toggle):
+            return f"{label}, {action.state_text}"
+        if isinstance(action, Selector):
+            return f"{label}, {action.value}"
+        return label
+
+    def accessible_items(self):
+        if hasattr(self.panel.board, "_color_field"):
+            return
+        for label, (x, y, width) in self.panel.buttons.items():
+            y -= self.offset
+            state = (1 << 8) | (1 << 11)
+            if label == self.panel.focus:
+                state |= 1 << 12
+            if y < self.height and y + 38 > 0 and x < self.width:
+                state |= 1 << 25
+            action = self.panel.board.actions[label]
+            role = "check box" if isinstance(action, Toggle) else "push button"
+            yield "panel/" + label, self.accessible_label(label), role, state, (x, y, width, 38), label
+
+    def focus_item(self, label):
+        if label in self.panel.buttons:
+            self.panel.focus = label
+            y = self.panel.buttons[label][1]
+            self.offset = min(y, max(self.offset, y + 38 - self.height))
+            self.refresh()
 
     def pointer(self, x, y, size, down):
         panel = self.panel
@@ -129,4 +197,13 @@ def edit_color(board, field="accent"):
 
 
 def run(board, tick):
-    return show_window(Window(board, tick))
+    return show_window(Window(board, tick, client_size=True))
+
+
+def run_gl(board, tick):
+    import sys
+    if sys.platform != "win32":
+        raise RuntimeError("O painel pc-gl requer Windows")
+    from .plot_gl import PanelCurves, plot_session
+    return plot_session((320, 136), lambda renderer: show_window(
+        Window(board, tick, client_size=True, curves=PanelCurves(renderer))))

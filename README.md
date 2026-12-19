@@ -1,10 +1,29 @@
 # PyMTiger
 
-<img src="https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v1.3.0/pymtiger/assets/pymtiger.png" width="96" alt="Tigre da PyMTiger">
+Copyright (c) 2026 MTD Softwares. A partir da versão 1.4.0, a PyMTiger
+é distribuída sob a [GNU General Public License, versão 3](https://github.com/Romero-Softwares/pymtiger/blob/v1.4.0/LICENSE)
+(`GPL-3.0-only`). A versão 1.3.0 permanece sob a licença MIT.
+
+<img src="https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v1.4.0/pymtiger/assets/pymtiger.png" width="96" alt="Tigre da PyMTiger">
 
 Crie interfaces para Windows, Linux e navegador local com controles desenhados
 pela PyMTiger. A biblioteca também inclui gráficos vetoriais, cenas 3D e painéis
 de telemetria. Use Python 3.10 ou superior.
+
+Instale pelo [PyPI](https://pypi.org/project/pymtiger/) com
+`python -m pip install --upgrade pymtiger`. O pacote base usa apenas a biblioteca padrão.
+Para explorar gráficos de sinais, zoom e cursores sincronizados, baixe o
+[código-fonte](https://github.com/Romero-Softwares/pymtiger/releases/tag/v1.4.0)
+e execute `python exemplo_sinais.py`.
+
+### Studio 3D experimental
+
+Na pasta do código-fonte, execute `python -m pymtiger.studio3d` com Tkinter.
+Para a prévia jogável e o jogo exportado, instale o complemento com
+`python -m pip install panda3d-gltf==1.3.0`. O editor abre uma cena de
+demonstração. Use **Aplicar** após editar e **Prévia 3D** para salvar e jogar.
+O botão **WebGL** gera uma página estática dos volumes sem o complemento.
+Consulte o [guia de cenas e distribuição](https://github.com/Romero-Softwares/pymtiger/blob/v1.4.0/docs/studio3d.md).
 
 ### Primeira pessoa — Estação Aurora
 
@@ -33,15 +52,15 @@ e a perda de energia nas colisões, sem rotação ou efeito lateral.
 
 Execute `python exemplo_efeitos.py` para ver os efeitos em movimento.
 
-## Versão 1.3.0
+## Versão 1.4.0
 
-Instale com `python -m pip install pymtiger==1.3.0`. Crie um painel com
+Instale com `python -m pip install pymtiger==1.4.0`. Crie um painel com
 `python -m pymtiger new oficina`. Entre na pasta e execute `python app.py`.
 Abra `editor.html` para compor o painel, salve `painel.json` ao lado do app e reinicie.
 O segundo modelo está em `python -m pymtiger new cena --template 3d`.
 
-Consulte o [guia de migração e integrações](https://github.com/Romero-Softwares/pymtiger/blob/v1.3.0/docs/v1.md)
-e a [referência de API](https://github.com/Romero-Softwares/pymtiger/blob/v1.3.0/docs/api.md)
+Consulte o [guia de migração e integrações](https://github.com/Romero-Softwares/pymtiger/blob/v1.4.0/docs/v1.md)
+e a [referência de API](https://github.com/Romero-Softwares/pymtiger/blob/v1.4.0/docs/api.md)
 para coleta, alertas, relatórios, análise, extensões e renderização física opcional.
 
 ## Coleta e visualização
@@ -325,6 +344,12 @@ para ativar o cabeçalho interno e a navegação lateral. Abaixo de 720 px, o bo
 quando as páginas não cabem na altura disponível. Use Tab e Enter para abrir,
 setas para navegar e Esc para fechar. Sem `sidebar=True`, o layout anterior é mantido.
 
+Nas listas de opções de `Field` no desktop, digite o início do nome para
+selecionar uma opção. Após 0,8 s de pausa começa outra busca. Repita a
+inicial para percorrer as correspondências. Home e End selecionam a primeira
+e a última opção. Use ↑ na primeira para limpar. A seleção muda imediatamente,
+inclusive com a lista aberta. Em `Slider`, Home e End levam ao mínimo e ao máximo.
+
 No Windows, `sidebar=True` integra os botões de minimizar, maximizar ou restaurar
 e fechar ao cabeçalho desenhado pela PyMTiger. Arraste o título para mover a
 janela ou dê um clique duplo para maximizar ou restaurar. As bordas permitem
@@ -477,8 +502,12 @@ python exemplo_universal.py --web --port 8000
 O primeiro modo usa controles desenhados pela PyMTiger com `Drawing`.
 No Windows a janela usa Win32 e GDI. No Linux requer X11, Cairo e librsvg
 2.46 ou superior. Use Tab e Shift+Tab para navegar, setas para escolher
-opções e Page Up ou Page Down para rolar. A edição de texto é básica,
-sem seleção ou área de transferência. No X11 a entrada usa Latin-1.
+opções e Page Up ou Page Down para rolar. Use Shift+setas para selecionar
+e Ctrl+A/C/X/V para selecionar tudo, copiar, recortar e colar. Campos simples
+de uma linha também aceitam arraste. No X11, a entrada usa UTF-8 com XIM.
+Sem XIM, há suporte a símbolos Unicode diretos e, com libxkbcommon, a
+outros alfabetos. Instale `xclip` para trocar texto com outros aplicativos
+no X11. Sem ele, a área de transferência é interna ao processo.
 Em outros sistemas use a versão web. Feche a janela
 antes de executar o segundo comando de demonstração no mesmo terminal.
 
@@ -543,7 +572,256 @@ O servidor local usa formulários HTML e cookies, sem JavaScript.
 `app.wsgi()` cria o aplicativo WSGI. As sessões em memória expiram após
 uma hora de inatividade, com limite de 256 por processo. Reiniciar perde os
 dados. Abas do mesmo navegador compartilham a sessão. Esta prévia é para
-uso local, sem autenticação ou armazenamento permanente.
+uso local ou redes internas controladas. O login é opcional no WSGI com HTTPS.
+
+### Contas locais com a biblioteca padrão
+
+Cadastre cada conta uma vez em um processo administrativo separado, com
+permissões restritas sobre os arquivos SQLite e seus diretórios.
+
+```python
+from getpass import getpass
+from pymtiger.accounts import Accounts
+
+accounts = Accounts("contas.sqlite3")
+accounts.set_password("ana", getpass("Senha de 15 a 1024 caracteres: "))
+```
+
+No processo WSGI use `application = app.wsgi(accounts=Accounts("contas.sqlite3"), user_db="dados.sqlite3")`.
+Esse modo exige HTTPS indicado pelo servidor confiável em `wsgi.url_scheme`.
+Use um processo para as sessões em memória. O estado salvo por usuário
+permanece após reinício. A senha usa PBKDF2-HMAC-SHA256 com sal individual
+e 600 mil iterações. Cinco falhas bloqueiam a conta por cinco minutos.
+Limite também requisições no servidor frontal para controlar o custo de CPU.
+Trocar a senha ou chamar `accounts.revoke("ana")` invalida as sessões na
+próxima requisição. Sair encerra apenas a sessão atual.
+
+### Gráficos sincronizados e edição
+
+Execute `python exemplo_sinais.py` para explorar duas séries ou
+`python -S exemplo_sinais.py --medir` para medir sem pacotes externos.
+Para manter um endereço previsível na IDE, execute
+`python exemplo_sinais.py --porta 51501 --sem-navegador` e abra
+`http://127.0.0.1:51501/` enquanto o processo estiver ativo.
+O botão **Pico FFT** usa `plot.spectral_peak(10000, interpolate=True)` na entrada simulada
+a 10 kHz. Remove a média e aplica a janela Hann. A resolução é de
+10000/N Hz para N amostras visíveis. Trechos curtos podem não resolver
+a frequência do sinal. A API exige uma potência de dois sem lacunas.
+A interpolação opcional usa três pontos da mesma FFT para estimar frequência
+e amplitude de um tom isolado entre bins. Ela preserva o pico discreto junto
+a DC e Nyquist e não aumenta a resolução entre tons próximos.
+
+#### Inspeção offline
+
+Execute `python exemplo_sinais.py --exportar sinais.html` e abra o arquivo no
+navegador. Arraste sobre uma curva para ampliar todos os canais e clique para
+ler a mesma amostra em cada canal. Desfazer e Refazer percorrem as vistas.
+
+`from pymtiger.scope import scope_html` disponibiliza `scope_html(a, b)` para
+dois ou mais sinais ou `scope_html(a)` para um canal. O HTML contém os dados
+da interseção dos intervalos visíveis na escala fixa de cada canal. Pause a
+aquisição durante a captura. O tamanho cresce com o número de amostras.
+Durante o zoom, o WebGL reutiliza os vértices e localiza por busca binária
+o primeiro trecho visível entre as lacunas. Sem contexto WebGL, o navegador
+desenha via Canvas 2D, preservando os extremos por coluna e as lacunas.
+Se o navegador restaurar o contexto, o painel tenta recriar os recursos
+WebGL e redesenha o intervalo atual sem redefinir o cursor.
+Execute `python exemplo_sinais.py --exportar sinais.html` e abra o arquivo local.
+Arraste para selecionar um intervalo, use a roda para ampliar junto ao ponteiro
+e as setas horizontais para deslocar a janela. Cada canal mostra a contagem
+válida, mínimo, máximo, média e RMS, ignorando lacunas. **Exportar CSV** salva
+apenas a janela visível com campos vazios nas lacunas. Com `scope_html(a, b, rate=10000)`,
+a taxa comum em Hz habilita a coluna de tempo (índice dividido pela taxa)
+e o intervalo de tempo entre a primeira e a última amostra.
+
+```python
+from pymtiger import LivePlot, PlotRange
+
+view = PlotRange()
+plot = LivePlot("Entrada", "V", -1, 1, capacity=65536, view=view)
+plot.extend([0, 1, 0, -1] * 1024)
+view.select(0, 4096)
+freq, amplitude = max(plot.spectrum(1000), key=lambda item: item[1])
+view.zoom(2)
+view.pan(100)
+view.probe(2148)
+svg = plot.svg()
+```
+
+Ao mover o cursor com `view.probe()`, a LivePlot reutiliza os pontos de cada
+trecho contínuo e sua representação em SVG. O texto das coordenadas só é
+gerado na primeira exportação da curva. Uma mudança no intervalo visível
+ou na escala vertical substitui o cache no próximo desenho. Lacunas continuam
+separando os trechos, sem linhas entre amostras desconectadas.
+
+Para obter quadros da curva e do cursor em memória, use OpenGL 3.3 com
+WGL no Windows ou GLX no Linux. O painel nativo e o SVG continuam independentes
+desse recurso. A sessão não desenha títulos, eixos ou legendas.
+
+```python
+from pymtiger.plot_gl import plot_session
+
+def capturar(renderer):
+    inicial = renderer.pixels(plot)
+    plot.view.probe(plot.count - 1)
+    return inicial, renderer.pixels(plot)
+
+quadros = plot_session((1024, 384), capturar)
+```
+
+Use o renderizador apenas dentro da função de captura. Cada quadro contém
+bytes RGBA (ou BGRA com `bgra=True`), começando pela linha inferior.
+A largura define a resolução do envelope. Mover o cursor reutiliza o buffer
+de vértices da sessão. Execute `python -m tools.benchmark_plot_gl` para medir
+o tempo de atualização do cursor e leitura do quadro após aquecimento.
+
+No Windows com OpenGL 3.3, execute `python exemplo_sinais.py --pc-gl` ou use
+`board.run(backend="pc-gl")`. Cada LivePlot usa uma área de 320 × 136 pixels.
+O painel mantém uma cópia BGRA por curva e desenha cursor, textos e controles
+com GDI. Mover o cursor reutiliza essa cópia. Alterar dados visíveis, escala
+ou tema exige nova leitura da GPU. Para usar apenas o desenho nativo,
+selecione `backend="pc"`.
+
+No PowerShell, defina `$env:PYMTIGER_UIA='1'` antes de iniciar o painel
+para expor os controles e as mudanças de foco ao Windows UI Automation.
+Use Tab e Shift+Tab para navegar e Enter para ativar o controle selecionado.
+Os nomes incluem o estado das chaves e o valor dos seletores.
+
+Execute `python -m tools.benchmark_plot_fps` para medir o movimento do cursor
+e a leitura de quadros RGBA de 1024 × 384 com 1.048.576 amostras.
+A opção `--compare` requer NumPy, PyQtGraph e PySide6 no ambiente de medição.
+O teste compara OpenGL com pintura Qt em QImage, com redução por extremos,
+e usa a mediana de cinco lotes de 50 quadros após aquecimento.
+A taxa mede a geração de imagens em memória, sem apresentação no monitor.
+
+No Windows, `python -m tools.benchmark_panel_fps` abre o exemplo de sinais
+com dois gráficos e controles, move o cursor compartilhado e repinta toda
+a área cliente. Mantenha a janela visível e sem redimensionar até o fechamento
+automático. Após 20 intervalos de aquecimento, são medidos 150 intervalos
+entre pinturas, com FPS médio, mediana e percentil 95 do tempo por quadro.
+O modo padrão usa `pc-gl` com curvas em cache e aguarda o GDI. Use `--cpu`
+para medir `pc` e acrescente `--dwm` a qualquer modo para aguardar o compositor.
+A taxa inclui a atualização do painel com dados estáticos. Ela não mede
+aquisição contínua nem confirma quantos quadros o monitor físico exibiu.
+
+Acrescente `--pan` para deslocar a janela de 8.192 amostras pelo histórico
+de 65.536 posições, na ida e na volta, com o cursor no centro. A taxa conta
+atualizações completas da janela. Nesse modo, o Qt recorta as curvas pela
+faixa visível e informa separadamente as pinturas adicionais dos gráficos.
+O tempo dessas pinturas entra na medição. Para comparar, execute também
+`python -m tools.benchmark_panel_fps --pan --qt`.
+
+Para medir o zoom sincronizado, use `python -m tools.benchmark_panel_fps --zoom`
+e repita com `--qt`. A janela percorre de 8.192 a 65.536 amostras e volta
+à escala inicial em 150 quadros. O Qt ajusta a redução por picos à escala.
+Use `--dwm` nas duas execuções para aguardar o compositor.
+
+Nos gráficos vinculados, `plot.focus_samples(8192, center=32768)` centraliza
+a faixa nos dados retidos pelo gráfico de referência e posiciona o cursor
+no centro da faixa efetiva. Retorna o par `(início, fim_exclusivo)` e
+notifica os observadores uma vez. Sem centro explícito, usa o centro atual.
+
+Para comparar janelas, use o mesmo interpretador com NumPy, PySide6 e
+PyQtGraph disponíveis apenas no ambiente de medição. Execute em sequência
+`python -m tools.benchmark_panel_fps` e `python -m tools.benchmark_panel_fps --qt`.
+Repita ambos com `--dwm` e confira se as dimensões físicas impressas coincidem.
+O modo Qt usa dois PlotWidget com redução por picos, preserva a lacuna na
+saída e, no cenário padrão, verifica uma pintura por gráfico a cada intervalo medido. Os dois
+modos percorrem as mesmas 8.192 amostras visíveis com passo de 73. O painel
+Qt reproduz os rótulos dos dez controles sem executar ações. Estilos,
+composição e redução das curvas diferem entre os painéis. O resultado
+compara essas configurações específicas de repintura.
+
+Para acelerar a carga inicial e o fluxo contínuo, passe lotes de `array('d')`
+do módulo padrão `array` a `plot.extend()`. Com capacidade a partir de 64,
+o gráfico processa blocos alinhados mesmo ao dar a volta no buffer circular.
+Lotes múltiplos de 64 aproveitam melhor esse caminho quando a contagem
+inicial também é múltipla de 64. O gráfico copia os
+dados, indexa blocos de 64 amostras e calcula os blocos menores sob demanda
+no primeiro zoom ou na busca de cruzamentos. Valores não finitos viram
+lacunas. Para novas leituras individuais, use `plot.push(valor)`.
+
+Para lotes contíguos de `double` maiores que o histórico, `extend` pula
+voltas que seriam sobrescritas e processa menos de duas capacidades do
+anel. A contagem inclui todo o lote. Os índices de blocos de 2 a 32
+amostras são alocados sob demanda, por exemplo ao ampliar a vista.
+
+Ao mover o cursor, o gráfico reutiliza as coordenadas da última curva.
+Isso também vale durante a aquisição se a janela selecionada continuar
+inteira no histórico. Mudar o intervalo visível ou a escala vertical
+recalcula a curva. O cursor e a leitura são atualizados a cada desenho.
+
+Passe a mesma vista a outros gráficos para sincronizá-los. Use
+`disconnect = view.connect(callback)` para receber a vista após mudanças
+e `disconnect()` para desligar. `view.follow()` mostra o histórico disponível.
+Use `plot.extrema()` para consultar o mínimo e o máximo visíveis pelo índice
+de blocos. O resultado é `None` quando só há lacunas ou a vista está vazia.
+Ative `plot.auto_y = True` para ajustar a escala vertical à vista sem mudar
+os limites do sinal. No exemplo, o botão **Ajuste vertical** controla as duas séries.
+
+Para medir a redução por extremos, execute `python -m tools.benchmark_envelope`
+em um ambiente de comparação com NumPy, PySide6 e PyQtGraph 0.13.7.
+Esses pacotes são opcionais e usados apenas pelo comparativo. O script confere
+mínimos e máximos por bloco e alterna entre 512 e 1024 blocos sem lacunas.
+Mede a geração da lista em Python e a atualização de PlotDataItem com leitura
+dos dados exibidos. A carga inicial inclui a construção do índice da PyMTiger,
+enquanto o Qt recebe vetores NumPy prontos. Não mede pintura nem GPU.
+
+**Pico da entrada** posiciona os dois cursores no primeiro máximo visível.
+`plot.extrema_points()` retorna os pares (índice, valor) do mínimo e do máximo
+ou `None` sem dados. **Subida por zero** avança até o próximo cruzamento e
+volta ao primeiro ao chegar ao fim. Use `plot.crossing(0, after=view.cursor)`
+ou passe `rising=False` para descidas. A busca retorna o índice da chegada
+ao nível ou `None`, ignora pares com lacunas e pula blocos de um só lado do nível.
+
+**Medir trecho** calcula o valor eficaz (RMS) e conta as lacunas nas duas séries.
+`plot.statistics()` calcula sob demanda resumos de blocos completos a partir
+de 256 amostras. A primeira leitura é linear. Leituras repetidas ou com zoom
+reutilizam os blocos já calculados e processam as bordas menores diretamente.
+O cache tem menos de duas entradas por 256 posições de capacidade e distingue
+voltas do buffer pelo índice absoluto. Retorna `count`, `missing`, `minimum`, `maximum`,
+`mean` e `rms` ou `None` sem dados válidos. Use
+`plot.spectrum(1000, window="hann", detrend=True)` para remover a média e
+aplicar a janela Hann periódica com compensação de amplitude. A FFT exige
+um intervalo sem lacunas com tamanho potência de dois, a partir de dois pontos.
+Para gerar um mapa de calor offline com leitura pelo cursor, execute
+`python exemplo_sinais.py --espectrograma mapa.html`. A função
+`pymtiger.scope.spectrogram_html(plot, 1000, size=256, hop=128)` retorna o HTML.
+A escala de cor usa dB relativos a uma unidade do canal, de −120 a +60 dB,
+com resolução aproximada de 0,71 dB. Cinza indica janelas com lacunas.
+
+`plot.spectrogram(1000, size=256)` percorre a seleção em janelas completas
+com 50% de sobreposição, Hann e remoção da média por padrão. Cada par contém
+o índice absoluto inicial e as amplitudes lineares ou `None` para lacunas.
+O bin `k` corresponde a `k * taxa / size` Hz. Consuma o iterador antes de
+sobrescrever as amostras no buffer circular.
+
+Use `plot.push(valor)` na mesma thread do desenho. A capacidade deve ser
+potência de dois. O índice circular descarta amostras antigas, preserva
+extremos e interrompe a linha nos blocos com lacunas. A FFT requer
+amostras equidistantes sem lacunas e tamanho potência de dois.
+
+Nos campos nativos, Ctrl+D seleciona uma palavra. Em TextArea, Ctrl+L
+seleciona a linha e Ctrl+I/U aplica ou remove recuo. Na janela, use
+`find_text(campo, termo)` e `replace_all(campo, termo, texto, multiline=True)`
+para busca literal e substituição agrupada. Chame `refresh()` após a operação.
+
+### Sessões e identidade externa
+
+Configure os limites com `app.wsgi(max_sessions=256, idle_timeout=3600)`
+(tempo em segundos). A opção `require_user=True` exige que um servidor ou
+middleware confiável autentique cada requisição e defina `REMOTE_USER`.
+Ela vincula a sessão à identidade recebida e recusa o arquivo compartilhado
+`storage`. Não derive a identidade diretamente de cabeçalhos do cliente.
+O cookie recebe `Secure` quando o WSGI informa HTTPS.
+
+Para persistir o estado de cada conta entre reinícios, use
+`app.wsgi(require_user=True, user_db="contas.sqlite3")` com um arquivo
+dedicado à aplicação. O servidor deve fornecer um identificador estável e
+exclusivo em `REMOTE_USER`. O SQLite guarda o estado JSON confirmado pelas
+ações. Cookies, formulários em edição e sessões continuam em memória.
+Se outra sessão gravar antes, a versão antiga recebe HTTP 409 e deve reabrir
+a página. Efeitos externos dos callbacks não fazem parte da transação.
 
 ## Telas e modelos 3D
 
@@ -741,6 +1019,64 @@ painel.button("Simular alarme", lambda: rpm.push(2900))
 painel.button("Restaurar", lambda: rpm.push(1500))
 painel.run()
 ```
+
+## Cópias de uma malha em OpenGL
+
+Use `MeshInstance` para variar a escala e a orientação de cada cópia sem
+duplicar os vértices. A escala atua nos eixos locais. A seguir vêm as rotações
+em X, Y e Z, em radianos, em torno da origem local. A translação vem por último.
+
+```python
+from math import pi
+from types import SimpleNamespace
+from pymtiger.game_gl import MeshInstance, mesh_session
+
+camera = SimpleNamespace(x=0, y=0, angle=0, pitch=0)
+faces = [([(0, -.25, -.25), (0, .25, -.25), (0, 0, .25)], "#ff8020")]
+copies = [
+    (2, -.5, .5),
+    MeshInstance(translation=(2, .5, .5), rotation=(pi/4, 0, 0), scale=(1, 1.5, 1)),
+]
+pixels = mesh_session(faces, (640, 480),
+                      lambda r: r.pixels(camera, culling=True), instances=copies)
+```
+
+Com `culling=True`, em OpenGL 4.3 ou superior, a PyMTiger usa
+`glMultiDraw*Indirect` para desenhar faixas separadas de uma malha ou um
+subconjunto de instâncias em uma chamada. As instâncias ficam no buffer
+original e a GPU reutiliza os comandos enquanto as faixas não mudarem.
+Em OpenGL 3.3 ou sem a função indireta, a biblioteca mantém o desenho
+direto e compacta as instâncias visíveis quando necessário.
+
+Ao preparar a malha, `mesh_buffers` consulta cada código de cor uma vez.
+Cores como `#abcdef` e `#ABCDEF` compartilham vértices na mesma posição
+quando RGB, rugosidade e metalicidade coincidem em float32. A ordem dos
+triângulos é preservada. Mantenha o mapa de materiais estável durante a geração.
+
+Dentro do callback, use `update_instances(início, cópias)` para alterar uma
+faixa consecutiva a partir do índice zero ou `set_instances(cópias)` para
+substituir o lote e mudar sua quantidade. Por exemplo, para girar a segunda cópia
+e processar um quadro por vez, use este callback no exemplo acima.
+
+```python
+def animar(renderer):
+    for quadro in range(60):
+        objeto = MeshInstance((2, .5, .5), (0, quadro*pi/60, 0))
+        renderer.update_instances(1, [objeto])
+        pixels = renderer.pixels(camera, culling=True)
+        # Consuma os pixels aqui, enquanto a sessão está ativa.
+    return pixels
+
+ultimo = mesh_session(faces, (640, 480), animar, instances=copies)
+```
+
+O formato é fixo durante a sessão. Lotes iniciados só com tuplas XYZ
+usam 12 bytes de atributos por cópia na GPU. Com pelo menos um `MeshInstance`,
+todas as cópias usam matrizes de 3 × 4 com 48 bytes cada. Inclua `(0, 0, 0)`
+para desenhar também a malha original. Com `culling=True`, o motor avalia
+a caixa de cada cópia já transformada. Quando o buffer contém o lote completo,
+uma atualização parcial envia só os dados alterados. Se o descarte compactou o
+lote, o próximo desenho reavalia e envia as cópias visíveis conforme necessário.
 
 ## Vidro, iluminação e materiais 3D
 

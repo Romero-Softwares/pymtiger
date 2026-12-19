@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 from exemplo_primeira_pessoa import Game, MAP
 from pymtiger.first_person import Camera
@@ -27,7 +28,8 @@ class FirstPersonTests(unittest.TestCase):
         self.assertFalse(game.held)
         self.assertFalse(game.playing)
 
-    def test_continuous_controls(self):
+    @patch("pymtiger.game.monotonic", return_value=0.0)
+    def test_continuous_controls(self, clock):
         for fps in (30, 60, 120):
             game = Game()
             game.set_control("w", True)
