@@ -1,5 +1,6 @@
 """Small, local WSGI form renderer."""
 from collections import OrderedDict
+from contextlib import contextmanager
 from pathlib import Path
 from html import escape
 from http.cookies import SimpleCookie, CookieError
@@ -29,9 +30,83 @@ def esc(value):
     return escape(str(value))
 
 
+COMMAND_JS = """
+const palette = document.querySelector('#mt-palette');
+const query = palette.querySelector('input');
+const results = palette.querySelector('div');
+const actions = Array.from(document.querySelectorAll('main button[name="_cmd"][value^="a"]:enabled'));
+const hint = document.querySelector('#mt-hint');
+const toast = document.querySelector('.toast');
+function filter() {
+    results.replaceChildren();
+    for (const action of actions) {
+        if (!action.textContent.toLowerCase().includes(query.value.toLowerCase())) continue;
+        const button = document.createElement('button');
+        button.textContent = action.textContent + ' ' + (action.dataset.key || '');
+        button.onclick = () => { palette.close(); action.click(); };
+        results.append(button);
+    }
+}
+query.oninput = filter;
+document.addEventListener('focusin', e => {
+    hint.textContent = e.target.title || '';
+    hint.hidden = !hint.textContent;
+});
+document.addEventListener('focusout', () => hint.hidden = true);
+if (toast) toast.querySelector('button').onclick = () => toast.hidden = true;
+function openPalette() {
+    query.value = '';
+    filter();
+    palette.showModal();
+    query.focus();
+}
+const launcher = document.querySelector('#mt-launch');
+if (launcher) launcher.onclick = openPalette;
+document.addEventListener('keydown', e => {
+    if (e.isComposing || document.querySelector('main[inert]')) return;
+    if (palette.open) {
+        const buttons = Array.from(results.children);
+        if (e.key === 'Enter' && e.target === query) {
+            e.preventDefault();
+            if (buttons.length) buttons[0].click();
+        }
+        if (['ArrowDown','ArrowUp'].includes(e.key) && buttons.length) {
+            e.preventDefault();
+            const i = buttons.indexOf(e.target);
+            buttons[(buttons.length + (i < 0 ? (e.key === 'ArrowDown' ? 0 : -1) :
+                i + (e.key === 'ArrowDown' ? 1 : -1))) % buttons.length].focus();
+        }
+        return;
+    }
+    if (e.key === 'Escape') {
+        hint.hidden = true;
+        if (toast) toast.hidden = true;
+    }
+    if (!e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+    const key = e.key.toLowerCase();
+    if (key === 'k') {
+        e.preventDefault();
+        openPalette();
+    } else {
+        const action = actions.find(a => a.dataset.key === 'Ctrl+' + key);
+        if (action) { e.preventDefault(); action.click(); }
+    }
+});
+"""
+
+
+def script_policy():
+    from base64 import b64encode
+    from hashlib import sha256
+    digest = b64encode(sha256(COMMAND_JS.encode()).digest()).decode()
+    return f"script-src 'sha256-{digest}'"
+
+
 def attributes(session, item):
     disabled = "" if session.is_enabled(item) else " disabled"
     tip = f' title="{esc(item.tooltip)}"' if item.tooltip else ""
+    if getattr(item, "shortcut", None):
+        tip += f' data-key="{esc(item.shortcut)}" aria-keyshortcuts="Control+{esc(item.shortcut[-1])}"'
     return f'{disabled}{tip} style="cursor:{session.cursor_for(item)}"'
 
 
@@ -111,7 +186,11 @@ textarea,progress{display:block;width:100%;font:inherit;color:inherit;background
 fieldset,details{border:1px solid #8886;border-radius:12px;padding:10px}
 fieldset label,summary{display:block;padding:6px;cursor:pointer}
 @keyframes hideToast{to{opacity:0;visibility:hidden}}
-.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#242429;
+#mt-palette{max-width:min(90vw,460px);border:1px solid #bacbd9;border-radius:14px;padding:20px}
+#mt-palette::backdrop{background:#17294366}
+#mt-palette div{display:grid;gap:6px;margin:12px 0}
+#mt-palette button{text-align:left}
+.toast{position:fixed;bottom:54px;left:50%;transform:translateX(-50%);background:#242429;
 color:white;border-radius:20px;padding:12px 20px;animation:hideToast .3s 3s forwards}
 @media(prefers-reduced-motion:no-preference){section{animation:enter .18s ease-out}
 @keyframes enter{from{opacity:.2;transform:translateY(6px)}}}
@@ -320,8 +399,10 @@ def render(session, token):
             parts.append(f'<button name="_cmd" value="{prefix}{i}"{attributes(session, action)}{button_style(action.effects)}>'
                          f'{caption(action, action.label)}</button>')
         parts.append('</details>')
+    if any(a.shortcut for a in page.actions) or session.notifications:
+        parts.append('<button type="button" id="mt-launch">Comandos e avisos · Ctrl+K</button>')
     if session.toast:
-        parts.append(f'<aside class="toast" role="status">{esc(session.toast)}</aside>')
+        parts.append(f'<aside class="toast" role="status" style="animation-delay:{session.toast_seconds}s">{esc(session.toast)} <button type="button" aria-label="Dispensar">×</button></aside>')
     parts.append(f'<section><h2>{esc(page.title)}</h2>')
     if page.summary:
         parts.append(f'<strong>{esc(page.summary(session.state))}</strong>')
@@ -331,7 +412,8 @@ def render(session, token):
         parts.append('<div class="fields">')
         parts.extend(control(f, session.values[f.key], session) for f in page.fields if f.key not in page.parents)
         parts.append('</div><div class="actions">')
-        for i, action in enumerate(page.actions):
+        for i in session.toolbar:
+            action = page.actions[i]
             parts.append(f'<button name="_cmd" value="a{i}"{attributes(session, action)}'
                          f'{button_style(action.effects)}>{caption(action, action.label)}</button>')
         parts.append('</div>')
@@ -354,12 +436,18 @@ def render(session, token):
             parts.append('<button name="_cmd" value="prev">Anterior</button>')
         if len(batch) > size:
             parts.append('<button name="_cmd" value="next">Próxima</button>')
-    return ''.join(parts) + '</section></form></main>' + footer + dialog_html(session, token) + '</html>'
+    history = ''.join(f'<li>{esc(text)}</li>' for text in reversed(session.notifications))
+    extras = ('<aside id="mt-hint" hidden role="tooltip" style="position:fixed;bottom:8px;left:8px;'
+              'background:#242429;color:white;padding:10px"></aside>'
+              '<dialog id="mt-palette" aria-label="Comandos"><input aria-label="Buscar comando" '
+              'placeholder="Buscar comando"><div></div><details><summary>Avisos</summary>'
+              f'<ol>{history}</ol></details></dialog><script>{COMMAND_JS}</script>')
+    return ''.join(parts) + '</section></form></main>' + footer + dialog_html(session, token) + extras + '</html>'
 
 
 class Web:
     def __init__(self, app, *, max_sessions=256, idle_timeout=3600, require_user=False,
-                 user_db=None, accounts=None):
+                 user_db=None, accounts=None, rotate_after=900, session_db=None):
         self.accounts = accounts
         if accounts is not None:
             if require_user:
@@ -368,7 +456,8 @@ class Web:
         self.user_state = None
         if user_db is not None and not require_user:
             raise ValueError("user_db exige require_user=True.")
-        for value in (max_sessions, idle_timeout):
+        self.rotate_after = rotate_after
+        for value in (max_sessions, idle_timeout, rotate_after):
             if type(value) is not int or value < 1:
                 raise ValueError("Os limites de sessão devem ser inteiros positivos.")
         if require_user and app.storage:
@@ -383,12 +472,29 @@ class Web:
         self.sessions = OrderedDict()
         self.lock = RLock()
         self.cookie = ("__Host-mt_" if accounts is not None else "mt_") + token_urlsafe(8)
+        self.store = None
+        if session_db is not None:
+            from .web_sessions import SessionStore
+            self.store = SessionStore(session_db, self)
+            self.cookie = self.store.cookie
+
+    @contextmanager
+    def _sessions(self, sid):
+        if self.store is not None:
+            with self.store.transaction(sid) as current:
+                yield current
+        else:
+            with self.lock:
+                now = monotonic()
+                while self.sessions and next(iter(self.sessions.values()))[0] <= now - self.idle_timeout:
+                    self.sessions.popitem(last=False)
+                yield self.sessions, now
 
     def __call__(self, env, start):
         def reply(status, body="", headers=()):
             start(status, [("Content-Type", "text/html; charset=utf-8"),
                            ("Cache-Control", "no-store"),
-                           ("Content-Security-Policy", "default-src 'none'; img-src data:; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"),
+                           ("Content-Security-Policy", "default-src 'none'; img-src data:; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; " + script_policy()),
                            *headers])
             return [body.encode("utf-8")]
 
@@ -404,6 +510,7 @@ class Web:
         method = env["REQUEST_METHOD"]
         if method not in ("GET", "POST"):
             return reply("405 Method Not Allowed", headers=[("Allow", "GET, POST")])
+        data = {}
         try:
             cookie = SimpleCookie(env.get("HTTP_COOKIE", ""))
             sid = cookie[self.cookie].value if self.cookie in cookie else ""
@@ -423,65 +530,77 @@ class Web:
             if not user:
                 return reply("403 Forbidden", 'Acesso negado. <a href="/">Voltar</a>')
 
-        with self.lock:
-            now = monotonic()
-            while self.sessions and next(iter(self.sessions.values()))[0] <= now - self.idle_timeout:
-                self.sessions.popitem(last=False)
-            if self.accounts is not None and not login:
-                if sid in self.sessions:
-                    user = self.sessions[sid][3]
-                    if not self.accounts.valid(user):
-                        del self.sessions[sid]
-                if sid not in self.sessions:
-                    if method == "POST":
-                        return reply("403 Forbidden")
-                    challenge = "login-" + token_urlsafe()
-                    return reply("200 OK", '<!doctype html><html lang="pt-BR"><title>Entrar</title>'
-                                 '<form method="post"><label>Conta <input name="_name" required '
-                                 'autocomplete="username"></label><label>Senha <input type="password" '
-                                 'name="_password" autocomplete="current-password" required></label>'
-                                 f'<button name="_login" value="{challenge}">Entrar</button></form></html>',
-                                 [("Set-Cookie", f"{self.cookie}={challenge}; Path=/; Secure; HttpOnly; SameSite=Strict")])
-            if sid not in self.sessions or self.sessions[sid][3] != user:
-                if method == "POST" and not login:
-                    return reply("403 Forbidden", "Sessão expirada. Reabra a página.")
-                if len(self.sessions) >= self.max_sessions:
-                    self.sessions.popitem(last=False)
-                sid = ("session-" if login else "") + token_urlsafe()
-                name = user[0] if self.accounts is not None else user
-                session = (self.app.session(user_state=self.user_state, user=name)
-                           if self.user_state else self.app.session())
-                self.sessions[sid] = now, session, token_urlsafe(), user
-                if login:
-                    return reply("303 See Other", headers=[("Location", "/"),
-                                 ("Set-Cookie", f"{self.cookie}={sid}; Path=/; Secure; HttpOnly; SameSite=Strict")])
-            _, session, token, _ = self.sessions[sid]
-            if method == "POST":
-                if data.get("_token") != [token]:
-                    return reply("403 Forbidden", "Formulário antigo. Reabra a página.")
-                if self.accounts is not None and data.get("_logout") == ["1"]:
-                    del self.sessions[sid]
-                    return reply("303 See Other", headers=[("Location", "/"),
-                                 ("Set-Cookie", f"{self.cookie}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict")])
-                values = {f.key: (f.key in data if f.checkbox else data.get(f.key, [""])[0])
-                          for f in session.page.fields}
-                try:
-                    session.submit(data.get("_cmd", [""])[0], values)
-                except ValueError:
-                    return reply("400 Bad Request")
-                if self.user_state and session.save_error:
-                    del self.sessions[sid]
-                    return reply("409 Conflict", "Não foi possível salvar. Reabra a página.")
-                self.sessions[sid] = now, session, token_urlsafe(), user
-                self.sessions.move_to_end(sid)
-                return reply("303 See Other", headers=[("Location", "/")])
-            self.sessions[sid] = now, session, token, user
-            self.sessions.move_to_end(sid)
-            secure = "; Secure" if env.get("wsgi.url_scheme") == "https" else ""
-            html = render(session, token)
-            if self.accounts is not None:
-                html = html.removesuffix("</html>") + (
-                    f'<form method="post"><input type="hidden" name="_token" value="{token}">'
-                    '<button name="_logout" value="1">Sair</button></form></html>')
-            return reply("200 OK", html,
-                         [("Set-Cookie", f"{self.cookie}={sid}; Path=/; HttpOnly; SameSite=Strict{secure}")])
+        # Publicar os cabeçalhos somente após o commit da sessão.
+        with self._sessions(sid) as (sessions, now):
+            response = self._dispatch(sessions, now, sid, user, login, method, data, env)
+        return reply(*response)
+
+    def _dispatch(self, sessions, now, sid, user, login, method, data, env):
+        def reply(status, body="", headers=()):
+            return status, body, headers
+
+        if self.accounts is not None and not login:
+            if sid in sessions:
+                user = sessions[sid][3]
+                if not self.accounts.valid(user):
+                    del sessions[sid]
+            if sid not in sessions:
+                if method == "POST":
+                    return reply("403 Forbidden")
+                challenge = "login-" + token_urlsafe()
+                return reply("200 OK", '<!doctype html><html lang="pt-BR"><title>Entrar</title>'
+                             '<form method="post"><label>Conta <input name="_name" required '
+                             'autocomplete="username"></label><label>Senha <input type="password" '
+                             'name="_password" autocomplete="current-password" required></label>'
+                             f'<button name="_login" value="{challenge}">Entrar</button></form></html>',
+                             [("Set-Cookie", f"{self.cookie}={challenge}; Path=/; Secure; HttpOnly; SameSite=Strict")])
+        if sid not in sessions or sessions[sid][3] != user:
+            if method == "POST" and not login:
+                return reply("403 Forbidden", "Sessão expirada. Reabra a página.")
+            if len(sessions) >= self.max_sessions:
+                sessions.popitem(last=False)
+            sid = ("session-" if login else "") + token_urlsafe()
+            name = user[0] if self.accounts is not None else user
+            session = (self.app.session(user_state=self.user_state, user=name)
+                       if self.user_state else self.app.session())
+            sessions[sid] = now, session, token_urlsafe(), user, now
+            if login:
+                return reply("303 See Other", headers=[("Location", "/"),
+                             ("Set-Cookie", f"{self.cookie}={sid}; Path=/; Secure; HttpOnly; SameSite=Strict")])
+        _, session, token, _, issued = sessions[sid]
+        if method == "POST" and data.get("_token") != [token]:
+            return reply("403 Forbidden", "Formulário antigo. Reabra a página.")
+        if isinstance(session, str):
+            from .web_sessions import decode
+            session = decode(self, user, session)
+        if method == "POST":
+            if self.accounts is not None and data.get("_logout") == ["1"]:
+                del sessions[sid]
+                return reply("303 See Other", headers=[("Location", "/"),
+                             ("Set-Cookie", f"{self.cookie}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict")])
+            values = {f.key: (f.key in data if f.checkbox else data.get(f.key, [""])[0])
+                      for f in session.page.fields}
+            try:
+                session.submit(data.get("_cmd", [""])[0], values)
+            except ValueError:
+                return reply("400 Bad Request")
+            if self.user_state and session.save_error:
+                del sessions[sid]
+                return reply("409 Conflict", "Não foi possível salvar. Reabra a página.")
+            sessions[sid] = now, session, token_urlsafe(), user, issued
+            sessions.move_to_end(sid)
+            return reply("303 See Other", headers=[("Location", "/")])
+        if now - issued >= self.rotate_after:
+            del sessions[sid]
+            sid = ("session-" if self.accounts is not None else "") + token_urlsafe()
+            token, issued = token_urlsafe(), now
+        sessions[sid] = now, session, token, user, issued
+        sessions.move_to_end(sid)
+        secure = "; Secure" if env.get("wsgi.url_scheme") == "https" else ""
+        html = render(session, token)
+        if self.accounts is not None:
+            html = html.removesuffix("</html>") + (
+                f'<form method="post"><input type="hidden" name="_token" value="{token}">'
+                '<button name="_logout" value="1">Sair</button></form></html>')
+        return reply("200 OK", html,
+                     [("Set-Cookie", f"{self.cookie}={sid}; Path=/; HttpOnly; SameSite=Strict{secure}")])

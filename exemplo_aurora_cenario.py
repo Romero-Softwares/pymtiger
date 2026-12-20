@@ -85,8 +85,25 @@ def wall_mesh(bx, by, vertical, tile, window, seed):
     return tuple(polygons)
 
 
+# Peitoris metálicos dentro da margem de colisão de 0,18 da câmera.
+SILLS = ((3.065, 1.004, .18, 3.935, 1.15, .203),
+         (7.065, 7.85, .18, 7.935, 7.996, .203))
+
+
+def sill_faces(bounds):
+    x, y, z, right, back, top = bounds
+    bottom = ((x,y,z), (right,y,z), (right,back,z), (x,back,z))
+    upper = tuple((a,b,top) for a,b,_ in bottom)
+    yield upper, "#839dac"
+    yield bottom[::-1], "#35455c"
+    for i in range(4):
+        yield (bottom[i-1], bottom[i], upper[i], upper[i-1]), "#617888"
+
+
 def station_faces(camera):
     """Faces em coordenadas do mapa, com altura no último eixo."""
+    for bounds in SILLS:
+        yield from sill_faces(bounds)
     for y, row in enumerate(camera.rows):
         for x, cell in enumerate(row):
             if cell != ".":

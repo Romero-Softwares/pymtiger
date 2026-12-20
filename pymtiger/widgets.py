@@ -1,12 +1,18 @@
+from functools import lru_cache
 from html import escape
 from itertools import chain
-from .drawing import Drawing
+from .drawing import Drawing, _Polyline
 from .svg import render
 
 from .core import DARK
 from .process import fit
 
 from .icons import ICONS, validate_icon
+
+
+@lru_cache(maxsize=16)
+def _curve_axis(span, left):
+    return tuple(340 - offset * (340-left) / span for offset in range(span, -1, -1))
 
 
 class Instrument:
@@ -47,16 +53,19 @@ class Instrument:
         segment = []
         count = len(s.history)
         span = s.history.maxlen - 1
+        # Limita a memória retida para sinais com históricos muito grandes.
+        axis = _curve_axis(span, left) if span < 1024 else None
+        start = span + 1 - count
         for i, value in enumerate(chain(s.history, (None,))):
             if value is None:
                 if len(segment) == 1:
                     x, y = segment[0]
                     parts.add("circle", x, y, 3, color)
                 elif segment:
-                    parts.line(segment, color, 2.5)
+                    parts.line(_Polyline(segment), color, 2.5)
                 segment.clear()
                 continue
-            x = 340 - (count-1-i)*(340-left)/span
+            x = axis[start+i] if axis else 340 - (count-1-i)*(340-left)/span
             segment.append((x, bottom - s.ratio(value)*(bottom-top)))
 
 

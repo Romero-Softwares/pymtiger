@@ -14,6 +14,49 @@ class EditorLocalTests(unittest.TestCase):
     def press(self, key):
         self.view.edit(self.field, key, False, True)
 
+    def test_drag_uses_new_viewport_and_stops_on_release(self):
+        v = self.view
+        self.values["doc"] = "\n".join("abcdefgh")
+        v.refresh()
+        x, y, _, h = v.boxes[self.key]
+        v.pointer(x+10, y+8, None, True)
+        v.mouse_move(x+10, y+h+1)
+        self.assertEqual((v.area_start[self.key], v.anchor, v.cursor), (1, 0, 10))
+        v._drag_tick = 0
+        v.expire()
+        self.assertEqual((v.area_start[self.key], v.cursor), (2, 12))
+        v.mouse_move(x+10, y-1)
+        self.assertEqual((v.area_start[self.key], v.cursor), (1, 2))
+        v.pointer(x+10, y-1, None, False)
+        v.expire()
+        self.assertEqual((v.anchor, v.cursor, v.text_drag), (0, 2, None))
+
+    def test_selection_released_over_another_field(self):
+        fields = (TextArea("a", "A", default="texto"), TextArea("b", "B", default="original"))
+        v = Window(App("Teste", Page("A", fields), pixel_font=True))
+        x, y, _, _ = v.boxes["f", 0]
+        v.pointer(x+10, y+8, None, True)
+        x, y, _, _ = v.boxes["f", 1]
+        v.mouse_move(x+100, y+8)
+        v.pointer(x+100, y+8, None, False)
+        self.assertEqual(v.session.values["b"], "original")
+        self.assertEqual((v.anchor, v.cursor), (0, 5))
+
+    def test_horizontal_drag_advances_by_whole_groups(self):
+        v = self.view
+        self.values["doc"] = "e\u0301" * 200
+        v.refresh()
+        x, y, w, _ = v.boxes[self.key]
+        v.pointer(x+10, y+8, None, True)
+        v.mouse_move(x+w, y+8)
+        first = v.cursor
+        v.expire()
+        self.assertGreater(v.cursor, first)
+        self.assertEqual(v.cursor % 2, 0)
+        v.mouse_move(x-1, y+8)
+        self.assertLess(v.cursor, first)
+        self.assertEqual(v.cursor % 2, 0)
+
     def test_history_range_and_branch(self):
         self.values["doc"] = "A🐯\nB"
         self.view.anchor, self.view.cursor = 3, 1
@@ -50,8 +93,21 @@ class EditorLocalTests(unittest.TestCase):
             self.press("Ctrl+y")
         self.assertEqual(self.values["doc"], "x" * 101)
 
+    def test_hangul_boundaries(self):
+        from unicodedata import normalize
+        from pymtiger.editing import boundaries
+
+        syllables = "".join(map(chr, range(0xAC00, 0xD7A4)))
+        decomposed = normalize("NFD", syllables)
+        offsets = boundaries(decomposed)
+        self.assertEqual(len(offsets), len(syllables) + 1)
+        for start, end, expected in zip(offsets, offsets[1:], syllables):
+            self.assertEqual(normalize("NFC", decomposed[start:end]), expected)
+
     def test_unicode_navigation(self):
         groups = ["a", "e\u0301", "🇧🇷", "🇵🇹", "👩🏽‍💻", "\r\n", "क्ष", "z"]
+        groups.extend(["\u1112\u1161\u11ab", "\u1100\u1173\u11af", "가\u11a8",
+                       "각", "\ua960\ud7b0\ud7cb", "x"])
         self.values["doc"] = "".join(groups)
         self.view.cursor = pos = 0
         for group in groups:

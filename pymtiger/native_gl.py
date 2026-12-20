@@ -1,5 +1,6 @@
 """Cada janela possui seu contexto, que libera todos os objetos ao fechar."""
 import ctypes as c
+from sys import byteorder
 from math import exp
 from time import monotonic
 
@@ -126,10 +127,20 @@ class Renderer:
         if error:
             raise RuntimeError(f"OpenGL: erro {error:#x}")
 
+    _read_pixels = None
+    _read_buffer = None
+
     def read(self, width, height, *, bgra=False):
-        buf = c.create_string_buffer(width*height*4)
-        self.bind("glReadPixels", None, I, I, I, I, U, U, P)(
-            0, 0, width, height, 0x80E1 if bgra else 0x1908, 0x1401, buf)
+        if self._read_pixels is None:
+            self._read_pixels = self.bind("glReadPixels", None, I, I, I, I, U, U, P)
+        size = width * height * 4
+        buf = self._read_buffer
+        if buf is None or len(buf) != size:
+            self._read_buffer = buf = c.create_string_buffer(size)
+        # GL_UNSIGNED_INT_8_8_8_8_REV mantém B,G,R,A em memória little-endian.
+        kind = 0x8367 if bgra and byteorder == "little" else 0x1401
+        self._read_pixels(
+            0, 0, width, height, 0x80E1 if bgra else 0x1908, kind, buf)
         if self.error():
             raise RuntimeError("Falha ao ler pixels OpenGL")
-        return buf.raw
+        return buf.raw  # Cópia imutável para quadros ainda em apresentação.

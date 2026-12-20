@@ -8,6 +8,18 @@ import re
 from unicodedata import category, name
 
 
+def _hangul(code):
+    if 0x1100 <= code <= 0x115F or 0xA960 <= code <= 0xA97C:
+        return "L"
+    if 0x1160 <= code <= 0x11A7 or 0xD7B0 <= code <= 0xD7C6:
+        return "V"
+    if 0x11A8 <= code <= 0x11FF or 0xD7CB <= code <= 0xD7FB:
+        return "T"
+    if 0xAC00 <= code <= 0xD7A3:
+        return "LV" if (code - 0xAC00) % 28 == 0 else "LVT"
+    return None
+
+
 def _boundary(text, i, flags=None):
     if i == 0 or i == len(text):
         return True
@@ -17,6 +29,14 @@ def _boundary(text, i, flags=None):
     if prev.isascii() and char.isascii():
         return True
     code = ord(char)
+    if 0x1100 <= code <= 0xD7FB:
+        right = _hangul(code)
+        if right:
+            left = _hangul(ord(prev))
+            if ((left == "L" and right in ("L", "V", "LV", "LVT"))
+                    or (left in ("LV", "V") and right in ("V", "T"))
+                    or (left in ("LVT", "T") and right == "T")):
+                return False
     if 0x1F1E6 <= code <= 0x1F1FF:
         if flags is None:
             flags = 0
@@ -141,6 +161,11 @@ class Editor:
                 hi = mid
             else:
                 lo = mid + 1
+        if lo and hasattr(self, "visible_offsets"):
+            raw = value[:self.cursor-offset]
+            positions = boundaries(raw)
+            hidden = max(0, len(positions)-len(stops)+lo)
+            self.visible_offsets[self.focus, offset] = positions[min(hidden, len(positions)-1)]
         prefix = before[stops[lo]:]
         if lo and self.fit("‹" + prefix + after, width, size).startswith("‹" + prefix + after[:1]):
             prefix = "‹" + prefix
@@ -228,9 +253,12 @@ class Editor:
         if key in ("Ctrl+c", "Ctrl+x"):
             if a == b:
                 return
-            Editor.clipboard = value[a:b]
-            if self.system_copy:
-                self.system_copy(Editor.clipboard)
+            selected = value[a:b]
+            if self.system_copy and self.system_copy(selected) is False:
+                self.session.message = "Falha ao copiar para a área de transferência"
+                self.session.error = True
+                return
+            Editor.clipboard = selected
             if key == "Ctrl+c":
                 return
         if key in ("Ctrl+z", "Ctrl+y"):
@@ -263,6 +291,10 @@ class Editor:
                 text = Editor.clipboard if dropped is None else dropped
                 if key == "Ctrl+v" and dropped is None and self.system_paste:
                     text = self.system_paste()
+                    if text is None:
+                        self.session.message = "Falha ao ler a área de transferência"
+                        self.session.error = True
+                        return
                     if not text:
                         return
                 text = text.replace("\r\n", "\n").replace("\r", "\n")

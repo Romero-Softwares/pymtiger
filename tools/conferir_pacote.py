@@ -16,12 +16,16 @@ def main():
     assert not dist.metadata.get_all("Provides-Extra")
     package = Path(pymtiger.__file__).resolve().parent
     assert package != root / "pymtiger", "Importação feita a partir do código local"
-    for source in (root / "pymtiger").glob("*.py"):
-        assert (package / source.name).read_bytes() == source.read_bytes(), source.name
+    for source in (root / "pymtiger").rglob("*.py"):
+        relative = source.relative_to(root / "pymtiger")
+        assert (package / relative).read_bytes() == source.read_bytes(), relative
+    for name in pymtiger.__all__:
+        getattr(pymtiger, name)
 
-    # Exercita a primeira ação documentada sem iniciar o servidor web.
+    # Limita a execução ao tutorial local, sem abrir portas ou dispositivos.
     readme = (root / "README.md").read_text("utf-8")
-    example = readme.split("```python\n", 1)[1].split("```", 1)[0]
+    tutorial = readme.split("\n## Instalação e primeiro aplicativo\n", 1)[1].split("\n## ", 1)[0]
+    example = tutorial.split("```python\n", 1)[1].split("```", 1)[0]
     namespace = {"__name__": "exemplo"}
     exec(compile(example, "README.md", "exec"), namespace)
     session = namespace["app"].session()

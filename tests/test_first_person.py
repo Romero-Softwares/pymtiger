@@ -1,3 +1,5 @@
+import os
+import sys
 import unittest
 from unittest.mock import patch
 
@@ -6,6 +8,91 @@ from pymtiger.first_person import Camera
 
 
 class FirstPersonTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform.startswith("linux") and os.getenv("DISPLAY")
+                         and os.getenv("PYMTIGER_TEST_GL") == "1", "X11 interativo")
+    def test_x11_server_delivers_game_controls(self):
+        import ctypes as c
+        from pymtiger import x11
+
+        game = Game()
+        libs = x11.bindings()
+        x = libs[0]
+        x.XSendEvent.argtypes = [x11.P, x11.L, x11.I, c.c_long, x11.P]
+        x.XKeysymToKeycode.argtypes = [x11.P, x11.L]
+        x.XKeysymToKeycode.restype = c.c_ubyte
+        x.XSync.argtypes = [x11.P, x11.I]
+        map_window = x.XMapWindow
+
+        def send_events(display, window):
+            map_window(display, window)
+            # Eventos sintéticos destinados apenas à janela desta partida.
+            for kind, mask, code in [(2, 1, ord("w")), (3, 2, ord("w")),
+                                     (4, 4, 1), (6, 64, 0), (10, 1 << 21, 0),
+                                     (2, 1, 0xff1b)]:
+                event = x11.Event()
+                event.type = kind
+                event.input.display = display
+                event.input.window = window
+                if kind in (2, 3):
+                    code = x.XKeysymToKeycode(display, code)
+                    self.assertTrue(code)
+                event.input.code = code
+                event.input.x = 40 if kind == 6 else 0
+                self.assertTrue(x.XSendEvent(display, window, 0, mask, c.byref(event)))
+            x.XSync(display, 0)
+
+        with patch.object(x11, "bindings", return_value=libs), \
+                patch.object(x, "XMapWindow", side_effect=send_events), \
+                patch.object(x11, "select", side_effect=AssertionError("Escape não recebido")), \
+                patch.object(game, "set_control", wraps=game.set_control) as control:
+            game.run()
+        self.assertEqual([item.args for item in control.call_args_list],
+                         [("w", True), ("w", False)])
+        self.assertGreater(game.camera.angle, 0)
+        self.assertEqual(game.window_command, "close")
+
+    def test_x11_control_events_and_focus(self):
+        from unittest.mock import Mock
+        from pymtiger import x11
+
+        game = Game()
+        x = Mock()
+        x.XOpenDisplay.return_value = 1
+        x.XInternAtom.return_value = 2
+        x.XLookupString.return_value = 0
+        events = iter([(2, b"w"), (3, b"w"), (2, b"Right"), (4, None),
+                       (6, None), (10, None), (2, b"Escape")])
+        x.XPending.return_value = 7
+
+        def next_event(display, ptr):
+            event = ptr._obj
+            event.type, name = next(events)
+            x.XKeysymToString.return_value = name
+            if event.type == 3:
+                self.assertEqual(game.held, {"w"})
+            elif name == b"Right":
+                self.assertFalse(game.held)
+            elif event.type == 4:
+                event.input.code = 1
+            elif event.type == 6:
+                event.input.x = 40
+            elif event.type == 10:
+                self.assertEqual(game.held, {"right"})
+                self.assertEqual(game.drag, (40, 0))
+            elif name == b"Escape":
+                self.assertFalse(game.held)
+                self.assertIsNone(game.drag)
+                self.assertFalse(game.playing)
+
+        x.XNextEvent.side_effect = next_event
+        with patch.object(x11, "bindings", return_value=(x, Mock(), None, None)), \
+                patch("pymtiger.atspi.attach", return_value=None):
+            x11.run(game.session.app, view=game)
+        mask = x.XSelectInput.call_args.args[-1]
+        self.assertTrue(mask & 2)
+        self.assertTrue(mask & (1 << 21))
+        self.assertEqual(game.window_command, "close")
+
     def test_clear_corridor_and_reflected_lights(self):
         game = Game()
         scene = game.svg.lower()

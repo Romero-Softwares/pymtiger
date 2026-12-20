@@ -31,6 +31,11 @@ class UserState:
             session.state = json.loads(payload)
             session.reset()
 
+        self.resume(session, user, revision)
+
+    def resume(self, session, user, revision):
+        session._user_revision = revision
+
         def save(state):
             nonlocal revision
             payload = json.dumps(state, allow_nan=False)
@@ -48,5 +53,6 @@ class UserState:
             except sqlite3.Error:
                 raise OSError("Banco indisponível.") from None
             revision += 1
+            session._user_revision = revision
 
         session._save_state = save

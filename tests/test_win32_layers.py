@@ -15,6 +15,28 @@ class Board(Dashboard):
 
 
 class Layers(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "win32", "Win32")
+    def test_wait_only_before_early_copy(self):
+        from unittest.mock import patch
+        from pymtiger import win32_ui as win
+
+        frame = Window(Board("Teste")).frame
+        events = []
+        with patch.object(win, "monotonic", side_effect=[1.0, 1.006]), \
+                patch.object(win, "sleep", side_effect=events.append), \
+                patch.object(win.gdi, "BitBlt", side_effect=lambda *args: events.append("copy") or 1):
+            for due in (1.005, 0.99, None):
+                win.draw_region(None, frame, (0, 0, 96, 64), present_at=due)
+        self.assertAlmostEqual(events[0], .005)
+        self.assertEqual(events[1:], ["copy"] * 3)
+
+    @unittest.skipUnless(sys.platform == "win32", "Win32")
+    def test_frame_deadline_recovers_without_burst(self):
+        from pymtiger.win32_ui import _next_frame
+        period = 1 / 60
+        self.assertAlmostEqual(_next_frame(1, 1.003, period), 1 + period)
+        self.assertAlmostEqual(_next_frame(1, 3, period), 3 + period)
+
     def test_without_controls_or_shadows(self):
         view = Window(Board("Teste"), layered_controls=True)
         self.assertEqual(view.frame.commands[view.frame.dynamic_start].operation, "segment")

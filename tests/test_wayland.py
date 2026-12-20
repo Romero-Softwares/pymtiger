@@ -15,6 +15,70 @@ class WaylandTest(unittest.TestCase):
     def setUp(self):
         self.view = Window(App("PyMTiger", Page("Página", (Field("nome", "Nome"),))))
 
+    @patch("pymtiger.wayland_direct.socket.MSG_CTRUNC", 8, create=True)
+    @patch("pymtiger.wayland_direct.socket.CMSG_SPACE", lambda size: size+16, create=True)
+    def test_wire_disconnect_and_fresh_connection(self):
+        from pymtiger.wayland_direct import Wire
+        sock = Mock()
+        sock.recvmsg.side_effect = [(b"abc", [], 0, None), (b"", [], 0, None)]
+        wire = Wire(sock)
+        self.assertEqual(list(wire.events()), [])
+        with self.assertRaises(ConnectionError):
+            list(wire.events())
+        wire.fds.append(45)
+        with patch("pymtiger.wayland_direct.os.close") as close:
+            wire.close()
+            wire.close()
+            close.assert_called_once_with(45)
+        self.assertFalse(wire.pending)
+        fresh = Mock()
+        fresh.recvmsg.return_value = struct.pack("=II", 2, 8 << 16), [], 0, None
+        self.assertEqual(list(Wire(fresh).events()), [(2, 0, b"")])
+
+    @patch("pymtiger.wayland_direct.socket.MSG_CTRUNC", 8, create=True)
+    @patch("pymtiger.wayland_direct.socket.SCM_RIGHTS", 1, create=True)
+    @patch("pymtiger.wayland_direct.socket.CMSG_SPACE", lambda size: size+16, create=True)
+    def test_truncated_control_message_closes_received_descriptors(self):
+        from pymtiger.wayland_direct import Wire, socket
+        sock = Mock()
+        rights = (socket.SOL_SOCKET, socket.SCM_RIGHTS, struct.pack("=ii", 41, 42))
+        sock.recvmsg.return_value = struct.pack("=II", 2, 8 << 16), [rights], 8, None
+        wire = Wire(sock)
+        with patch("pymtiger.wayland_direct.os.close") as close:
+            with self.assertRaises(ConnectionError):
+                list(wire.events())
+            wire.close()
+            wire.close()
+            self.assertCountEqual([call.args[0] for call in close.call_args_list], [41, 42])
+        self.assertFalse(wire.pending)
+        self.assertFalse(wire.fds)
+
+    def test_touch_scroll_outside_text_area(self):
+        from pymtiger.ui import TextArea
+        field = TextArea("doc", "Documento", default="a\nb\nc\nd\ne\nf\ng")
+        v = Window(App("Teste", Page("A", (field,)), pixel_font=True))
+        x, y, _, h = v.boxes["f", 0]
+        touch = Touch()
+        touch.event(v, 0, struct.pack("=IIIiii", 1, 0, 1, 4, (x+10)*256, (y+8)*256))
+        touch.event(v, 2, struct.pack("=Iiii", 1, 4, (x+10)*256, (y+h+1)*256))
+        self.assertEqual((v.anchor, v.cursor), (0, 10))
+        v.expire()
+        touch.event(v, 1, struct.pack("=IIi", 2, 2, 4))
+        self.assertEqual((v.anchor, v.cursor), (0, 12))
+        self.assertIsNone(v.text_drag)
+
+    def test_touch_drag_cancel(self):
+        v = self.view
+        v.session.values["nome"] = "abcdefghij"
+        x, y, _, _ = v.boxes["f", 0]
+        touch = Touch()
+        touch.event(v, 0, struct.pack("=IIIiii", 1, 0, 1, 4, (x+12)*256, (y+10)*256))
+        touch.event(v, 2, struct.pack("=Iiii", 1, 4, (x+60)*256, (y+10)*256))
+        self.assertGreater(v.cursor, 0)
+        touch.event(v, 4, b"")
+        self.assertIsNone(v.text_drag)
+        self.assertIsNone(v.pressed)
+
     def test_missing_sdl(self):
         with patch("pymtiger.wayland.bindings", side_effect=OSError), patch(
             "pymtiger.wayland_direct.show", return_value="shm"

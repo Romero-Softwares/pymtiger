@@ -3,6 +3,7 @@ from inspect import getdoc, isclass, isfunction, signature
 from pathlib import Path
 import re
 
+import backend
 import pymtiger
 from pymtiger import connectors, insights, studio, offline, ui
 
@@ -18,7 +19,7 @@ def describe(name, obj):
 
 
 def main():
-    lines = ["# API 1.0.0", "", "Assinaturas públicas e descrições disponíveis no código. "
+    lines = ["# API " + backend.config()["version"], "", "Assinaturas públicas e descrições disponíveis no código. "
              "Veja também o [guia de uso](v1.md)."]
     for module in (pymtiger, ui, connectors, insights, studio, offline):
         lines.extend(["", "## " + module.__name__, ""])

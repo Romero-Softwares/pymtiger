@@ -1,4 +1,5 @@
 """Shared application model for web and desktop views."""
+from collections import deque
 from copy import deepcopy
 from dataclasses import dataclass, field as data_field
 from typing import Callable
@@ -489,10 +490,17 @@ def ContextMenu(*actions):
 @dataclass(frozen=True)
 class Toast:
     message: str
+    seconds: int = 3
+
+    def __post_init__(self):
+        if type(self.seconds) is not int or not 1 <= self.seconds <= 3600:
+            raise ValueError("Duração inválida")
 
 
 @dataclass(frozen=True)
 class Action(Control):
+    shortcut: str | None = data_field(default=None, kw_only=True)
+    reversible: bool = data_field(default=False, kw_only=True)
     style: ButtonStyle | None = data_field(default=None, kw_only=True)
     label: str
     callback: Callable
@@ -552,6 +560,13 @@ class Page(Control):
                 raise ValueError("Componente repetido no layout")
             object.__setattr__(self, "fields", tuple(i for i in items if isinstance(i, Field)))
             object.__setattr__(self, "actions", tuple(i for i in items if isinstance(i, Action)))
+        used = set()
+        for action in self.actions:
+            key = action.shortcut
+            if key is not None:
+                if not fullmatch(r"Ctrl\+[a-z]", key) or key[-1] in "acxvzydliufhk" or key in used:
+                    raise ValueError("Atalho reservado, duplicado ou inválido")
+                used.add(key)
         parents = {}
         fields = []
         for field in self.fields:
@@ -604,6 +619,11 @@ class Session:
         self.dialog = None
         self._pending = None
         self.toast = ""
+        self.toast_seconds = 3
+        self.notifications = deque(maxlen=50)
+        self._undo_states = deque(maxlen=30)
+        self._redo_states = deque(maxlen=30)
+        self._orders = {}
         self.state = deepcopy(app.initial)
         self._enabled = {}
         self._cursors = {}
@@ -679,7 +699,43 @@ class Session:
                         value = saved
             self.values[f.key] = value
 
-    def _accept(self, state, result):
+    @property
+    def toolbar(self):
+        return self._orders.get(self.index, tuple(range(len(self.page.actions))))
+
+    def reorder(self, *indices):
+        if self.page.layout or sorted(indices) != list(range(len(self.page.actions))):
+            raise ValueError("Informe uma permutação da barra sem layout")
+        self._orders[self.index] = indices
+
+    def commands(self, query=""):
+        return [(f"a{i}", self.page.actions[i]) for i in self.toolbar
+                if self.is_enabled(self.page.actions[i])
+                and query.casefold() in self.page.actions[i].label.casefold()]
+
+    def notify(self, toast):
+        self.toast = toast.message
+        self.toast_seconds = toast.seconds
+        self.notifications.append(toast.message)
+
+    def restore_action(self, redo=False):
+        source, target = self._undo_states, self._redo_states
+        if redo:
+            source, target = target, source
+        if self.dialog or not source:
+            return False
+        state = deepcopy(source[-1])
+        if self._save_state:
+            self._save_state(state)
+        target.append(deepcopy(self.state))
+        source.pop()
+        self.state = state
+        self.reset()
+        self.message = self.toast = ""
+        self.error = False
+        return True
+
+    def _accept(self, state, result, reversible=False):
         if self._save_state and (not isinstance(result, Dialog) or isinstance(result, MessageBox)):
             try:
                 self._save_state(state)
@@ -689,12 +745,19 @@ class Session:
                 self.message = f"Falha ao salvar dados: {exc}"
                 return
         self.dialog = result if isinstance(result, Dialog) else None
-        self.toast = result.message if isinstance(result, Toast) else ""
+        self.toast = ""
+        if isinstance(result, Toast):
+            self.notify(result)
         self.message = "" if self.dialog or self.toast else str(result or "")
         self.error = False
         if self.dialog and not isinstance(result, MessageBox):
             self._pending = state
         else:
+            self._redo_states.clear()
+            if reversible:
+                self._undo_states.append(deepcopy(self.state))
+            else:
+                self._undo_states.clear()
             self.state = state
             self.reset()
 
@@ -784,7 +847,7 @@ class Session:
             self.message = str(exc)
             self.error = True
             return
-        self._accept(state, message)
+        self._accept(state, message, action.reversible)
         self.emit(action, "submit", self.message)
 
 
@@ -851,10 +914,11 @@ class App:
         return session
 
     def wsgi(self, *, max_sessions=256, idle_timeout=3600, require_user=False, user_db=None,
-             accounts=None):
+             accounts=None, rotate_after=900, session_db=None):
         from .web import Web
         return Web(self, max_sessions=max_sessions, idle_timeout=idle_timeout,
-                   require_user=require_user, user_db=user_db, accounts=accounts)
+                   require_user=require_user, user_db=user_db, accounts=accounts,
+                   rotate_after=rotate_after, session_db=session_db)
 
     def open_window(self):
         """Inicia uma sessão desktop independente."""

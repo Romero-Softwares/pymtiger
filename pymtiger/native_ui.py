@@ -92,6 +92,10 @@ class Window(Editor):
         self.reduce_motion = False
         self.page_start = None
         self.popup = None
+        self.palette = None
+        self.notice_mode = False
+        self.selection = 0
+        self.hidden_tip = None
         self.toast_until = None
         self.menu_control = Widget()
         self.dialog_buttons = (Widget(), Widget())
@@ -281,11 +285,19 @@ class Window(Editor):
         offset, size = 0, 16
         if isinstance(self.control(key), TextArea):
             offsets = self.line_offsets(key, value)
-            start = self.area_start.get(key, 0)
+            start = (self.text_drag[2] if self.text_drag and self.text_drag[0] == key
+                     else self.area_start.get(key, 0))
             row = min(len(offsets)-1, start + max(0, min(4, (y-top-6)//21)))
             offset = offsets[row]
             end = offsets[row+1]-1 if row+1 < len(offsets) else len(value)
             value, available, size = value[offset:end], x-left-10, 15
+        hidden = self.visible_offsets.get((key, offset), 0)
+        if hidden:
+            if x < left:
+                return offset + boundaries(value[:hidden])[-2]
+            offset += hidden
+            value = value[hidden:]
+            available -= size // 2
         stops = boundaries(value)
         lo, hi = 0, len(stops)
         while lo + 1 < hi:
@@ -306,7 +318,14 @@ class Window(Editor):
                 self.wheel(target-self.scroll)
             return True
         hit = self.hit_test(x, y)
-        if self.text_drag and self.pressed == self.focus == hit == self.text_drag[0]:
+        if self.text_drag and self.pressed == self.focus == self.text_drag[0] and self.focus in self.boxes:
+            hit = self.focus
+            _, top, _, height = self.boxes[hit]
+            field = self.control(hit)
+            if isinstance(field, TextArea) and not top <= y < top+height:
+                rows = self.line_offsets(hit, self.session.values[field.key])
+                start = self.text_drag[2] + (-1 if y < top else 1)
+                self.text_drag = hit, self.text_drag[1], max(0, min(start, len(rows)-5))
             self.anchor = self.text_drag[1]
             self.cursor = self.text_position(hit, x, y)
             self.refresh(reuse=True)
@@ -320,6 +339,7 @@ class Window(Editor):
                 self.refresh(reuse=True)
                 return True
             return False
+        self.hidden_tip = None
         old, self.hover = self.hover, hit
         changed = old and self.session.emit(self.control(old), "leave")
         if hit:
@@ -348,6 +368,7 @@ class Window(Editor):
         if not reuse:
             self._table_cache = None
         if self.active_dialog is not s.dialog:
+            self.palette = None
             self.active_dialog = s.dialog
             self.dialog_scroll = 0
             self.menu = False
@@ -365,6 +386,7 @@ class Window(Editor):
             if parent and s.values[parent[0].key] != parent[1]:
                 self.open = None
         self.boxes = {}
+        self.visible_offsets = {}
         self.area_start = {}
         d = self.frame = Drawing(self.width, self.height, pixel_font=s.app.pixel_font)
         d.reduce_motion = self.reduce_motion
@@ -422,7 +444,7 @@ class Window(Editor):
                 left = x + i % count * (width + 8)
                 primary = prefix == "a" and i == 0
                 selected = prefix == "p" and s.index == i
-                key = (prefix, i)
+                key = (prefix, s.toolbar[i] if prefix == "a" else i)
                 box(key, left, width, BLUE if primary else t.highlight if selected else WHITE)
                 color = "#ffffff" if primary and not self.pressed == self.hover == key else INK
                 if not self.enabled(key):
@@ -508,7 +530,7 @@ class Window(Editor):
                 parent = page.parents.get(field.key)
                 if not parent or s.values[parent[0].key] == parent[1]:
                     y = draw_field(i, field, x, y, w)
-            buttons([a.label for a in page.actions], "a", 52)
+            buttons([page.actions[i].label for i in s.toolbar], "a", 52)
         if s.message:
             d.text(x, y + 12, fit(s.message, w, 15), t.error if s.error else t.success, 15)
             y += 29
@@ -586,16 +608,21 @@ class Window(Editor):
                 y += 38
         elif s.toast:
             if self.toast_until is None:
-                self.toast_until = monotonic()+3
+                self.toast_until = monotonic()+s.toast_seconds
             width = min(380, self.width-24)
-            d.rect((self.width-width)//2, self.height-60, width, 42, INK, 18)
-            d.text(self.width//2, self.height-34, fit(s.toast, width-24, 15), WHITE, 15, "middle")
-        elif self.hover in self.boxes and not s.dialog and self.open is None and self.mouse_position:
-            tip = self.control(self.hover).tooltip
-            if tip:
-                width = min(300, self.width-8, 24+len(tip)*10)
-                left = min(self.mouse_position[0]+8, self.width-width-4)
-                top = min(self.mouse_position[1]+24, self.height-36)
+            d.rect((self.width-width)//2, self.bottom-60, width, 42, INK, 18)
+            d.text(self.width//2, self.bottom-34, fit(s.toast, width-24, 15), WHITE, 15, "middle")
+        elif not s.dialog and self.open is None and not self.menu:
+            target = self.hover if self.hover in self.boxes else self.focus
+            if target in self.boxes and target != self.hidden_tip and (tip := self.control(target).tooltip):
+                x, y, _, h = self.boxes[target]
+                px, py = self.mouse_position if target == self.hover and self.mouse_position else (x, y+h-20)
+                limit = min(300, self.width-8)
+                width = min(limit, 24+len(tip)*10)
+                if width < limit and fit(tip, width-20, 14) != tip:
+                    width = min(limit, 24+len(tip)*11)
+                left = min(px+8, self.width-width-4)
+                top = min(py+24, self.height-36)
                 d.rect(left, top, width, 32, INK, 8)
                 d.text(left+10, top+21, fit(tip, width-20, 14), WHITE)
         if s.dialog:
@@ -605,6 +632,22 @@ class Window(Editor):
                 self.search = None
             else:
                 self.search.draw(self)
+        if self.palette is not None and not s.dialog:
+            rows = self.palette_rows()
+            count = max(1, min(8, len(rows), (self.height-100)//32))
+            start = max(0, self.selection-count+1)
+            width = min(500, self.width-24)
+            left = (self.width-width)//2
+            d.rect(left, 24, width, 54+32*count, WHITE, 12, BLUE)
+            heading = "Avisos" if self.notice_mode else "Comandos"
+            d.text(left+12, 52, fit(f"{heading} · Tab   {self.palette}│", width-24, 15), INK, 15)
+            for i, (_, label) in enumerate(rows[start:start+count], start):
+                top = 66+(i-start)*32
+                if i == self.selection:
+                    d.rect(left+6, top, width-12, 30, t.highlight, 6)
+                d.text(left+12, top+20, fit(label, width-24, 14), INK, 14)
+            if not rows:
+                d.text(left+12, 86, "Nenhum resultado", MUTED, 14)
         self.update_effects()
         hit = self.hit_test(*self.mouse_position) if self.mouse_position else None
         if hit != self.hover:
@@ -701,6 +744,7 @@ class Window(Editor):
         if self.focus == key:
             return
         self.anchor = None
+        self.hidden_tip = None
         previous, self.focus = self.focus, key
         self._prefix = ""
         if previous:
@@ -709,6 +753,14 @@ class Window(Editor):
             self.session.emit(self.control(key), "focus")
 
     def expire(self):
+        if self.text_drag and self.mouse_position and self.pressed == self.focus and self.focus in self.boxes:
+            x, y = self.mouse_position
+            left, top, width, height = self.boxes[self.focus]
+            if not (left <= x < left+width and top <= y < top+height):
+                if monotonic() >= getattr(self, "_drag_tick", 0):
+                    self._drag_tick = monotonic()+0.06
+                    self.mouse_move(x, y)
+                    return True
         if self.toast_until and monotonic() >= self.toast_until:
             self.session.toast = ""
             self.toast_until = None
@@ -746,6 +798,12 @@ class Window(Editor):
             s.emit(field, "change", value)
 
     def pointer(self, x, y, size, down):
+        if self.palette is not None:
+            if down:
+                self.palette = None
+                self.pressed = None
+                self.refresh()
+            return
         if self.search:
             self.search.pointer(self, x, y, down)
             return self.refresh()
@@ -796,7 +854,9 @@ class Window(Editor):
             pressed, self.pressed = self.pressed, None
             if pressed:
                 self.session.emit(self.control(pressed), "release", (x, y))
+            # Soltar uma seleção sobre outro campo não deve substituir seu conteúdo.
             if (pressed and hit and hit != pressed and pressed[0] == hit[0] == "f"
+                    and not (drag and self.anchor is not None)
                     and self.enabled(pressed)):
                 source, target = self.control(pressed), self.control(hit)
                 value = self.session.values[source.key]
@@ -927,6 +987,33 @@ class Window(Editor):
             self.session.values[field.key] = choices[pos]
             self.session.emit(field, "change", choices[pos])
 
+    def palette_rows(self):
+        if self.notice_mode:
+            return [(None, text) for text in reversed(self.session.notifications)
+                    if self.palette.casefold() in text.casefold()]
+        return [(cmd, a.label + ("   " + a.shortcut if a.shortcut else ""))
+                for cmd, a in self.session.commands(self.palette)]
+
+    def palette_key(self, name):
+        rows = self.palette_rows()
+        if name in ("Up", "Down") and rows:
+            self.selection = (self.selection + (1 if name == "Down" else -1)) % len(rows)
+            return
+        if name == "Return" and self.selection < len(rows) and not self.notice_mode:
+            command = rows[self.selection][0]
+            self.palette = None
+            self.activate("a", int(command[1:]))
+        elif name == "Escape":
+            self.palette = None
+        elif name == "Tab":
+            self.notice_mode = not self.notice_mode
+            self.palette = ""
+        elif name == "BackSpace":
+            self.palette = self.palette[:-1]
+        elif len(name) == 1 and name.isprintable():
+            self.palette += name
+        self.selection = 0
+
     def key(self, name, shift=False):
         s = self.session
         if self.search and not s.dialog:
@@ -966,6 +1053,24 @@ class Window(Editor):
                         break
             elif name in ("Return", " ") and self.focus:
                 self.activate(*self.focus)
+            return self.refresh()
+        if self.palette is not None:
+            self.palette_key(name)
+            return self.refresh()
+        if self.open is None and name == "Ctrl+k":
+            self.palette = ""
+            self.notice_mode = False
+            self.selection = 0
+            return self.refresh()
+        if self.open is None and name.startswith("Ctrl+"):
+            for command, action in s.commands():
+                if action.shortcut == name:
+                    self.activate("a", int(command[1:]))
+                    return self.refresh()
+        if name == "Escape" and self.open is None:
+            self.hidden_tip = self.hover or self.focus
+            self.toast_until = None
+            s.toast = ""
             return self.refresh()
         if name == "Tab":
             keys = [k for k in self.boxes if k[0] != "o" and self.enabled(k)]

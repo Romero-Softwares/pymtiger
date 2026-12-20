@@ -14,6 +14,7 @@ from .svg import render
 
 P, I, U, L, S = c.c_void_p, c.c_int, c.c_uint, c.c_ulong, c.c_char_p
 KEY, DOWN, UP, EXPOSE, CONFIGURE, CLIENT = 2, 4, 5, 12, 22, 33
+KEY_RELEASE, FOCUS_OUT = 3, 10
 
 
 class Header(c.Structure):
@@ -123,8 +124,9 @@ def xclip(text=None):
             stderr=subprocess.DEVNULL, timeout=1, check=True)
         if reading:
             return result.stdout.decode("utf8")
+        return True
     except (OSError, subprocess.SubprocessError, UnicodeError):
-        return None
+        return None if reading else False
 
 
 def lookup_text(x, ic, event):
@@ -281,7 +283,14 @@ def run(board, tick=None, *, view=None):
                                "wait": 150, "crosshair": 34, "not-allowed": 88}.items():
                 cursors[name] = x.XCreateFontCursor(display, code)
                 resources.callback(x.XFreeCursor, display, cursors[name])
-        ic = input_context(x, display, window, resources) if form else None
+        controls = getattr(view, "control_keys", ())
+        if controls:
+            mask |= 2 | (1 << 21)  # KeyReleaseMask, FocusChangeMask
+            # Evita solturas artificiais durante a repetição de teclas nesta conexão.
+            if hasattr(x, "XkbSetDetectableAutoRepeat"):
+                supported = I()
+                x.XkbSetDetectableAutoRepeat(P(display), 1, c.byref(supported))
+        ic = input_context(x, display, window, resources) if form and not controls else None
         if form and shutil.which("xclip"):
             view.system_copy = view.system_paste = xclip
         if ic:
@@ -301,6 +310,10 @@ def run(board, tick=None, *, view=None):
             hover = None
             for _ in range(x.XPending(display)):
                 x.XNextEvent(display, c.byref(event))
+                if controls and event.type == FOCUS_OUT:
+                    view.release_controls()
+                    dirty = True
+                    continue
                 if ic and x.XFilterEvent(c.byref(event), 0):
                     continue
                 if ic and event.type in (9, 10):
@@ -314,12 +327,18 @@ def run(board, tick=None, *, view=None):
                     size = event.resize.width, event.resize.height
                     if form:
                         view.resize(*size)
-                elif event.type == KEY:
+                elif event.type in (KEY, KEY_RELEASE):
                     symbol = x.XLookupKeysym(c.byref(event), 0)
                     name = (x.XKeysymToString(symbol) or b"").decode()
+                    if controls and name.lower() in controls:
+                        view.set_control(name.lower(), event.type == KEY)
+                        dirty = True
+                        continue
+                    if event.type == KEY_RELEASE:
+                        continue
                     if form:
                         text = lookup_text(x, ic, event)
-                        if event.input.state & 4 and name.lower() in tuple("acxvzydliufh"):
+                        if event.input.state & 4 and len(name) == 1 and "a" <= name.lower() <= "z":
                             name = "Ctrl+" + name.lower()
                         elif text and text.isprintable():
                             for char in text[:-1]:
@@ -332,6 +351,8 @@ def run(board, tick=None, *, view=None):
                     elif name == "Escape":
                         return
                     view.key(name, bool(event.input.state & 1))
+                    if controls and view.window_command == "close":
+                        return
                 elif form and event.type in (6, 7):
                     if not view.mouse_move(event.input.x, event.input.y):
                         continue

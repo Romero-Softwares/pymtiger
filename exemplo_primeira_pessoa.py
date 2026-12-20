@@ -1,8 +1,10 @@
 """Execute python exemplo_primeira_pessoa.py e encontre o portal dourado."""
+from functools import lru_cache
+from itertools import groupby
 from math import cos, exp, hypot, pi, sin
 
-from exemplo_aurora_cenario import station, station_faces
-from pymtiger.drawing import Command
+from exemplo_aurora_cenario import SILLS, station, station_faces
+from pymtiger.drawing import Command, Drawing
 from pymtiger.first_person import Camera
 from pymtiger.game import FrameMonitor, GameWindow
 
@@ -29,9 +31,36 @@ MAP = (
 )
 
 
+WINDOW_MASKS = tuple(
+    sum(1 << x for x, tile in enumerate(MAP[edge]) if tile == "#" and MAP[inside][x] == ".")
+    for edge, inside in ((0, 1), (-1, -2))
+)
+
+
+@lru_cache(maxsize=4)
+def _minimap_background(u):
+    layer = Drawing(17*u, 13*u)
+    layer.rect(u, u, 15*u, 11*u, "#091523", u)
+    for y, row in enumerate(MAP):
+        x = 0
+        for cell, cells in groupby(row):
+            length = len(list(cells))
+            if cell != ".":
+                color = "#ffcf62" if cell == "G" else "#476079"
+                layer.rect((2+x)*u, (2+y)*u, length*u, u, color)
+            x += length
+    return tuple(layer.commands)
+
+
 class Game(GameWindow):
+    target_fps = 60
     renderer = None
     bgra = False
+    _scene_cache = None
+
+    def render_size(self):
+        return tuple(max(1, round(n * self.render_scale / 100))
+                     for n in (self.width, self.height))
 
     def run_gl(self):
         import sys
@@ -49,7 +78,7 @@ class Game(GameWindow):
             return self.run()
 
         try:
-            return mesh_session(station_faces(self.camera), (self.width, self.height), play,
+            return mesh_session(station_faces(self.camera), self.render_size(), play,
                                 materials=MATERIALS)
         except (RuntimeError, OSError) as error:
             if started:
@@ -57,6 +86,8 @@ class Game(GameWindow):
             warn(f"OpenGL indisponível ({error}). Usando modo vetorial.", RuntimeWarning)
             return self.run()
         finally:
+            self._presentation.clear()
+            self._scene_cache = None
             self.renderer = None
             self.bgra = False
 
@@ -66,7 +97,12 @@ class Game(GameWindow):
     capture_mouse = True
     control_keys = frozenset(("w", "a", "s", "d", "up", "down", "left", "right", "q", "e"))
 
-    def __init__(self, *, lighting=False, pbr=False, reflections=True, stats=False):
+    def __init__(self, *, lighting=False, pbr=False, reflections=True, stats=False,
+                 render_scale=100):
+        if not 1 <= render_scale <= 100:
+            raise ValueError("Escala de renderização fora de 1 a 100")
+        self.render_scale = render_scale
+        self._presentation = {}
         self.lighting = lighting or pbr
         self.pbr = pbr
         self.reflections = reflections
@@ -75,6 +111,7 @@ class Game(GameWindow):
         super().__init__("PyMTiger   /   Estação Aurora", 960, 600)
 
     def reset(self):
+        self.sun_phase = 0.
         self.camera = Camera(MAP, 1.5, 1.5)
         self.held = set()
         self.release_controls()
@@ -107,6 +144,7 @@ class Game(GameWindow):
             self.refresh()
 
     def update(self, seconds):
+        self.sun_phase = (self.sun_phase + seconds*pi/30) % (2*pi)
         keys = self.held
         dt = min(seconds, .05)
         turn = ("right" in keys or "e" in keys) - ("left" in keys or "q" in keys)
@@ -175,12 +213,28 @@ class Game(GameWindow):
         if self.renderer is not None:
             try:
                 light = (cam.x, cam.y, .72, 3.2) if self.lighting else None
-                pixels = self.renderer.pixels(cam, light=light, pbr=self.pbr,
-                                              reflections=self.reflections, bgra=self.bgra)
+                # A janela e o HUD podem mudar sem alterar a cena 3D.
+                sun = sin(self.sun_phase)
+                slope = (.13 + .55*sun, 1. - .45*sun)
+                key = (self.renderer.size, cam.x, cam.y, cam.angle, cam.pitch,
+                       light, self.pbr, self.reflections, self.bgra, slope)
+                cache = self._scene_cache
+                if cache and cache[0] is self.renderer and cache[1] == key:
+                    pixels = cache[2]
+                else:
+                    pixels = self.renderer.pixels(
+                        cam, light=light, pbr=self.pbr, reflections=self.reflections,
+                        bgra=self.bgra, wall_grid=MAP, window_masks=WINDOW_MASKS,
+                        shadow_boxes=SILLS, window_slope=slope,
+                        depth_prepass=self.pbr and self.bgra)
+                    self._scene_cache = (self.renderer, key, pixels)
                 args = (w, h, *self.renderer.size, pixels)
+                if self.bgra:
+                    frame.presentation_bitmap = self._presentation
                 frame.commands.append(Command("framebuffer", args + (("BGRA",) if self.bgra else ())))
             except (RuntimeError, OSError) as error:
                 from warnings import warn
+                self._scene_cache = None
                 self.renderer = None
                 warn(f"Falha OpenGL ({error}). Usando modo vetorial.", RuntimeWarning)
         if self.renderer is None:
@@ -205,20 +259,26 @@ class Game(GameWindow):
 
     def minimap(self, frame, scale):
         u = 11 * scale
-        frame.rect(u, u, 15*u, 11*u, "#091523", u)
-        for y, row in enumerate(MAP):
-            for x, cell in enumerate(row):
-                if cell != ".":
-                    frame.rect((2+x)*u, (2+y)*u, u, u, "#ffcf62" if cell == "G" else "#476079")
+        frame.commands.extend(_minimap_background(u))
         cam = self.camera
         x, y = (2+cam.x)*u, (2+cam.y)*u
         frame.circle(x, y, .38*u, "#61e6df")
         frame.segment(x, y, x+u*cos(cam.angle), y+u*sin(cam.angle), "#61e6df", 2*scale)
 
 
+def add_render_lead_argument(parser):
+    parser.add_argument("--target-fps", type=int, choices=(60, 66), default=Game.target_fps,
+                        help="Cadência de renderização no Win32 (padrão 60)")
+    parser.add_argument("--render-lead-ms", type=int, choices=range(17), default=0,
+                        help="Antecipar a preparação e esperar antes do BitBlt (Win32)")
+
+
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser()
+    add_render_lead_argument(parser)
+    parser.add_argument("--render-scale", type=int, choices=(50, 75, 100),
+                        help="Resolução interna OpenGL em porcentagem por eixo")
     parser.add_argument("--gl", action="store_true", help="Usar malhas 3D e OpenGL")
     parser.add_argument("--light", action="store_true", help="Luz móvel com a câmera")
     parser.add_argument("--pbr", action="store_true", help="Luz móvel com materiais PBR")
@@ -226,8 +286,11 @@ if __name__ == "__main__":
     parser.add_argument("--stats", action="store_true", help="FPS e percentis no Windows")
     options = parser.parse_args()
     game = Game(lighting=options.light, pbr=options.pbr,
-                reflections=not options.no_reflections, stats=options.stats)
-    if options.gl or options.light or options.pbr or options.no_reflections:
+                reflections=not options.no_reflections, stats=options.stats,
+                render_scale=options.render_scale or 100)
+    game.render_lead_ms = options.render_lead_ms
+    game.target_fps = options.target_fps
+    if options.gl or options.light or options.pbr or options.no_reflections or options.render_scale:
         game.run_gl()
     else:
         game.run()

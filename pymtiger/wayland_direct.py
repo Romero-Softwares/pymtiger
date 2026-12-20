@@ -256,8 +256,9 @@ class Wire:
                 yield target, opcode, body
 
     def close(self):
-        for fd in self.fds:
-            os.close(fd)
+        while self.fds:
+            os.close(self.fds.pop())
+        self.pending.clear()
 
 
 class Keyboard:
@@ -513,7 +514,7 @@ class Touch:
             self.frame(view)
         elif op == 4 and self.contacts:
             self.contacts.clear()
-            self.previous = view.pressed = view.scroll_grab = None
+            self.previous = view.pressed = view.scroll_grab = view.text_drag = None
             view.mouse_leave()
             view.refresh()
 

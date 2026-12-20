@@ -1,4 +1,4 @@
-# API 1.2.0
+# API 1.6.0
 
 Assinaturas públicas e descrições disponíveis no código. Veja também o [guia de uso](v1.md).
 
@@ -27,7 +27,7 @@ Assinaturas públicas e descrições disponíveis no código. Veja também o [gu
     - `draw(self, frame, x, y, w, h, *, phase=None)`
     - `palette`
     - `resolve(self, *, disabled=False, pressed=False, focus=False, hover=False)`
-- `Button(label, callback=None, **kwargs)` — Action(label: str, callback: Callable, validate: bool = True, icon: str | None = None, effects: object = None, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', style: pymtiger.ui.ButtonStyle | None = None, border: pymtiger.borders.Border | None = None)
+- `Button(label, callback=None, **kwargs)` — Action(label: str, callback: Callable, validate: bool = True, icon: str | None = None, effects: object = None, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', shortcut: str | None = None, reversible: bool = False, style: pymtiger.ui.ButtonStyle | None = None, border: pymtiger.borders.Border | None = None)
 - `Card(title, value, detail='', *, effects=None, image=None, border=None)`
     - `paint(self, frame, t, x, y, w, h, keys)`
 - `Column(*children, weights=None, gap=16)`
@@ -39,12 +39,23 @@ Assinaturas públicas e descrições disponíveis no código. Veja também o [gu
     - `drawing(self)`
     - `group(self, title, *widgets)`
     - `html(self, token, refresh=False)`
-    - `run(self, tick=None, *, backend='browser')`
+    - `run(self, tick=None, *, backend='browser', port=0, open_browser=True)`
     - `save(self, path)`
     - `selector(self, caption, options, on_change=None, *, initial=None)`
-    - `server(self, tick=None)`
+    - `server(self, tick=None, *, port=0)`
     - `svg(self)`
     - `toggle(self, caption, on_change=None, *, checked=False)`
+- `DataStream(capacity=100000, *, overflow='drop_oldest', refresh_rate=60, max_per_frame=2048, clock=<built-in function monotonic>)` — Fila FIFO limitada. O consumidor chama drain ou tick na própria thread.
+    - `acquire(self, connect, *, retries=3, delay=0.25)` — Consome uma fábrica de iteradores assíncronos de lotes e reconecta em OSError.
+    - `drain(self)` — Retira até max_per_frame itens sem esperar pelo próximo quadro.
+    - `pause(self)`
+    - `push(self, value)`
+    - `push_many(self, values)` — Retorna quantas entradas foram admitidas, inclusive as expulsas depois.
+    - `resume(self)`
+    - `start(self)`
+    - `stats(self)`
+    - `stop(self)` — Fecha a entrada e permite esvaziar a fila restante.
+    - `tick(self)` — Retira um quadro se o intervalo de atualização já passou.
 - `Drawing(width, height, *, pixel_font=False)`
     - `add(self, operation, *args)`
     - `append(self, fragment)` — Compatibilidade com extensões SVG da versão 0.2.
@@ -111,6 +122,24 @@ Assinaturas públicas e descrições disponíveis no código. Veja também o [gu
 - `LIGHT`
 - `Light3D(position: tuple = (-3, 5, 4), color: str = '#ffffff', intensity: float = 90) -> None`
 - `LiquidGlass(color: str = '#ffffff', opacity: float = 0.15, blur: int = 1, strength: float = 12) -> None`
+- `LivePlot(name, unit, low, high, *, capacity=65536, view=None, auto_y=False)` — Buffer circular com blocos binários completos. Use push para alimentar.
+    - `crossing(self, level, *, after=None, rising=True)` — Índice após cruzar o nível entre vizinhos válidos da vista.
+    - `curve(self, parts, color, top, bottom, left=20)`
+    - `draw(self, parts, theme, color, reading, key)`
+    - `drawing(self, theme=Theme(background='#10151e', panel='#1b2330', line='#334155', text='#f1f5fc', muted='#afbed2', accent='#51dfc3', secondary='#81acff', warning='#ffc568', danger='#ff8293', font='Segoe UI'), *, key=0)`
+    - `envelope(self, pixels=280)` — Extremos em ordem de aquisição. None interrompe a polilinha.
+    - `extend(self, values)` — Indexa lotes de doubles contíguos em blocos, inclusive após a volta do anel.
+    - `extrema(self)` — Retorna (mínimo, máximo) da vista ou None se não há valores.
+    - `extrema_points(self)` — Primeiro mínimo e máximo visíveis como pares (índice, valor).
+    - `focus_samples(self, width, center=None)` — Centraliza faixa e cursor nos dados retidos, com uma só notificação.
+    - `interval(self)`
+    - `push(self, value)`
+    - `sample(self, index)`
+    - `spectral_peak(self, rate, *, window='hann', interpolate=False)` — Pico não DC, com estimativa opcional para tons isolados em janela Hann.
+    - `spectrogram(self, rate, *, size=256, hop=None, window='hann', detrend=True)` — Gera (índice inicial absoluto, amplitudes ou None) por janela completa.
+    - `spectrum(self, rate, *, window='rectangular', detrend=False)` — FFT unilateral com remoção opcional da média antes da janela.
+    - `statistics(self)` — Medições das amostras visíveis originais, ignorando lacunas.
+    - `svg(self, theme=Theme(background='#10151e', panel='#1b2330', line='#334155', text='#f1f5fc', muted='#afbed2', accent='#51dfc3', secondary='#81acff', warning='#ffc568', danger='#ff8293', font='Segoe UI'), *, key=0)`
 - `Material3D(gloss: float = 0.7, reflectivity: float = 0.25, shininess: float = 32, sky: str = '#c3e6ff', ground: str = '#162338', metallic: float = 0, roughness: float = 0.35, transmission: float = 0, ior: float = 1.5) -> None`
     - `shade(self, color, a, b, c)`
 - `Mesh(vertices: tuple, faces: tuple, sphere_radius: float | None = None) -> None`
@@ -128,6 +157,16 @@ Assinaturas públicas e descrições disponíveis no código. Veja também o [gu
     - `draw(self, parts, theme, color, reading, key)`
     - `drawing(self, theme=Theme(background='#10151e', panel='#1b2330', line='#334155', text='#f1f5fc', muted='#afbed2', accent='#51dfc3', secondary='#81acff', warning='#ffc568', danger='#ff8293', font='Segoe UI'), *, key=0)`
     - `svg(self, theme=Theme(background='#10151e', panel='#1b2330', line='#334155', text='#f1f5fc', muted='#afbed2', accent='#51dfc3', secondary='#81acff', warning='#ffc568', danger='#ff8293', font='Segoe UI'), *, key=0)`
+- `ModbusClient(transport, unit, allow_write=False)` — Uma conexão por cliente. Use rtu() ou tcp(). Escritas exigem opt-in.
+    - `close(self)`
+    - `read_bits(self, address, count=1, *, inputs=False)`
+    - `read_registers(self, address, count=1, *, inputs=False)`
+    - `rtu(port, *, unit=1, allow_write=False, **serial_options)`
+    - `sample(self, source, address, *, scale=1.0, inputs=False)`
+    - `tcp(host, port=502, *, unit=1, timeout=1.0, allow_write=False)`
+    - `write_coil(self, address, enabled)`
+    - `write_register(self, address, value)`
+- `ModbusError(code)` — Exceção informada pelo equipamento.
 - `MovingAverage(window)` — Média das últimas N amostras, incluindo janelas incompletas.
     - `add(self, value)` — Atualiza a janela e retorna a média atual.
 - `Panel(child, *, border=None, padding=12, effects=None)`
@@ -136,6 +175,13 @@ Assinaturas públicas e descrições disponíveis no código. Veja também o [gu
     - `draw(self, frame, x, y, w, h)`
     - `drawing(self, theme=None, *, key=0)`
     - `paint(self, frame, theme, x, y, w, h, keys)`
+- `PlotRange()` — Intervalo absoluto [start, stop) compartilhável entre gráficos.
+    - `connect(self, callback)`
+    - `follow(self)`
+    - `pan(self, delta)`
+    - `probe(self, index)`
+    - `select(self, start, stop)`
+    - `zoom(self, factor, center=None)`
 - `PointerGloss(color: str = '#ffffff', opacity: float = 0.35, center: tuple = (0.5, 0.5)) -> None`
     - `stops(self)`
 - `Progress(label, value, *, color=None, effects=None, border=None)` — Barra de progresso com fração fixa ou calculada a cada desenho.
@@ -161,22 +207,27 @@ Assinaturas públicas e descrições disponíveis no código. Veja também o [gu
     - `drawing(self, theme=Theme(background='#10151e', panel='#1b2330', line='#334155', text='#f1f5fc', muted='#afbed2', accent='#51dfc3', secondary='#81acff', warning='#ffc568', danger='#ff8293', font='Segoe UI'), key=0)`
     - `html(self, *, width=800, height=500, bounces=4, shadows=True, animate=False)` — Página WebGL 2 autônoma com iluminação por pixel.
     - `paint(self, frame, t, x, y, w, h, keys)`
-    - `render_pc(self, *, width=320, height=200, bounces=4, shadows=True, phase=0.0, driver='auto')` — Devolve bytes RGBA de baixo para cima, sem abrir janela visível.
+    - `render_pc(self, *, width=320, height=200, bounces=4, shadows=True, phase=0.0, driver='auto', camera=None)` — RGBA de baixo para cima. Camera de first_person usa o plano XZ e olhos em Y=0.5.
     - `show_pc(self, *, width=800, height=500, bounces=4, shadows=True, animate=False, driver='auto')` — Abre uma janela interativa com driver auto, opengl ou cpu.
 - `Screen(title, content, *, width=1000, height=560, theme=Theme(background='#10151e', panel='#1b2330', line='#334155', text='#f1f5fc', muted='#afbed2', accent='#51dfc3', secondary='#81acff', warning='#ffc568', danger='#ff8293', font='Segoe UI'), effects=None, border=None)` — Uma árvore de componentes ou um dicionário de páginas.
     - `button(self, caption, callback, *, effects=None, border=None)`
     - `drawing(self)`
     - `group(self, title, *widgets)`
     - `html(self, token, refresh=False)`
-    - `run(self, tick=None, *, backend='browser')`
+    - `run(self, tick=None, *, backend='browser', port=0, open_browser=True)`
     - `save(self, path)`
     - `selector(self, caption, options, on_change=None, *, initial=None)`
-    - `server(self, tick=None)`
+    - `server(self, tick=None, *, port=0)`
     - `svg(self)`
     - `toggle(self, caption, on_change=None, *, checked=False)`
 - `Selector(options, on_change=None, *, initial=None)`
     - `select(self, value)`
     - `value`
+- `SerialPort(port, baudrate=9600, *, parity='N', stopbits=1, timeout=1.0, rs485_rts=None, delay_before_tx=0, delay_before_rx=0)` — 8 bits, sem controle de fluxo. Timeout em segundos por operação.
+    - `close(self)`
+    - `exchange(self, data, size)`
+    - `read_exact(self, size)`
+    - `write(self, data)`
 - `Shimmer(color: str = '#ffffff', opacity: float = 0.35, phase: float = 0.5, angle: float = 15, period: float | None = None) -> None`
     - `stops(self)`
 - `Signal(name, unit, low, high, *, warning=None, alarm=None, capacity=120)` — Série de amostras equidistantes. None representa perda de leitura.
@@ -199,6 +250,7 @@ Assinaturas públicas e descrições disponíveis no código. Veja também o [gu
     - `draw(self, parts, theme, color, reading, key)`
     - `drawing(self, theme=Theme(background='#10151e', panel='#1b2330', line='#334155', text='#f1f5fc', muted='#afbed2', accent='#51dfc3', secondary='#81acff', warning='#ffc568', danger='#ff8293', font='Segoe UI'), *, key=0)`
     - `svg(self, theme=Theme(background='#10151e', panel='#1b2330', line='#334155', text='#f1f5fc', muted='#afbed2', accent='#51dfc3', secondary='#81acff', warning='#ffc568', danger='#ff8293', font='Segoe UI'), *, key=0)`
+- `StreamStats(state: str, pending: int, received: int, delivered: int, dropped: int, peak_pending: int, samples_per_second: float, last_latency_ms: float, retries: int) -> None`
 - `Table(headers, rows, *, border=None)`
     - `paint(self, frame, t, x, y, w, h, keys)`
 - `Tank(signal, *, icon='pulse', effects=None)` — Instrumento extensível. draw recebe a lista de desenho do quadro.
@@ -226,24 +278,31 @@ Assinaturas públicas e descrições disponíveis no código. Veja também o [gu
     - `draw(self, parts, theme, color, reading, key)`
     - `drawing(self, theme=Theme(background='#10151e', panel='#1b2330', line='#334155', text='#f1f5fc', muted='#afbed2', accent='#51dfc3', secondary='#81acff', warning='#ffc568', danger='#ff8293', font='Segoe UI'), *, key=0)`
     - `svg(self, theme=Theme(background='#10151e', panel='#1b2330', line='#334155', text='#f1f5fc', muted='#afbed2', accent='#51dfc3', secondary='#81acff', warning='#ffc568', danger='#ff8293', font='Segoe UI'), *, key=0)`
+- `USBDevice(vid, pid, *, ep_in, ep_out, interface=0, serial=None, timeout=1, transfer='bulk')` — Usa endpoints da configuração ativa. Timeout em segundos por transferência.
+    - `close(self)`
+    - `exchange(self, data, size)`
+    - `read(self, size)`
+    - `write(self, data)`
 - `VIOLET`
 - `gradient(start, end, steps)`
+- `poll_modbus(connect, source, address, *, interval=1.0, scale=1.0, inputs=False)` — Fábrica de conexão por sessão para DataStream.acquire.
 - `read_samples(stream)` — Lê CSV sob demanda, preservando a ordem e as perdas de leitura.
+- `serial_ports()` — Lista portas candidatas sem abrir os dispositivos.
 - `write_samples(stream, samples)` — Grava um iterável de Sample em um fluxo de texto CSV aberto.
 
 ## pymtiger.ui
 
-- `Action(label: str, callback: Callable, validate: bool = True, icon: str | None = None, effects: object = None, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', style: pymtiger.ui.ButtonStyle | None = None, border: pymtiger.borders.Border | None = None) -> None`
-- `App(title, *pages, initial=None, theme=Theme(background='#f6f5f4', ink='#242429', muted='#565660', accent='#1c71d8', line='#d6d5da', surface='#ffffff', highlight='#dceaff', hover='#edf5ff', disabled='#e3e2e6', success='#137249', error='#b52032'), setup=None, hover_ms=120, hover_curve='ease-out', sidebar=False, custom_titlebar=True, icon='app', storage=None, pixel_font=False, page_ms=160, effects=None, titlebar=None, statusbar=None)`
+- `Action(label: str, callback: Callable, validate: bool = True, icon: str | None = None, effects: object = None, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', shortcut: str | None = None, reversible: bool = False, style: pymtiger.ui.ButtonStyle | None = None, border: pymtiger.borders.Border | None = None) -> None`
+- `App(title, *pages, initial=None, theme=Theme(background='#f6f5f4', ink='#242429', muted='#565660', accent='#1c71d8', line='#d6d5da', surface='#ffffff', highlight='#dceaff', hover='#edf5ff', disabled='#e3e2e6', success='#137249', error='#b52032'), setup=None, hover_ms=120, hover_curve='ease-out', sidebar=False, custom_titlebar=True, icon='pymtiger', storage=None, pixel_font=False, page_ms=160, effects=None, titlebar=None, statusbar=None)`
     - `open_window(self)` — Inicia uma sessão desktop independente.
     - `run(self, target='desktop', *, port=8000)`
     - `save(self, state)`
-    - `session(self)`
-    - `wsgi(self)`
+    - `session(self, *, user_state=None, user=None)`
+    - `wsgi(self, *, max_sessions=256, idle_timeout=3600, require_user=False, user_db=None, accounts=None, rotate_after=900, session_db=None)`
 - `Bar(*sections, fill=None, ink=None, line=None, depth=True)`
     - `relief(self, theme)`
     - `texts(self, state)`
-- `Button(label, callback=None, **kwargs)` — Action(label: str, callback: Callable, validate: bool = True, icon: str | None = None, effects: object = None, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', style: pymtiger.ui.ButtonStyle | None = None, border: pymtiger.borders.Border | None = None)
+- `Button(label, callback=None, **kwargs)` — Action(label: str, callback: Callable, validate: bool = True, icon: str | None = None, effects: object = None, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', shortcut: str | None = None, reversible: bool = False, style: pymtiger.ui.ButtonStyle | None = None, border: pymtiger.borders.Border | None = None)
 - `ButtonStyle(fill: str, hover: str, pressed: str, ink: str = '#ffffff') -> None`
 - `Calendar(key, label, **kwargs)` — Field(key: str, label: str, options: tuple[str, ...] = (), required: bool = False, checkbox: bool = False, default: str | bool = '', remember: bool = False, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', border: pymtiger.borders.Border | None = None)
     - `validate(self, value)`
@@ -300,15 +359,20 @@ Assinaturas públicas e descrições disponíveis no código. Veja também o [gu
     - `arrange(self, x, y, width, boxes, values=None)`
     - `leaves(self)`
 - `Session(app)`
+    - `commands(self, query='')`
     - `cursor_for(self, control)`
     - `emit(self, widget, event, value=None)`
     - `is_enabled(self, control)`
+    - `notify(self, toast)`
     - `on(self, widget, event, callback)`
     - `page`
+    - `reorder(self, *indices)`
     - `reset(self)`
+    - `restore_action(self, redo=False)`
     - `set_cursor(self, control, cursor)`
     - `set_enabled(self, control, enabled)` — Use None para restaurar a regra declarada no controle.
     - `submit(self, command, data)`
+    - `toolbar`
 - `Slider(key: str, label: str, options: tuple[str, ...] = (), required: bool = False, checkbox: bool = False, default: str | bool = '', remember: bool = False, minimum: int = 0, maximum: int = 100, step: int = 1, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', border: pymtiger.borders.Border | None = None) -> None`
     - `height`
     - `validate(self, value)`
@@ -321,7 +385,7 @@ Assinaturas públicas e descrições disponíveis no código. Veja também o [gu
 - `TextArea(key: str, label: str, options: tuple[str, ...] = (), required: bool = False, checkbox: bool = False, default: str | bool = '', remember: bool = False, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', border: pymtiger.borders.Border | None = None) -> None` — Field(key: str, label: str, options: tuple[str, ...] = (), required: bool = False, checkbox: bool = False, default: str | bool = '', remember: bool = False, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', border: pymtiger.borders.Border | None = None)
     - `validate(self, value)`
 - `Theme(background: str = '#f6f5f4', ink: str = '#242429', muted: str = '#565660', accent: str = '#1c71d8', line: str = '#d6d5da', surface: str = '#ffffff', highlight: str = '#dceaff', hover: str = '#edf5ff', disabled: str = '#e3e2e6', success: str = '#137249', error: str = '#b52032') -> None`
-- `Toast(message: str) -> None`
+- `Toast(message: str, seconds: int = 3) -> None`
 - `TreeView(key, label, paths, **kwargs)` — Caminhos hierárquicos separados por /.
     - `height`
     - `validate(self, value)`

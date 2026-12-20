@@ -49,7 +49,82 @@ flat in vec2 material;
 uniform vec2 eye;
 uniform vec4 light;
 uniform vec2 effects;
+uniform uint walls[32];
+uniform uint windows[2];
+uniform vec2 windowSlope;
+uniform vec2 gridSize;
+uniform int boxCount;
+uniform vec3 bounds[16];
 out vec4 pixel;
+// Interseção do segmento com caixas alinhadas aos eixos.
+bool boxBlocked(vec3 origin, vec3 source){
+    if(boxCount == 0) return false;
+    vec3 ray = source-origin;
+    bvec3 parallel = lessThan(abs(ray),vec3(1e-7));
+    vec3 inv = 1./mix(ray,vec3(1.),parallel);
+    for(int i=0;i<boxCount;i++){
+        // Descarte caixas fora dos limites do segmento antes de testar as faces.
+        if(any(lessThan(max(origin,source), bounds[2*i])) ||
+           any(greaterThan(min(origin,source), bounds[2*i+1]))) continue;
+        vec3 lo = bounds[2*i]-origin;
+        vec3 hi = bounds[2*i+1]-origin;
+        vec3 a = lo*inv, b = hi*inv;
+        // Em eixo paralelo, o segmento inteiro está dentro ou fora da faixa.
+        if(any(greaterThan(mix(vec3(0.),lo,parallel),vec3(0.)))) continue;
+        if(any(lessThan(mix(vec3(0.),hi,parallel),vec3(0.)))) continue;
+        vec3 nearT = mix(min(a,b),vec3(0.),parallel);
+        vec3 farT = mix(max(a,b),vec3(1.),parallel);
+        float enter = max(max(nearT.x,nearT.y),max(nearT.z,0.));
+        float leave = min(min(farT.x,farT.y),min(farT.z,1.));
+        if(enter < leave) return true;
+    }
+    return false;
+}
+// Percorre as células cruzadas pelo segmento, inclusive a da fonte.
+bool blocked(vec2 start, vec2 endPoint){
+    if(gridSize.x == 0.) return false;
+    vec2 ray = endPoint-start;
+    ivec2 cell = ivec2(floor(start));
+    ivec2 target = ivec2(floor(endPoint));
+    ivec2 advance = ivec2(sign(ray));
+    vec2 stride = 1./max(abs(ray),vec2(1e-8));
+    vec2 edge = mix(fract(start),1.-fract(start),greaterThan(ray,vec2(0.)));
+    vec2 crossing = edge*stride;
+    for(int i=0;i<64;i++){
+        if(any(lessThan(cell,ivec2(0))) ||
+           any(greaterThanEqual(cell,ivec2(gridSize)))) return true;
+        if((walls[cell.y] & (1u << cell.x)) != 0u) return true;
+        if(all(equal(cell,target))) return false;
+        if(cell.y==target.y || (cell.x!=target.x && crossing.x<crossing.y)){
+            cell.x += advance.x;
+            crossing.x += stride.x;
+        }else{
+            cell.y += advance.y;
+            crossing.y += stride.y;
+        }
+    }
+    return true;
+}
+// Interseção do raio de luz com a fachada mais próxima.
+float windowLight(vec3 origin, vec3 N){
+    if(world.z >= .815 || gridSize.y < 3.) return 0.;
+    int side = world.y < gridSize.y*.5 ? 0 : 1;
+    float depth = (side == 0 ? world.y : gridSize.y-world.y)-1.;
+    float z = world.z + windowSlope.y*depth;
+    if(depth <= .0001 || z < .25 || z > .815 || (z >= .63 && z <= .647)) return 0.;
+    float x = world.x-windowSlope.x*depth;
+    float u = fract(x);
+    if(x < 0. || x >= gridSize.x || u < .12 || u > .88 ||
+       (u >= .32 && u <= .342) || (u >= .65 && u <= .672)) return 0.;
+    if((windows[side] & (1u << int(x))) == 0u) return 0.;
+    vec3 pane = vec3(x,side==0 ? 1. : gridSize.y-1.,z);
+    float incidence = dot(N,normalize(pane-world));
+    // Termina dentro do corredor, antes da célula da fachada.
+    vec2 inside = pane.xy + vec2(0.,side==0 ? .0001 : -.0001);
+    if(incidence <= 0. || blocked(origin.xy,inside)
+       || boxBlocked(origin,pane)) return 0.;
+    return incidence;
+}
 vec3 illuminate(){
     vec3 V = normalize(vec3(eye,.5)-world);
     vec3 N = normalize(cross(dFdx(world), dFdy(world)));
@@ -58,6 +133,9 @@ vec3 illuminate(){
     float distance2 = max(dot(delta,delta),.0001);
     vec3 L = delta*inversesqrt(distance2);
     float nl = max(dot(N,L),0.);
+    // Afasta o início da face para evitar sombra da própria parede.
+    vec3 origin = world+.0001*N;
+    if(nl>0. && (blocked(origin.xy,light.xy) || boxBlocked(origin,light.xyz))) nl = 0.;
     vec3 base = pow(rgb,vec3(2.2));
     vec3 response = base/3.141593;
     if(effects.x>0. && nl>0.){
@@ -77,6 +155,7 @@ vec3 illuminate(){
         response = (1.-F)*(1.-m)*response + D*visibility*F;
     }
     vec3 linearRGB = .62*base + response*nl*light.w/(.35+distance2);
+    linearRGB += windowLight(origin,N)*base*vec3(2.34,1.34,.68);
     return pow(linearRGB/(1.+linearRGB),vec3(1./2.2));
 }
 void main(){
@@ -87,7 +166,8 @@ void main(){
         vec2 d = abs(fract(mirror)-.5);
         float lamp = 1.0-mod(dot(floor(mirror),vec2(1)),2.0);
         float glow = 1.0-smoothstep(.13,.46,max(d.x,d.y));
-        shade += vec3(.13,.19,.21)*glow*lamp;
+        if(glow*lamp>0. && !blocked(world.xy,mirror))
+            shade += vec3(.13,.19,.21)*glow*lamp;
     }
     pixel = vec4(shade,1);
 }
@@ -284,6 +364,18 @@ class MeshRenderer(Renderer):
         program = self.compile_program(vertex, FRAGMENT)
         location = bind("glGetUniformLocation", I, U, S)
         self.light = location(program, b"light")
+        self.grid_size = location(program, b"gridSize")
+        self.walls = location(program, b"walls[0]")
+        self.windows = location(program, b"windows[0]")
+        self.window_slope = location(program, b"windowSlope")
+        self.box_count = location(program, b"boxCount")
+        self.bounds = location(program, b"bounds[0]")
+        self.upload_bounds = bind("glUniform3fv", None, I, I, P)
+        self.set_count = bind("glUniform1i", None, I, I)
+        self._boxes = ()
+        self._windows = (0, 0)
+        self.upload_rows = bind("glUniform1uiv", None, I, I, P)
+        self._grid = None
         self.effects = location(program, b"effects")
         self.eye, self.rotation, self.scale = (
             location(program, name) for name in (b"eye", b"rotation", b"scale"))
@@ -341,6 +433,7 @@ class MeshRenderer(Renderer):
             bind("glVertexAttrib3f", None, U, F, F, F)(3, 0, 0, 0)
         bind("glEnable", None, U)(0x0B71)
         bind("glDepthFunc", None, U)(0x0203)
+        self.color_mask = bind("glColorMask", None, *([c.c_ubyte] * 4))
         self.viewport = bind("glViewport", None, I, I, I, I)
         self.pair = bind("glUniform2f", None, I, F, F)
         self.quad = bind("glUniform4f", None, I, F, F, F, F)
@@ -464,7 +557,36 @@ class MeshRenderer(Renderer):
         self._uploaded = offsets
 
     def pixels(self, camera, *, light=None, pbr=False, reflections=True, bgra=False,
-               culling=False):
+               culling=False, wall_grid=None, window_masks=(0, 0), shadow_boxes=(),
+               window_slope=(.13, 1.), depth_prepass=False):
+        """Grade até 32 × 32. Cada bit das máscaras norte/sul indica uma janela por coluna."""
+        if shadow_boxes != self._boxes:
+            boxes = tuple(tuple(box) for box in shadow_boxes)
+            if len(boxes) > 8 or any(
+                len(box) != 6 or not all(map(isfinite, box))
+                or any(box[i] >= box[i+3] for i in range(3)) for box in boxes
+            ):
+                raise ValueError("Use até 8 caixas com limites mínimos e máximos válidos")
+            if boxes:
+                data = (F * (6*len(boxes)))(*(v for box in boxes for v in box))
+                self.upload_bounds(self.bounds, 2*len(boxes), data)
+            self.set_count(self.box_count, len(boxes))
+            self._boxes = boxes
+        if window_masks != self._windows:
+            north, south = window_masks
+            self.upload_rows(self.windows, 2, (U * 2)(north, south))
+            self._windows = (north, south)
+        if wall_grid is not self._grid:
+            rows = tuple(wall_grid or ())
+            width = len(rows[0]) if rows else 0
+            if len(rows)>32 or width>32 or any(not row or len(row)!=width for row in rows):
+                raise ValueError("Grade de paredes inválida (máximo 32 × 32)")
+            if rows:
+                masks = (sum(1 << x for x, tile in enumerate(row) if tile != ".")
+                         for row in rows)
+                self.upload_rows(self.walls, len(rows), (U * len(rows))(*masks))
+            self.pair(self.grid_size, width, len(rows))
+            self._grid = rows if rows else None
         w, h = self.size
         focal = 1.3*max(w, h)
         self.viewport(0, 0, w, h)
@@ -474,6 +596,7 @@ class MeshRenderer(Renderer):
         self.pair(self.scale, *scale)
         self.pair(self.eye, *eye)
         self.pair(self.effects, pbr, reflections)
+        self.pair(self.window_slope, *window_slope)
         self.quad(self.light, *(light if light is not None else (0, 0, 0, 0)))
         rotation = (cos(camera.angle), sin(camera.angle), cos(camera.pitch), sin(camera.pitch))
         self.quad(self.rotation, *rotation)
@@ -514,8 +637,15 @@ class MeshRenderer(Renderer):
                     self.render(4, start, count)
                 self.submitted += count
         else:
+            # Com LEQUAL, a segunda passagem preserva a ordem das faces coplanares.
+            if depth_prepass:
+                self.color_mask(0, 0, 0, 0)
+                try:
+                    self.render(*self.draw_args)
+                finally:
+                    self.color_mask(1, 1, 1, 1)
             self.render(*self.draw_args)
-            self.submitted = self.count
+            self.submitted = self.count * (2 if depth_prepass else 1)
         return self.read(w, h, bgra=bgra)
 
 

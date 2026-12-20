@@ -46,7 +46,7 @@ def dispatch(view, data, api):
             view.key(char)
     elif kind == 0x300:
         sym, mod = struct.unpack_from("=iH", data, 20)
-        if mod & 0xc0 and 0 <= sym < 128 and sym in b"acxvyzfh":
+        if mod & 0xc0 and 97 <= sym <= 122:
             if sym == ord("v"):
                 ptr = api.SDL_GetClipboardText()
                 try:

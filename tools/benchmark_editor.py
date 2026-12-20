@@ -1,11 +1,28 @@
 """Execute com python -S -m tools.benchmark_editor na raiz do projeto."""
 
 from statistics import median
+from sys import getsizeof
 from timeit import repeat
 import tracemalloc
 
 from pymtiger.native_ui import Window
 from pymtiger.ui import App, Page, TextArea
+
+
+def history_bytes(history):
+    """Estima o tamanho das pilhas, contando referências repetidas uma vez."""
+    seen = {id(history.current)}
+
+    def size(obj):
+        if id(obj) in seen:
+            return 0
+        seen.add(id(obj))
+        total = getsizeof(obj)
+        if isinstance(obj, (list, tuple)):
+            total += sum(size(item) for item in obj)
+        return total
+
+    return size(history.undo) + size(history.redo)
 
 
 def measure(count):
@@ -34,10 +51,17 @@ def measure(count):
         view.edit(field, "x", False, True)
     retained, peak = tracemalloc.get_traced_memory()
     tracemalloc.stop()
+    history = view.history[id(field)]
+    assert len(history.undo) == 100 and not history.redo
+    undo_size = history_bytes(history)
     print(f"{count:>7} linhas | 100 teclas | retido {retained/1024:.1f} KiB | pico {peak/1024:.1f} KiB")
     for _ in range(100):
         view.edit(field, "Ctrl+z", False, True)
     assert view.session.values["doc"] == text and view.cursor == len(text) - 1
+    assert not history.undo and len(history.redo) == 100
+    redo_size = history_bytes(history)
+    print(f"{count:>7} linhas | pilhas após digitar {undo_size/1024:.1f} KiB"
+          f" | após desfazer {redo_size/1024:.1f} KiB")
 
     def typing():
         for action in ("x", "BackSpace"):
@@ -53,6 +77,14 @@ def measure(count):
     ):
         elapsed = median(repeat(operation, number=iterations, repeat=5))
         print(f"{count:>7} linhas | {label:20} | {elapsed * 1000 / iterations:.4f} ms")
+
+    view.history.clear()
+    view.edit(field, "Drop", False, True, "x", replace_range=(0, len(text)))
+    assert view.session.values["doc"] == "x"
+    full_size = history_bytes(view.history[id(field)])
+    view.edit(field, "Ctrl+z", False, True)
+    assert view.session.values["doc"] == text
+    print(f"{count:>7} linhas | pilhas após substituir tudo {full_size/1024:.1f} KiB")
 
 
 if __name__ == "__main__":

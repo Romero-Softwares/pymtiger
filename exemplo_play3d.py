@@ -40,6 +40,10 @@ class Resources:
             self.cache[key] = self.pool.submit(self.load, path, texture)
         return self.cache[key]
 
+    def unload_texture(self, path):
+        """Remove só a referência do cache, preservando consumidores ativos."""
+        return self.cache.pop((path, True), None) is not None
+
     @staticmethod
     def load(path, texture):
         filename = p.Filename.from_os_specific(str(path))
@@ -166,6 +170,42 @@ class Game3D(ShowBase):
     def toggle_camera(self):
         self.third = not self.third
 
+    @staticmethod
+    def character(name, crouched):
+        shape = b.BulletCapsuleShape(.21, .4 if crouched else .9)
+        controller = b.BulletCharacterControllerNode(shape, .3, name)
+        controller.set_jump_speed(5)
+        controller.set_gravity(9.81)
+        return controller
+
+    def set_crouched(self, crouched):
+        if crouched == self.crouched or not self.controller.is_on_ground():
+            return
+        world = self.physics.world
+        old = self.player
+        pos = old.get_pos()
+        world.remove_character(self.controller)
+        if not crouched:
+            # Varre a trajetória da extremidade superior sem atingir a própria cápsula.
+            hit = world.sweep_test_closest(
+                b.BulletSphereShape(.21),
+                p.TransformState.make_pos(pos + p.Vec3(0, 0, .2)),
+                p.TransformState.make_pos(pos + p.Vec3(0, 0, .7)),
+                p.BitMask32.all_on(), 0)
+            if hit.has_hit():
+                world.attach_character(self.controller)
+                return
+        self.controller = self.character(old.get_name(), crouched)
+        self.player = old.get_parent().attach_new_node(self.controller)
+        self.player.set_pos(pos + p.Vec3(0, 0, -.25 if crouched else .25))
+        self.player.set_hpr(old.get_hpr())
+        for child in list(old.get_children()):
+            child.reparent_to(self.player)
+        self.nodes[old.get_name()] = self.player
+        old.remove_node()
+        world.attach_character(self.controller)
+        self.crouched = crouched
+
     def add_item(self, obj):
         parent = self.nodes.get(obj.parent, self.render)
         if obj.kind in ("box", "sphere"):
@@ -178,9 +218,8 @@ class Game3D(ShowBase):
                         if abs(local.x) < obj.size[0]/2+.2 and abs(local.y) < obj.size[1]/2+.2:
                             self.blocked.add((i, j))
         elif obj.kind == "player":
-            self.controller = b.BulletCharacterControllerNode(b.BulletCapsuleShape(.21, .9), .3, obj.name)
-            self.controller.set_jump_speed(5)
-            self.controller.set_gravity(9.81)
+            self.crouched = False
+            self.controller = self.character(obj.name, False)
             self.player = node = parent.attach_new_node(self.controller)
             self.physics.world.attach_character(self.controller)
         elif obj.kind == "light":
@@ -302,14 +341,15 @@ class Game3D(ShowBase):
         if self.player and self.mouseWatcherNode:
             down = self.mouseWatcherNode.is_button_down
             keys = p.KeyboardButton
-            crouch = down(keys.control())
+            self.set_crouched(down(keys.control()))
+            crouch = self.crouched
             speed = 1 if crouch else 6 if down(keys.shift()) else 3
             self.player.set_h(self.player.get_h()+110*dt*(down(keys.left())-down(keys.right())))
             self.controller.set_linear_movement(p.Vec3(down("d")-down("a"), down("w")-down("s"), 0)*speed, True)
             if down(keys.space()) and self.controller.can_jump():
                 self.controller.do_jump()
             self.camera.set_pos(self.player, 0, -3 if self.third else 0,
-                                1.6 if self.third else .1 if crouch else .52)
+                                1.6 if self.third else .35 if crouch else .52)
             self.camera.set_hpr(self.player.get_h(), -20 if self.third else 0, 0)
         self.physics.advance(dt)
         self.effects(dt)

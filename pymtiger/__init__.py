@@ -11,6 +11,10 @@ from .scene import Scene3D, Mesh, Light3D
 from .process import Equipment, Selector
 from .telemetry import Sample, Telemetry, Transition, Inbox, InboxStats
 from .streams import AnalyzedTelemetry, read_samples, write_samples
+from .datastream import DataStream, StreamStats
+from .serialio import SerialPort, serial_ports
+from .usbio import USBDevice
+from .modbus import ModbusClient, ModbusError, poll_modbus
 from .archive import SampleArchive
 from .drawing import Drawing, Command
 from .slides import Slides
@@ -25,6 +29,8 @@ __all__ = ["Border", "Panel", "Button", "Icon", "Icon3D", "ICON_GROUPS", "ICON_N
            "Gauge", "Metric", "Tank", "Trend", "ICONS", "Toggle", "LivePlot", "PlotRange",
            "MovingAverage", "RunningStats", "Histogram", "Sparkline",
            "AnalyzedTelemetry", "SampleArchive", "read_samples", "write_samples",
+           "DataStream", "StreamStats",
+           "SerialPort", "serial_ports", "USBDevice", "ModbusClient", "ModbusError", "poll_modbus",
            "Bloom", "LiquidGlass", "PointerGloss", "Glass", "Gloss", "Glow", "Metal", "Reflection", "Gradient", "InnerShadow", "Shimmer", "Material3D",
            "BloomFilter", "Equipment", "Selector", "Sample", "Telemetry", "Transition", "Inbox", "InboxStats",
            "Screen", "Row", "AdaptiveRow", "Column", "Grid", "Card", "Table", "Progress", "Scene3D", "Mesh", "Light3D"]

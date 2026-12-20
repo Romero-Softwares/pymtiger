@@ -18,7 +18,7 @@ class _Polyline(tuple):
 
     @cached_property
     def svg_points(self):
-        return " ".join(f"{x:g},{y:g}" for x, y in self)
+        return " ".join("%g,%g" % pair for pair in self)
 
 
 class Drawing:
@@ -233,15 +233,17 @@ class Drawing:
 
     def replay(self, target):
         """Envia as operações em ordem para uma superfície de desenho."""
-        def visit(commands):
-            for command in commands:
-                if command.operation == "group":
-                    x, y, children = command.args
-                    target.push(x, y)
-                    try:
-                        visit(children)
-                    finally:
-                        target.pop()
-                else:
-                    getattr(target, command.operation)(*command.args)
-        visit(self.commands)
+        _replay_commands(self.commands, target)
+
+
+def _replay_commands(commands, target):
+    for command in commands:
+        if command.operation == "group":
+            x, y, children = command.args
+            target.push(x, y)
+            try:
+                _replay_commands(children, target)
+            finally:
+                target.pop()
+        else:
+            getattr(target, command.operation)(*command.args)

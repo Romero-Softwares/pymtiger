@@ -1,10 +1,37 @@
 # PyMTiger
 
+**PyMTiger 1.6.0** — inclui DataStream, serial, Modbus, USB e FTDI.
+Para gerar os dois pacotes na raiz de `dist/`, execute `python -S backend.py`.
+Use `python -m pip install dist/pymtiger-1.6.0-py3-none-any.whl`.
+O LivePlot acelera lotes grandes quando o NumPy já está carregado.
+Consulte a [API local](docs/api.md) e o [roteiro](ROTEIRO.md).
+
+### Comandos e avisos
+
+Execute `python exemplo_comandos.py` ou acrescente `--web`. Ctrl+K abre a
+busca por ações da página. Use setas, Enter e Esc. No desktop, Tab alterna
+entre comandos e avisos. Na Web, abra Avisos na paleta. O botão de comandos
+também funciona quando o navegador intercepta o atalho.
+
+- `Action(..., shortcut="Ctrl+j")` registra uma letra minúscula por página.
+  As teclas de edição e Ctrl+K são reservadas.
+- `session.reorder(1, 0)` reorganiza os botões de uma página sem Grid.
+  Use `session.set_enabled(action, False)` para desativar uma ação.
+- `Toast("Salvo", seconds=5)` aceita de 1 a 3600 segundos. A sessão guarda
+  os 50 avisos mais recentes, disponíveis em `session.notifications`.
+- Use `reversible=True` somente para alterações locais de estado sem efeitos
+  externos. `session.restore_action()` desfaz e `session.restore_action(redo=True)`
+  refaz, sem executar callbacks. A sessão guarda até 30 estados completos.
+  Uma ação comum confirmada limpa a pilha. A edição de campos mantém seu próprio histórico.
+- `app.wsgi(rotate_after=900)` renova o identificador e o token no primeiro GET
+  após 15 minutos. Sessões continuam locais ao processo. Formulários antigos
+  devem ser reabertos após a renovação.
+
 Copyright (c) 2026 MTD Softwares. A partir da versão 1.4.0, a PyMTiger
-é distribuída sob a [GNU General Public License, versão 3](https://github.com/Romero-Softwares/pymtiger/blob/v1.4.1/LICENSE)
+é distribuída sob a [GNU General Public License, versão 3](https://github.com/Romero-Softwares/pymtiger/blob/v1.6.0/LICENSE)
 (`GPL-3.0-only`). A versão 1.3.0 permanece sob a licença MIT.
 
-<img src="https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v1.4.1/pymtiger/assets/pymtiger.png" width="96" alt="Tigre da PyMTiger">
+<img src="https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v1.6.0/pymtiger/assets/pymtiger.png" width="96" alt="Tigre da PyMTiger">
 
 Crie interfaces para Windows, Linux e navegador local com controles desenhados
 pela PyMTiger. A biblioteca também inclui gráficos vetoriais, cenas 3D e painéis
@@ -13,7 +40,7 @@ de telemetria. Use Python 3.10 ou superior.
 Instale pelo [PyPI](https://pypi.org/project/pymtiger/) com
 `python -m pip install --upgrade pymtiger`. O pacote base usa apenas a biblioteca padrão.
 Para explorar gráficos de sinais, zoom e cursores sincronizados, baixe o
-[código-fonte](https://github.com/Romero-Softwares/pymtiger/releases/tag/v1.4.1)
+[código-fonte](https://github.com/Romero-Softwares/pymtiger/releases/tag/v1.6.0)
 e execute `python exemplo_sinais.py`.
 
 ### Studio 3D experimental
@@ -23,7 +50,7 @@ Para a prévia jogável e o jogo exportado, instale o complemento com
 `python -m pip install panda3d-gltf==1.3.0`. O editor abre uma cena de
 demonstração. Use **Aplicar** após editar e **Prévia 3D** para salvar e jogar.
 O botão **WebGL** gera uma página estática dos volumes sem o complemento.
-Consulte o [guia de cenas e distribuição](https://github.com/Romero-Softwares/pymtiger/blob/v1.4.1/docs/studio3d.md).
+Consulte o [guia de cenas e distribuição](https://github.com/Romero-Softwares/pymtiger/blob/v1.6.0/docs/studio3d.md).
 
 ### Primeira pessoa — Estação Aurora
 
@@ -52,15 +79,147 @@ e a perda de energia nas colisões, sem rotação ou efeito lateral.
 
 Execute `python exemplo_efeitos.py` para ver os efeitos em movimento.
 
-## Versão 1.4.1
+## Aquisição serial e Modbus
 
-Instale com `python -m pip install pymtiger==1.4.1`. Crie um painel com
+Execute `python -c "import pymtiger as p; print(p.serial_ports())"` para
+listar portas candidatas sem abri-las. Confira a identificação no sistema
+e o mapa de endereços do instrumento antes de conectar.
+
+Windows e Linux usam o driver serial do sistema para USB CDC e FTDI
+com porta virtual (COM ou /dev/ttyUSB*, /dev/ttyACM*).
+Para RS-232 use uma interface elétrica compatível. Para RS-485 sem eco
+local, a direção automática é o padrão. Em portas virtuais ou nativas,
+use `rs485_rts=True` para transmitir com RTS ativo ou `False` para
+polaridade inversa. Os atrasos `delay_before_tx` e `delay_before_rx`
+são em segundos. O segundo começa após o driver esvaziar a saída.
+A drenagem do driver pode ultrapassar o timeout. Confira a temporização
+no equipamento. Essas opções funcionam em SerialPort e ModbusClient.rtu.
+
+Para acesso direto FTDI, instale o driver nativo D2XX (ftd2xx.dll ou libftd2xx.so).
+Use `SerialPort("d2xx://FT123456")` ou `ModbusClient.rtu("d2xx://FT123456")`
+com o número de série real. D2XX não oferece RTS manual nesta API.
+
+Para USB genérico, disponibilize libusb-1.0.dll ou libusb-1.0.so.0 ao sistema
+e use um driver compatível. A interface deve estar disponível na configuração
+ativa. Confira VID, PID e endpoints bulk (padrão) ou `transfer="interrupt"`
+no manual. Use `serial=` se houver dispositivos iguais. Exemplo de leitura
+com identificadores ilustrativos:
+
+```python
+from pymtiger import USBDevice
+
+with USBDevice(0x1234, 0x5678, interface=0, ep_in=0x81, ep_out=0x02) as usb:
+    print(usb.read(64))
+```
+
+`read` retorna até o tamanho solicitado. `write` envia bytes e sinaliza
+escrita parcial. `exchange(dados, tamanho)` combina as operações sob o
+mesmo bloqueio. O timeout vale por transferência. Não há interpretação HID.
+
+```python
+from pymtiger import ModbusClient
+
+with ModbusClient.rtu("COM7", baudrate=19200, parity="E", stopbits=1,
+                      timeout=0.5, unit=1) as device:
+    print(device.read_registers(0, 2))  # holding, função 03
+    print(device.read_bits(0, 8, inputs=True))  # entradas discretas, 02
+    print(device.sample("temperatura", 4, inputs=True, scale=0.1))  # 04
+```
+
+Os endereços começam em zero. Cada registrador é um inteiro sem sinal de
+16 bits. Leia até 125 registradores ou 2000 bits por chamada.
+`read_bits(0)` lê uma bobina (01). As funções `write_coil(0, True)` (05)
+e `write_register(2, 42)` (06) exigem `allow_write=True` na conexão.
+Confira a função de cada saída antes de habilitar a escrita. Em caso de
+timeout de escrita, verifique o estado no equipamento antes de repetir.
+Erros de transporte e quadros inválidos encerram a conexão. Exceções do
+equipamento geram `ModbusError` com o atributo `code`.
+
+Para protocolos próprios, `SerialPort("COM7", baudrate=9600, timeout=1)`
+usa 8N1 por padrão e aceita `with`. Use `write(bytes)`, `read_exact(n)`
+ou `exchange(bytes, n)` para enviar e receber uma resposta de tamanho fixo.
+O padrão RTU é 9600 8E1. Use uma conexão por barramento.
+
+Para aquisição TCP contínua, ajuste o IP de exemplo. O cliente TCP usa
+porta 502 por padrão, sem autenticação ou criptografia. Use em rede confiável.
+
+```python
+import asyncio
+from pymtiger import DataStream, ModbusClient, poll_modbus
+
+async def main():
+    stream = DataStream().start()
+    def connect():
+        return ModbusClient.tcp("192.0.2.10", unit=1, timeout=1)
+
+    def samples():
+        return poll_modbus(connect, "pressao", 0, interval=0.2, scale=0.01)
+
+    task = asyncio.create_task(stream.acquire(samples, retries=3))
+    try:
+        while not task.done():
+            await asyncio.sleep(0.1)
+            for sample in stream.tick():
+                print(sample.timestamp, sample.source, sample.value)
+        await task
+    finally:
+        stream.stop()
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+asyncio.run(main())
+```
+
+A consulta acontece fora da thread do loop. O intervalo é contado após
+cada leitura. Para RTU, troque a fábrica de conexão por `ModbusClient.rtu`
+com os parâmetros do instrumento. Consulte as [especificações Modbus](https://www.modbus.org/modbus-specifications)
+para os formatos de mensagens.
+
+## Fluxos em tempo real na versão 1.5.0
+
+No projeto local, execute `python -m pip install .`. A aplicação controla
+o agendamento dos quadros. O fluxo não cria uma thread de interface.
+
+```python
+from pymtiger import DataStream
+
+stream = DataStream(capacity=100_000, overflow="drop_oldest",
+                    refresh_rate=60, max_per_frame=2048).start()
+stream.push(42.5)
+stream.push_many([43.1, 44.2, 45.7])
+print(stream.tick())  # No painel, use plot.extend(stream.tick()) a cada quadro.
+stream.stop()
+print(stream.stats())
+```
+
+`tick()` devolve uma lista vazia antes do próximo intervalo. `drain()`
+ignora o intervalo e mantém o limite por chamada. `pause()` suspende a
+entrega enquanto a aquisição continua. `resume()` libera a próxima leitura.
+`stop()` é definitivo e permite esvaziar os dados restantes com `drain()`.
+Em sobrecarga, `drop_oldest` remove as entradas mais antigas e
+`drop_newest` descarta as novas. O limite é em itens. Para manter canais
+sincronizados, envie uma tupla por instante com `push((tempo, x, y))`.
+
+`stats()` informa as perdas, o pico da fila, a taxa média de entrada desde
+o início e a espera em milissegundos do primeiro item da última entrega.
+Para gravar objetos `Sample`, use `write_samples(arquivo, stream.drain())`.
+Para reler, use `stream.push_many(read_samples(arquivo))` com um fluxo aberto.
+Ao importar arquivos maiores que a capacidade, intercale leitura e consumo.
+
+Use `await stream.acquire(conectar, retries=3, delay=0.25)` com uma função
+que retorna um iterador assíncrono de lotes. Após um `OSError`, o fluxo
+reabre a fonte. A fonte controla a posição de retomada para evitar duplicatas.
+Cancele a tarefa para interromper uma espera de rede bloqueada.
+
+## Versão publicada 1.6.0
+
+Instale com `python -m pip install pymtiger==1.6.0`. Crie um painel com
 `python -m pymtiger new oficina`. Entre na pasta e execute `python app.py`.
 Abra `editor.html` para compor o painel, salve `painel.json` ao lado do app e reinicie.
 O segundo modelo está em `python -m pymtiger new cena --template 3d`.
 
-Consulte o [guia de migração e integrações](https://github.com/Romero-Softwares/pymtiger/blob/v1.4.1/docs/v1.md)
-e a [referência de API](https://github.com/Romero-Softwares/pymtiger/blob/v1.4.1/docs/api.md)
+Consulte o [guia de migração e integrações](https://github.com/Romero-Softwares/pymtiger/blob/v1.6.0/docs/v1.md)
+e a [referência de API](https://github.com/Romero-Softwares/pymtiger/blob/v1.6.0/docs/api.md)
 para coleta, alertas, relatórios, análise, extensões e renderização física opcional.
 
 ## Coleta e visualização
@@ -794,9 +953,23 @@ Para persistir o estado de cada conta entre reinícios, use
 `app.wsgi(require_user=True, user_db="contas.sqlite3")` com um arquivo
 dedicado à aplicação. O servidor deve fornecer um identificador estável e
 exclusivo em `REMOTE_USER`. O SQLite guarda o estado JSON confirmado pelas
-ações. Cookies, formulários em edição e sessões continuam em memória.
+ações. Por padrão, o servidor mantém a sessão em memória.
 Se outra sessão gravar antes, a versão antiga recebe HTTP 409 e deve reabrir
 a página. Efeitos externos dos callbacks não fazem parte da transação.
+
+Para compartilhar sessões entre processos WSGI da mesma aplicação na mesma
+máquina, use `app.wsgi(session_db="sessoes.sqlite3")` em todos os processos.
+Use um arquivo local exclusivo, protegido pelo sistema operacional. Ele contém
+identificadores, tokens e dados de formulários e sobrevive a reinícios.
+Mantenha a mesma versão da aplicação e os mesmos limites em todos os processos.
+O limite de sessões passa a valer para o banco inteiro. O SQLite serializa
+as requisições durante os callbacks e a renderização. Use callbacks curtos.
+
+O modo compartilhado aceita estado JSON, páginas, campos, notificações e
+diálogos sem `on_confirm` ou borda personalizada. O `setup` é reaplicado ao
+restaurar a sessão e deve ser idempotente. Não use `storage` nesse modo.
+É possível combinar `session_db` com `accounts` ou `require_user=True` e
+`user_db` em arquivos separados. Cada banco tem sua própria transação.
 
 ## Telas e modelos 3D
 

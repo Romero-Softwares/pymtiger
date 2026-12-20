@@ -100,7 +100,7 @@ def build_sdist(sdist_directory, config_settings=None):
     files = sources()
     prefix = "pymtiger-" + project["version"]
     filename = prefix + ".tar.gz"
-    for pattern in ("backend.py", "pyproject.toml", "README.md", "LICENSE", "app.py",
+    for pattern in ("backend.py", "pyproject.toml", "README.md", "ROTEIRO.md", "LICENSE", "app.py",
                     "exemplo_*.py", "docs/*.md", "docs/3d/*.png", "docs/pc/*.png", "tools/*.py",
                     "tests/*.py", "preview.png", "preview.svg"):
         files.extend(sorted(ROOT.glob(pattern)))

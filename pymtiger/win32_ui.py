@@ -3,7 +3,7 @@ import ctypes as c
 from ctypes import wintypes as w
 from functools import lru_cache
 from pathlib import Path
-from time import monotonic
+from time import monotonic, sleep
 from .repaint import BOXES, damage, interpolate, padding
 from .shadow import pixels
 from .gradient import strip
@@ -13,6 +13,19 @@ from . import raster
 P, I, S = c.c_void_p, c.c_int, c.c_wchar_p
 proc = c.WINFUNCTYPE(c.c_ssize_t, P, w.UINT, w.WPARAM, w.LPARAM)
 user, gdi = c.WinDLL("user32", use_last_error=True), c.WinDLL("gdi32")
+
+
+def _wait_for_copy(deadline):
+    remaining = deadline - monotonic()
+    if remaining > 0:
+        sleep(remaining)
+
+
+def _next_frame(deadline, now, period):
+    # Compensa pequenos atrasos sem acumular quadros após uma pausa.
+    if now >= deadline + period:
+        return now + period
+    return deadline + period
 
 
 class Class(c.Structure):
@@ -57,6 +70,8 @@ bind(user, "BeginPaint", P, P, P)
 bind(user, "EndPaint", I, P, P)
 bind(user, "InvalidateRect", I, P, P, I)
 bind(user, "GetMessageW", I, P, P, I, I)
+bind(user, "PeekMessageW", I, P, P, I, I, I)
+bind(user, "IsIconic", I, P)
 bind(user, "DispatchMessageW", c.c_ssize_t, P)
 bind(user, "DestroyWindow", I, P)
 bind(user, "IsWindowVisible", I, P)
@@ -343,19 +358,30 @@ class _PanelBitmap:
         from weakref import finalize
         self.handle = handle
         self.bits = bits
-        finalize(self, gdi.DeleteObject, handle)
+        self.fonts = {}
+        finalize(self, self._release, handle, self.fonts)
+
+    @staticmethod
+    def _release(handle, fonts):
+        for font in fonts.values():
+            gdi.DeleteObject(font)
+        gdi.DeleteObject(handle)
 
 
-def draw_region(target, frame, bounds, dpi=96, surface_factory=Surface):
+def draw_region(target, frame, bounds, dpi=96, surface_factory=Surface, *, timings=None,
+                present_at=None):
     left, top, right, bottom = bounds
     width, height = right-left, bottom-top
     if width <= 0 or height <= 0:
         return
     cache = getattr(frame, "static_pixels", None)
     reusable = getattr(frame, "reuse_bitmap", False) and cache is not None
-    saved = cache.pop("bitmap", None) if reusable else None
+    # O framebuffer cobre a região inteira. Reutilize só o DIB, nunca os pixels do HUD.
+    presentation = getattr(frame, "presentation_bitmap", None) if cache is None else None
+    storage = cache if reusable else presentation
+    saved = storage.pop("bitmap", None) if storage is not None else None
     dc = gdi.CreateCompatibleDC(target)
-    if saved and cache.get("key", ())[:2] == (bounds, dpi):
+    if saved and storage.get("key", ())[:2] == (bounds, dpi):
         gdi.GdiFlush()
         bitmap, bits = saved.handle, saved.bits
     else:
@@ -368,6 +394,9 @@ def draw_region(target, frame, bounds, dpi=96, surface_factory=Surface):
     surface = None
     try:
         surface = surface_factory(dc, bits, (width, height), dpi)
+        if presentation is not None and saved:
+            surface.fonts.update(saved.fonts)
+            saved.fonts.clear()
         if not old or not bits.value:
             raise c.WinError()
         if dpi != 96:
@@ -389,14 +418,20 @@ def draw_region(target, frame, bounds, dpi=96, surface_factory=Surface):
                     raise ValueError("Framebuffer BGRA inválido")
                 # Altura positiva preserva a ordem de linhas do OpenGL.
                 source = (I * 10)(40, sw, sh, (32 << 16) | 1)
+                if timings:
+                    scale_start = monotonic()
                 if not gdi.StretchDIBits(dc, 0, 0, logical_w, logical_h, 0, 0,
                                        sw, sh, data, source, 0, 0xCC0020):
                     raise c.WinError()
+                if timings:
+                    hud_start = monotonic()
                 accelerated = None
             else:
+                timings = None
                 from .software_window import region
                 accelerated = region(frame, bounds, dpi/96)
         else:
+            timings = None
             accelerated = pixels(frame, bounds, dpi/96) if surface_factory is Surface else None
         if accelerated:
             c.memmove(bits, accelerated, len(accelerated))
@@ -437,15 +472,29 @@ def draw_region(target, frame, bounds, dpi=96, surface_factory=Surface):
                 if baseline + margin < y0 or baseline - margin > y1:
                     continue
             getattr(surface, cmd.operation)(*args)
+        if timings:
+            hud_end = monotonic()
         if dpi != 96 and not gdi.SetMapMode(dc, 1):
             raise c.WinError()
         if not gdi.SetViewportOrgEx(dc, 0, 0, None):
             raise c.WinError()
+        if present_at is not None:
+            _wait_for_copy(present_at)
+        if timings:
+            copy_start = monotonic()
         if not gdi.BitBlt(target, left, top, width, height, dc, 0, 0, 0xCC0020):
             raise c.WinError()
-        if reusable and "key" in cache:
+        if timings:
+            timings(frame, hud_start - scale_start, hud_end - hud_start, monotonic() - copy_start)
+        if presentation is not None:
+            presentation["key"] = (bounds, dpi)
+        if storage is not None and "key" in storage:
             saved = saved or _PanelBitmap(bitmap, bits)
-            cache["bitmap"] = saved
+            # Só retenha o conjunto pequeno e estável de fontes do HUD.
+            if presentation is not None and len(surface.fonts) <= 16 and all(surface.fonts.values()):
+                saved.fonts.update(surface.fonts)
+                surface.fonts.clear()
+            storage["bitmap"] = saved
     finally:
         gdi.SelectObject(dc, old)
         if saved is None:
@@ -462,7 +511,8 @@ def client_bounds(hwnd):
     return 0, 0, r.right, r.bottom
 
 
-def paint(hwnd, frame, destination=None, dpi=96, surface_factory=Surface):
+def paint(hwnd, frame, destination=None, dpi=96, surface_factory=Surface, *, timings=None,
+          present_at=None):
     if destination:
         return draw_region(destination, frame, client_bounds(hwnd), dpi, surface_factory)
     info = Paint()
@@ -472,7 +522,8 @@ def paint(hwnd, frame, destination=None, dpi=96, surface_factory=Surface):
         bounds = (r.left, r.top, r.right, r.bottom)
         if any(cmd.operation == "effect" for cmd in frame.commands):
             bounds = client_bounds(hwnd)
-        draw_region(target, frame, bounds, dpi, surface_factory)
+        draw_region(target, frame, bounds, dpi, surface_factory, timings=timings,
+                    present_at=present_at)
     finally:
         user.EndPaint(hwnd, c.byref(info))
 
@@ -593,6 +644,9 @@ def _show(view, surface_factory):
                     crosshair=32515, **{"not-allowed": 32648}).items()}
     errors = []
     timer_running = False
+    target_fps = getattr(view, "target_fps", 0)
+    lead = getattr(view, "render_lead_ms", 0) / 1000
+    pending_copy = None
     closed = False
     high = None
 
@@ -600,13 +654,17 @@ def _show(view, surface_factory):
     focused = False
     center = None
 
-    def sync_mouse(hwnd):
+    def release_mouse(hwnd):
         nonlocal center
         if center is not None:
             user.KillTimer(hwnd, 5)
             user.ClipCursor(None)
             user.SetCursor(cursors["default"])
             center = None
+
+    def sync_mouse(hwnd):
+        nonlocal center
+        release_mouse(hwnd)
         if not focused:
             return
         rect, origin = w.RECT(), w.POINT()
@@ -628,7 +686,7 @@ def _show(view, surface_factory):
 
     @proc
     def dispatch(hwnd, msg, wp, lp):
-        nonlocal focused
+        nonlocal focused, pending_copy
         nonlocal last_notice, accessibility, timer_running
         nonlocal closed, high, displayed, transition, dpi
         try:
@@ -670,11 +728,17 @@ def _show(view, surface_factory):
                 user.PostQuitMessage(0)
                 return 0
             if msg == 15:
-                if view.shimmer and not timer_running and (
+                if not target_fps and view.shimmer and not timer_running and (
                         not view.reduce_motion or getattr(view, "refining", False)):
                     timer_running = bool(user.SetTimer(hwnd, 4, getattr(view, "frame_ms", 33), None))
-                paint(hwnd, displayed, dpi=dpi, surface_factory=surface_factory)
                 monitor = getattr(view, "frame_monitor", None)
+                before_paint = getattr(monitor, "before_paint", None)
+                if before_paint is not None:
+                    before_paint(monotonic())
+                pending, pending_copy = pending_copy, None
+                paint(hwnd, displayed, dpi=dpi, surface_factory=surface_factory,
+                      present_at=pending[1] if pending and pending[0] is displayed else None,
+                      timings=getattr(monitor, "paint_stages", None))
                 if monitor is not None:
                     monitor.present(displayed, monotonic(), view.playing)
                 return 0
@@ -691,8 +755,13 @@ def _show(view, surface_factory):
                     return 0
                 if transition is not None:
                     return 0
+                timing = getattr(getattr(view, "frame_monitor", None), "timer_refresh", None)
+                if timing is not None:
+                    timer_start = monotonic()
                 view.refresh(reuse=True)
                 displayed = view.frame
+                if timing is not None:
+                    timing(displayed, timer_start, monotonic())
             elif msg == 0x113 and wp == 2:
                 if not view.expire():
                     return 0
@@ -742,9 +811,13 @@ def _show(view, surface_factory):
             elif center and (msg == 512 or (msg == 0x113 and wp == 5)):
                 point = w.POINT()
                 if not user.GetCursorPos(c.byref(point)):
+                    release_mouse(hwnd)
                     return 0
                 dx, dy = point.x - center[0], point.y - center[1]
-                if not (dx or dy) or not user.SetCursorPos(*center):
+                if not (dx or dy):
+                    return 0
+                if not user.SetCursorPos(*center):
+                    release_mouse(hwnd)
                     return 0
                 if not view.on_relative_move(dx * 96 / dpi, dy * 96 / dpi):
                     return 0
@@ -784,7 +857,7 @@ def _show(view, surface_factory):
                 view.set_control(key, msg == 256)
             elif msg == 258 and hasattr(view, "control_keys") and chr(wp).lower() in view.control_keys:
                 return 0
-            elif msg == 256 and wp in b"ACXVZYDLIUFH" and user.GetKeyState(17) & 0x8000:
+            elif msg == 256 and 65 <= wp <= 90 and user.GetKeyState(17) & 0x8000:
                 from .editing import Editor
                 from .ui import Field, TextArea
                 field = view.control(view.focus) if view.focus else None
@@ -892,9 +965,32 @@ def _show(view, surface_factory):
         if not user.IsWindowVisible(hwnd):
             user.ShowWindow(hwnd, 5)  # SW_SHOW
         msg = w.MSG()
-        while (status := user.GetMessageW(c.byref(msg), None, 0, 0)):
-            if status < 0:
-                raise c.WinError(c.get_last_error())
+        deadline = None
+        while True:
+            if target_fps and not closed and view.shimmer and not user.IsIconic(hwnd):
+                if not user.PeekMessageW(c.byref(msg), None, 0, 0, 1):  # PM_REMOVE
+                    now = monotonic()
+                    if deadline is None:
+                        deadline = now
+                    advance = min(lead, 1 / target_fps) if lead and view.playing else 0
+                    if now < deadline - advance:
+                        sleep(deadline - advance - now)
+                        continue
+                    due = deadline
+                    deadline = _next_frame(deadline, now, 1 / target_fps)
+                    dispatch(hwnd, 0x113, 4, 0)
+                    pending_copy = (displayed, due) if advance else None
+                    continue
+                if msg.message == 0x12:  # WM_QUIT
+                    break
+            else:
+                deadline = None
+                pending_copy = None
+                status = user.GetMessageW(c.byref(msg), None, 0, 0)
+                if status < 0:
+                    raise c.WinError(c.get_last_error())
+                if not status:
+                    break
             user.TranslateMessage(c.byref(msg))
             user.DispatchMessageW(c.byref(msg))
         if errors:

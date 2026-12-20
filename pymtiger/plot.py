@@ -1,4 +1,5 @@
 """Séries equidistantes com índice incremental de extremos."""
+import sys
 from array import array
 from cmath import exp
 from contextvars import ContextVar
@@ -188,7 +189,25 @@ class LivePlot(Instrument):
         start = self.count & mask
         stop = start + size
         base = self.count - start
-        for j in range(start >> 6, stop >> 6):
+        first = start >> 6
+        # Aproveite NumPy já carregado pelo aplicativo, sem custo de importação.
+        np = sys.modules.get("numpy")
+        if size >= 16384 and hasattr(np, "frombuffer") and hasattr(np, "isfinite"):
+            end = stop >> 6
+            rows = np.frombuffer(data, dtype="d", offset=start * data.itemsize,
+                                 count=(end - first) * 64).reshape(-1, 64)
+            valid = np.isfinite(rows).all(axis=1)
+            lows = rows.argmin(axis=1).tolist()
+            highs = rows.argmax(axis=1).tolist()
+            level = self._levels[5]
+            for j, (lo, hi, ok) in enumerate(zip(lows, highs, valid.tolist()), first):
+                origin = base + (j << 6)
+                if ok:
+                    level[j] = origin + lo, origin + hi, False
+                else:
+                    self._scan_block(origin, 6, normalize=True)
+            first = end
+        for j in range(first, stop >> 6):
             self._scan_block(base + (j << 6), 6, normalize=True)
         for k in range(7, stop.bit_length()):
             if start >> k == stop >> k:

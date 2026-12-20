@@ -32,9 +32,15 @@ Escolha um WAV mono no NPC ou use os passos gerados. Para música de fundo,
 crie um item music com áudio.
 
 Use WASD, setas laterais, Shift para correr, Espaço para saltar, Ctrl para
-baixar a câmera e reduzir a velocidade, C para trocar a câmera, F3 para
-ver colisões e Esc para sair. A cápsula mantém a altura ao baixar a câmera.
+agachar e reduzir a velocidade, C para trocar a câmera, F3 para
+ver colisões e Esc para sair. No chão, a cápsula passa de 1,32 m para
+0,82 m. Ao soltar Ctrl sob um teto baixo, o jogador permanece agachado
+até ter espaço para levantar.
 Sem dispositivo de som use `python exemplo_play3d.py cena.json --silent`.
+
+No runtime, `resources.unload_texture(path)` remove a entrada do cache
+para o mesmo caminho usado em `request(path, True)`. A próxima solicitação
+relê o arquivo. Objetos que já usam a textura conservam sua referência.
 
 **Exportar ZIP** inclui cena, recursos, leitor, exemplo e licença. Extraia,
 instale com `python -m pip install -r requirements.txt` e execute
