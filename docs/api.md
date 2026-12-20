@@ -1,4 +1,4 @@
-# API 1.6.1
+# API 1.6.2
 
 Assinaturas públicas e descrições disponíveis no código. Veja também o [guia de uso](v1.md).
 

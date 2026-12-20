@@ -1,4 +1,4 @@
-# Studio 3D experimental
+# Studio 3D
 
 Use Python 3.10 ou superior com suporte gráfico e o código-fonte completo, incluindo
 os exemplos. A biblioteca base continua sem dependências Python externas.

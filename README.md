@@ -1,8 +1,8 @@
 # PyMTiger
 
-**PyMTiger 1.6.1** — inclui DataStream, serial, Modbus, USB e FTDI.
+**PyMTiger 1.6.2** — inclui DataStream, serial, Modbus, USB e FTDI.
 Para gerar os dois pacotes na raiz de `dist/`, execute `python -S backend.py`.
-Use `python -m pip install dist/pymtiger-1.6.1-py3-none-any.whl`.
+Use `python -m pip install dist/pymtiger-1.6.2-py3-none-any.whl`.
 O LivePlot acelera lotes grandes quando o NumPy já está carregado.
 Consulte a [API local](docs/api.md) e o [roteiro](ROTEIRO.md).
 
@@ -28,10 +28,10 @@ também funciona quando o navegador intercepta o atalho.
   devem ser reabertos após a renovação.
 
 Copyright (c) 2026 MTD Softwares. A partir da versão 1.4.0, a PyMTiger
-é distribuída sob a [GNU General Public License, versão 3](https://github.com/Romero-Softwares/pymtiger/blob/v1.6.1/LICENSE)
+é distribuída sob a [GNU General Public License, versão 3](https://github.com/Romero-Softwares/pymtiger/blob/v1.6.2/LICENSE)
 (`GPL-3.0-only`). A versão 1.3.0 permanece sob a licença MIT.
 
-<img src="https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v1.6.1/pymtiger/assets/pymtiger.png" width="96" alt="Tigre da PyMTiger">
+<img src="https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v1.6.2/pymtiger/assets/pymtiger.png" width="96" alt="Tigre da PyMTiger">
 
 Crie interfaces para Windows, Linux e navegador local com controles desenhados
 pela PyMTiger. A biblioteca também inclui gráficos vetoriais, cenas 3D e painéis
@@ -40,17 +40,17 @@ de telemetria. Use Python 3.10 ou superior.
 Instale pelo [PyPI](https://pypi.org/project/pymtiger/) com
 `python -m pip install --upgrade pymtiger`. O pacote base usa apenas a biblioteca padrão.
 Para explorar gráficos de sinais, zoom e cursores sincronizados, baixe o
-[código-fonte](https://github.com/Romero-Softwares/pymtiger/releases/tag/v1.6.1)
+[código-fonte](https://github.com/Romero-Softwares/pymtiger/releases/tag/v1.6.2)
 e execute `python exemplo_sinais.py`.
 
-### Studio 3D experimental
+### Studio 3D
 
 Em uma instalação do Python com suporte gráfico, execute `python -m pymtiger.studio3d`.
 Para a prévia jogável e o jogo exportado, instale o complemento com
 `python -m pip install panda3d-gltf==1.3.0`. O editor abre uma cena de
 demonstração. Use **Aplicar** após editar e **Prévia 3D** para salvar e jogar.
 O botão **WebGL** gera uma página estática dos volumes sem o complemento.
-Consulte o [guia de cenas e distribuição](https://github.com/Romero-Softwares/pymtiger/blob/v1.6.1/docs/studio3d.md).
+Consulte o [guia de cenas e distribuição](https://github.com/Romero-Softwares/pymtiger/blob/v1.6.2/docs/studio3d.md).
 
 ### Primeira pessoa — Estação Aurora
 
@@ -63,7 +63,7 @@ de `pymtiger.first_person` para projetar um mapa 2D em perspectiva. As janelas
 projetam faixas de sol e sombras no piso. Os reflexos são simulados com base
 na profundidade das paredes visíveis. A iluminação é estática. Use `python exemplo_primeira_pessoa.py --gl` para experimentar o cenário 3D em OpenGL.
 
-### Sinuca experimental
+### Sinuca
 
 Na raiz do repositório, execute `python exemplo_sinuca.py` no Windows ou Linux.
 O exemplo usa `pymtiger.game.GameWindow` para janela, eventos e atualização
@@ -211,15 +211,15 @@ que retorna um iterador assíncrono de lotes. Após um `OSError`, o fluxo
 reabre a fonte. A fonte controla a posição de retomada para evitar duplicatas.
 Cancele a tarefa para interromper uma espera de rede bloqueada.
 
-## Versão publicada 1.6.1
+## Versão publicada 1.6.2
 
-Instale com `python -m pip install pymtiger==1.6.1`. Crie um painel com
+Instale com `python -m pip install pymtiger==1.6.2`. Crie um painel com
 `python -m pymtiger new oficina`. Entre na pasta e execute `python app.py`.
 Abra `editor.html` para compor o painel, salve `painel.json` ao lado do app e reinicie.
 O segundo modelo está em `python -m pymtiger new cena --template 3d`.
 
-Consulte o [guia de migração e integrações](https://github.com/Romero-Softwares/pymtiger/blob/v1.6.1/docs/v1.md)
-e a [referência de API](https://github.com/Romero-Softwares/pymtiger/blob/v1.6.1/docs/api.md)
+Consulte o [guia de migração e integrações](https://github.com/Romero-Softwares/pymtiger/blob/v1.6.2/docs/v1.md)
+e a [referência de API](https://github.com/Romero-Softwares/pymtiger/blob/v1.6.2/docs/api.md)
 para coleta, alertas, relatórios, análise, extensões e renderização física opcional.
 
 ## Coleta e visualização
@@ -1466,7 +1466,7 @@ for x in (20, 21, 19, 20, 35):
 
 ## Qualidade e compatibilidade
 
-- A matriz de CI cobre Windows e Linux com Python 3.10 e 3.13. Wayland direto é experimental. A matriz não garante compatibilidade com todos os drivers, monitores ou leitores de tela. macOS não faz parte da matriz.
+- A matriz de CI cobre Windows e Linux com Python 3.10 e 3.13. O suporte a Wayland direto depende dos protocolos disponíveis no compositor. A matriz não garante compatibilidade com todos os drivers, monitores ou leitores de tela. macOS não faz parte da matriz.
 - O teste de cobertura usa coverage apenas em desenvolvimento. O limite de 85% vale para core, drawing, analytics, dashboard, widgets, telemetry, repaint e svg em conjunto. O relatório geral inclui também os demais módulos.
 - Use `python -m tools.carga_telemetria --segundos 3600 --instrumentos 12 --json carga.json`. Compare p95 e p99 de lotes, custo médio de SVG e crescimento em bytes com a mesma máquina e configuração. O crescimento mede alocações Python entre o fim do aquecimento (até 60 segundos) e o fim da carga. Não mede a memória total do processo. Os limites opcionais são `--max-p95` em ms e `--max-crescimento` em bytes. A execução manual na CI usa 8 MiB como limite inicial de crescimento e guarda o JSON.
 - Para consultar assinaturas e documentação local, execute `python -m pydoc pymtiger.analytics`, `python -m pydoc pymtiger.widgets` ou `python -m pydoc pymtiger`.

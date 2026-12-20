@@ -161,7 +161,7 @@ foram antecipadas para a estabilização. As pendências específicas seguem aba
 O servidor HTTP embutido mantém sessões em memória. Login local exige WSGI com HTTPS.
 Restringir o uso a ambientes locais ou redes internas controladas.
 
-### Wayland direto — saída do experimental
+### Wayland direto — critérios de validação
 
 - [ ] Validar sem XWayland em GNOME e KDE, com teclado, IME, clipboard,
   toque, redimensionamento, escala fracionária e troca de monitor.
@@ -264,7 +264,7 @@ comparação com a etapa anterior na mesma máquina.
   latência nem isola a entrada do mouse.
 
 Execute `python exemplo_primeira_pessoa.py --gl` para testar a etapa 1.3.
-Sem a opção, a partida continua vetorial. O modo experimental mantém a malha
+Sem a opção, a partida continua vetorial. O modo OpenGL mantém a malha
 e os shaders no contexto OpenGL durante a partida. A resolução interna fica
 em 960 × 600. A janela compõe a mira e o mapa após a leitura dos pixels.
 O reflexo do piso é simulado. No OpenGL, as paredes do mapa bloqueiam
@@ -684,7 +684,7 @@ e registra as métricas de cada percurso concluído no stderr.
 | 7. Editor | Estender o Studio com hierarquia, seleção, transformações, inspetor de materiais, luzes, recursos, animação, desfazer, prévia, depuração e exportação. | Editar, salvar, reabrir e executar uma cena preservando referências e propriedades. |
 | 8. Distribuição | Empacotar biblioteca, shaders, recursos e projeto exportado. Documentar drivers, compatibilidade e migração. | Instalar em ambientes limpos de Windows e Linux, testar OpenGL e CPU e verificar a exportação web nos recursos compatíveis. |
 
-### Etapas 4 a 8 • integração experimental 1.4.0
+### Etapas 4 a 8 • integração 1.4.0
 
 O [Studio 3D](docs/studio3d.md) compartilha cenas JSON com a prévia Scene3D
 e o exemplo opcional `exemplo_play3d.py`. A Aurora continua no motor original.
@@ -738,7 +738,7 @@ execução. Reportar separadamente o tempo de preparação em Python.
 
 Aplicações de uso geral com páginas, formulários, ações e tabelas no desktop e na web local. Os exemplos são `exemplo_universal.py` e `exemplo_galeria.py`. A prévia inclui persistência JSON opcional, VectorView e os controles descritos no README.
 
-A prévia inclui transporte Wayland direto experimental sem SDL2, abas com campos, navegação pelo catálogo de arquivos, transições de página, árvores de acessibilidade opcionais, renderização OpenCL de quadros com fonte própria e edição de grupos Unicode comuns. Consulte as opções no README.
+A prévia inclui transporte Wayland direto sem SDL2, abas com campos, navegação pelo catálogo de arquivos, transições de página, árvores de acessibilidade opcionais, renderização OpenCL de quadros com fonte própria e edição de grupos Unicode comuns. Consulte as opções no README.
 
 ### Validação restante
 
