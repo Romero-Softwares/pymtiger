@@ -63,10 +63,10 @@ class LoadTests(unittest.TestCase):
         from pymtiger.drawing import Drawing
 
         for capacity in (5, 120, 1025):
-            signal = carga.Telemetry("A", "%", 0, 100, capacity=capacity)
+            signal = carga.Telemetry("A", "%", 0, 100, capacity=capacity, clock=lambda: 4)
             metric = carga.Metric(signal)
-            for value in (10, None, 50, 100):
-                signal.push(value)
+            for timestamp, value in enumerate((10, None, 50, 100), 1):
+                self.assertTrue(signal.accept(carga.Sample(timestamp, value)))
             for left in (20, 45):
                 with self.subTest(capacity=capacity, left=left):
                     frame = Drawing(360, 250)
