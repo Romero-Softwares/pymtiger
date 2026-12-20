@@ -1,8 +1,8 @@
 # PyMTiger
 
-**PyMTiger 1.6.2** — inclui DataStream, serial, Modbus, USB e FTDI.
+**PyMTiger 1.6.3** — inclui DataStream, serial, Modbus, USB e FTDI.
 Para gerar os dois pacotes na raiz de `dist/`, execute `python -S backend.py`.
-Use `python -m pip install dist/pymtiger-1.6.2-py3-none-any.whl`.
+Use `python -m pip install dist/pymtiger-1.6.3-py3-none-any.whl`.
 O LivePlot acelera lotes grandes quando o NumPy já está carregado.
 Consulte a [API local](docs/api.md) e o [roteiro](ROTEIRO.md).
 
@@ -28,10 +28,10 @@ também funciona quando o navegador intercepta o atalho.
   devem ser reabertos após a renovação.
 
 Copyright (c) 2026 MTD Softwares. A partir da versão 1.4.0, a PyMTiger
-é distribuída sob a [GNU General Public License, versão 3](https://github.com/Romero-Softwares/pymtiger/blob/v1.6.2/LICENSE)
+é distribuída sob a [GNU General Public License, versão 3](https://github.com/Romero-Softwares/pymtiger/blob/v1.6.3/LICENSE)
 (`GPL-3.0-only`). A versão 1.3.0 permanece sob a licença MIT.
 
-<img src="https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v1.6.2/pymtiger/assets/pymtiger.png" width="96" alt="Tigre da PyMTiger">
+<img src="https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v1.6.3/pymtiger/assets/pymtiger.png" width="96" alt="Tigre da PyMTiger">
 
 Crie interfaces para Windows, Linux e navegador local com controles desenhados
 pela PyMTiger. A biblioteca também inclui gráficos vetoriais, cenas 3D e painéis
@@ -40,7 +40,7 @@ de telemetria. Use Python 3.10 ou superior.
 Instale pelo [PyPI](https://pypi.org/project/pymtiger/) com
 `python -m pip install --upgrade pymtiger`. O pacote base usa apenas a biblioteca padrão.
 Para explorar gráficos de sinais, zoom e cursores sincronizados, baixe o
-[código-fonte](https://github.com/Romero-Softwares/pymtiger/releases/tag/v1.6.2)
+[código-fonte](https://github.com/Romero-Softwares/pymtiger/releases/tag/v1.6.3)
 e execute `python exemplo_sinais.py`.
 
 ### Studio 3D
@@ -50,7 +50,7 @@ Para a prévia jogável e o jogo exportado, instale o complemento com
 `python -m pip install panda3d-gltf==1.3.0`. O editor abre uma cena de
 demonstração. Use **Aplicar** após editar e **Prévia 3D** para salvar e jogar.
 O botão **WebGL** gera uma página estática dos volumes sem o complemento.
-Consulte o [guia de cenas e distribuição](https://github.com/Romero-Softwares/pymtiger/blob/v1.6.2/docs/studio3d.md).
+Consulte o [guia de cenas e distribuição](https://github.com/Romero-Softwares/pymtiger/blob/v1.6.3/docs/studio3d.md).
 
 ### Primeira pessoa — Estação Aurora
 
@@ -75,7 +75,7 @@ R para reiniciar. Em `pymtiger.billiards`, use `Table.shoot(vx, vy)` em m/s
 e `Table.advance(segundos)` a cada quadro. O modelo plano aproxima o atrito
 e a perda de energia nas colisões, sem rotação ou efeito lateral.
 
-![Vidro fosco, metal, neon e um anel 3D com reflexo](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/pc/materiais.png)
+![Vidro fosco, prata, luz vermelha e um anel 3D em laranja metálico](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/pc/materiais.png)
 
 Execute `python exemplo_efeitos.py` para ver os efeitos em movimento.
 
@@ -211,15 +211,15 @@ que retorna um iterador assíncrono de lotes. Após um `OSError`, o fluxo
 reabre a fonte. A fonte controla a posição de retomada para evitar duplicatas.
 Cancele a tarefa para interromper uma espera de rede bloqueada.
 
-## Versão publicada 1.6.2
+## Versão publicada 1.6.3
 
-Instale com `python -m pip install pymtiger==1.6.2`. Crie um painel com
+Instale com `python -m pip install pymtiger==1.6.3`. Crie um painel com
 `python -m pymtiger new oficina`. Entre na pasta e execute `python app.py`.
 Abra `editor.html` para compor o painel, salve `painel.json` ao lado do app e reinicie.
 O segundo modelo está em `python -m pymtiger new cena --template 3d`.
 
-Consulte o [guia de migração e integrações](https://github.com/Romero-Softwares/pymtiger/blob/v1.6.2/docs/v1.md)
-e a [referência de API](https://github.com/Romero-Softwares/pymtiger/blob/v1.6.2/docs/api.md)
+Consulte o [guia de migração e integrações](https://github.com/Romero-Softwares/pymtiger/blob/v1.6.3/docs/v1.md)
+e a [referência de API](https://github.com/Romero-Softwares/pymtiger/blob/v1.6.3/docs/api.md)
 para coleta, alertas, relatórios, análise, extensões e renderização física opcional.
 
 ## Coleta e visualização
@@ -1283,7 +1283,7 @@ e chão (`sky` e `ground`) e a orientação de cada face.
 
 ### Vidro líquido e brilho interativo
 
-![Linhas diagonais refratadas nas bordas de um painel translúcido sobre gradiente azul e violeta](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/pc/vidro.png)
+![Linhas diagonais refratadas nas bordas de um painel translúcido sobre degradê do amarelo ao vermelho](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/pc/vidro.png)
 
 Mova o ponteiro sobre o painel para deslocar o brilho. Troque `strength=28`
 por `strength=8` para comparar a curvatura das linhas nas bordas.
@@ -1294,11 +1294,11 @@ from pymtiger import Drawing, Gradient, LiquidGlass, PointerGloss
 from pymtiger.svg import render
 
 d = Drawing(640, 260)
-d.effect(0, 0, 640, 260, Gradient(("#161849", "#6644ed", "#08cdb8"), 22))
+d.effect(0, 0, 640, 260, Gradient(("#fff39d", "#ff792e", "#cc1125"), 22))
 for x in range(0, 640, 25):
-    d.segment(x, 0, x + 95, 260, "#8bdfff", 3)
-d.effect(85, 45, 470, 170, (LiquidGlass(strength=28), PointerGloss()), 36)
-d.text(320, 141, "Liquid Glass", "#ffffff", 32, "middle")
+    d.segment(x, 0, x + 95, 260, "#ffe8af", 3)
+d.effect(85, 45, 470, 170, (LiquidGlass(color="#fff7dc", opacity=.55, strength=28), PointerGloss()), 36)
+d.text(320, 141, "Liquid Glass", "#5c160d", 32, "middle")
 Path("vidro.svg").write_text(render(d, "Arial"), encoding="utf8")
 d.show_pc("Liquid Glass")
 ```
@@ -1338,16 +1338,16 @@ from pymtiger import Light3D, Material3D, Mesh, Scene3D
 
 cena = Scene3D("Estúdio de materiais", yaw=-8, pitch=14, distance=6, lights=[
     Light3D((-3, 4, 3), "#fff3dc", 95),
-    Light3D((3, 2, -2), "#68cfff", 60),
+    Light3D((3, 2, -2), "#9affcd", 60),
 ])
-cena.add(Mesh.box(7, .15, 5), position=(0, -.85, 0), color="#475877",
+cena.add(Mesh.box(7, .15, 5), position=(0, -.85, 0), color="#93928b",
          material=Material3D(roughness=.28, reflectivity=.32))
-cena.add(Mesh.sphere(.77), position=(-.92, 0, 0), color="#d4e4ff",
+cena.add(Mesh.sphere(.77), position=(-.92, 0, 0), color="#fff5e8",
          material=Material3D(metallic=1, roughness=.14))
 cena.add(Mesh.sphere(.77), position=(.85, 0, .18), color="#ebffff",
          material=Material3D(transmission=.98, ior=1.48, roughness=.1))
 cena.add(Mesh.box(.75, 1.55, .7), position=(.58, 0, -1.35),
-         rotation=(0, 23, 0), color="#ff502d", material=Material3D(reflectivity=.02))
+         rotation=(0, 23, 0), color="#f52416", material=Material3D(reflectivity=.02))
 cena.show_pc(width=960, height=600, bounces=4, shadows=True, animate=False)
 ```
 

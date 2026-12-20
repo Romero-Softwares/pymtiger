@@ -3,7 +3,8 @@ import argparse
 from math import cos, sin, tau
 
 from pymtiger import Card, Column, Grid, Mesh, Scene3D, Screen
-from exemplo_acabamento import FUNDO, PAINEL, polir
+from pymtiger import Gradient
+from exemplo_acabamento import PAPEL, acabamento, polir
 
 
 def criar_tela():
@@ -11,9 +12,9 @@ def criar_tela():
     base = [(.64, 0), (.68, .08), (.68, .18), (.57, .25), (.58, .31),
             (.51, .38), (.38, .46), (.30, .64)]
     pieces = [
-        ("Peão", "8 por lado", "#61eddb", [(.21, 1), (.37, 1.07), (.32, 1.16)]),
-        ("Torre", "2 por lado", "#75baff", [(.34, 1.4), (.51, 1.52), (.51, 1.77)]),
-        ("Dama", "1 por lado", "#c1a1ff", [(.20, 1.46), (.44, 1.55), (.45, 1.65),
+        ("Peão", "8 por lado", "#e42f24", [(.21, 1), (.37, 1.07), (.32, 1.16)]),
+        ("Torre", "2 por lado", "#fff3d6", [(.34, 1.4), (.51, 1.52), (.51, 1.77)]),
+        ("Dama", "1 por lado", "#057246", [(.20, 1.46), (.44, 1.55), (.45, 1.65),
                                            (.28, 1.71), (.51, 2.10), (.39, 2.16)])
     ]
     for index, (name, detail, color, profile) in enumerate(pieces, 1):
@@ -30,10 +31,11 @@ def criar_tela():
                       position=(0, profile[-1][1] + radius, 0))
         scenes.append(scene)
         polir(scene)
-        tiles.append(Column(scene, Card("CONJUNTO", name, detail, effects=PAINEL), weights=(3, 1)))
+        tiles.append(Column(scene, Card("CONJUNTO", name, detail, effects=PAPEL), weights=(3, 1)))
 
     app = Screen("Gambito    /    Coleção de xadrez", Grid(*tiles, columns=3), height=620)
-    app.effects = FUNDO
+    jardim = Gradient(("#fcf8e7", "#e2efd5", "#93c7a4"), 74)
+    acabamento(app, jardim, "#075137", "#153c2d")
     app.status = "Estudo de formas    /    Série 01"
 
     angles = {"Perfil": 12, "Elevada": 38, "Topo": 90}

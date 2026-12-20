@@ -58,7 +58,7 @@ class OrbitaTest(TestCase):
             app.navigation.select(page)
             root = ET.fromstring(app.svg())
             strokes = {p.get("stroke") for p in root.iter() if p.tag.endswith("}polygon")}
-            self.assertTrue({"#61eddb", "#75baff", "#c1a1ff"} <= strokes)
+            self.assertTrue({"#008797", "#ed591d", "#bb1451"} <= strokes)
         scene = Scene3D(wireframe=True)
         scene.add(Mesh.box(), wire_color="invalid")
         with self.assertRaises(ValueError):

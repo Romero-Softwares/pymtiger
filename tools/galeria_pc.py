@@ -38,15 +38,15 @@ def estudio():
 
 def exemplos():
     from app import Demo
-    from exemplo_acabamento import FUNDO, PAINEL
+    from exemplo_acabamento import PRATA, PAPEL, acabamento
     import exemplo_orbita
     import exemplo_studio
     import exemplo_xadrez
 
     board = Demo().board
-    board.effects = FUNDO
+    acabamento(board, PRATA, "#006d58", "#253639")
     for widget in board.widgets:
-        widget.effects = PAINEL
+        widget.effects = PAPEL
     board.save("preview.svg")
     Path("preview.png").write_bytes(painel(board.drawing()))
     folder = Path("docs/3d")

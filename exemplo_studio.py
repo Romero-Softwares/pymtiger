@@ -2,7 +2,8 @@
 import argparse
 
 from pymtiger import Card, Column, Mesh, Row, Scene3D, Screen, Table
-from exemplo_acabamento import FUNDO, PAINEL, polir
+from pymtiger import Metal
+from exemplo_acabamento import PRATA, acabamento, polir
 
 
 def criar_tela():
@@ -11,16 +12,16 @@ def criar_tela():
     for z in range(4):
         for x in range(4):
             pos = x-1.5, 0, z-1.5
-            scene.add(Mesh.box(.98, .46, .98), position=pos, color="#475975")
+            scene.add(Mesh.box(.98, .46, .98), position=pos, color="#55453e")
             if z == 0:
                 scene.add(Mesh.cylinder(.32, .52), position=(pos[0], .50, pos[2]),
-                          color="#d4e3ff")
+                          color="#f5f3ec")
             else:
                 cap = scene.add(Mesh.box(.84, .22, .84), position=(pos[0], .36, pos[2]))
                 caps.append(cap)
 
-    palettes = {"Oceano": ("#68fff1", "#60bcff", "#9984ff"),
-                "Solar": ("#fff393", "#ffac52", "#ff647a")}
+    palettes = {"Solar": ("#fff4cd", "#ff8517", "#e52d16"),
+                "Oceano": ("#68fff1", "#60bcff", "#9984ff")}
     def recolor(name):
         for i, cap in enumerate(caps):
             cap.color = palettes[name][i//4]
@@ -35,15 +36,16 @@ def criar_tela():
             model.position = (x, y + (.85 if enabled else 0), z)
 
     polir(scene)
-    summary = Column(Card("MODELO", "Pulse 16", "Controlador MIDI", effects=PAINEL),
-                     Card("ACABAMENTO", lambda: finish.value, "12 pads  /  4 encoders", effects=PAINEL),
-                     Card("VISTA", lambda: f"{scene.yaw % 360}°", "Projeção ortográfica", effects=PAINEL))
+    summary = Column(Card("MODELO", "Pulse 16", "Controlador MIDI", effects=PRATA),
+                     Card("ACABAMENTO", lambda: finish.value, "12 pads  /  4 encoders", effects=PRATA),
+                     Card("VISTA", lambda: f"{scene.yaw % 360}°", "Projeção ortográfica", effects=PRATA))
     parts = Table(("Componente", "Quantidade", "Material"),
                   [("Base", 16, "Alumínio"), ("Pad", 12, "Silicone"), ("Encoder", 4, "ABS")])
     board = Screen("Forma    /    Estúdio de produto",
                    {"Modelo": Row(scene, summary, weights=(2,1)),
                     "Peças": Column(parts, Card("TOTAL", "32 peças", "Série Pulse"), weights=(2,1))})
-    board.effects = FUNDO
+    cobre = Metal(("#ffc080", "#fff2da", "#ffab56", "#f68a36", "#ffdcac"), 32)
+    acabamento(board, cobre, "#8a2a09", "#38261f")
     board.status = "Coleção 01     /     Instrumentos digitais"
     finish = board.selector("Paleta", palettes, recolor)
     recolor(finish.value)
