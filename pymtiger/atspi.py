@@ -48,6 +48,8 @@ def snapshot(view):
         checked = False
         if kind in ("a", "entry"):
             name = session.translate(name)
+        elif kind == "r":
+            name = session.page.table.row_label(session, index)
         elif kind == "p":
             name, role = session.translate(control.title), (37, "page tab")
         elif kind == "d":

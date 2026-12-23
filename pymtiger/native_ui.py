@@ -131,6 +131,8 @@ class Window(Editor):
 
     def control(self, key):
         kind, i = key
+        if kind == "r":
+            return self.session.page.table.row_action
         if kind == "d":
             return self.dialog_buttons[i]
         s = self.session
@@ -547,15 +549,19 @@ class Window(Editor):
         if s.message:
             d.text(x, y + 12, fit(s.message, w, 15), t.error if s.error else t.success, 15)
             y += 29
+        previous_rows = getattr(self, "row_commands", {})
+        self.row_commands = {}
         if page.table and page.table.columns:
+            action = page.table.row_action
             columns = tuple(map(s.translate, page.table.columns))
             signature = (id(page), id(s.state), x, y, w, self.height, t, columns)
             if self._table_cache and self._table_cache[0] == signature:
-                _, y, commands = self._table_cache
+                _, y, commands, buttons_in_view = self._table_cache
                 d.commands.extend(commands)
             else:
                 start = len(d.commands)
-                cell = w // len(columns)
+                buttons_in_view = []
+                cell = w // (len(columns) + int(action is not None))
                 rows = page.table.rows(s.state)
                 if not hasattr(rows, "__len__"):
                     rows = tuple(rows)
@@ -567,13 +573,38 @@ class Window(Editor):
                     top = y + n * 40
                     row = columns
                     if n:
-                        row = next(visible, ())
+                        row = next(visible, None)
+                        if action and row is not None:
+                            row = tuple(row)
+                            buttons_in_view.append((n - 1, top, page.table.row_command(n - 1, row)))
+                        if row is None:
+                            row = ()
                     d.rect(x, top, w, 40, WHITE if n else t.disabled, 0, LINE)
+                    if action and not n:
+                        d.text(x + w - cell // 2, top + 25, fit(s.translate("Ação"), cell - 12, 14),
+                               MUTED, 14, "middle", weight=600)
                     for j, item in zip(range(len(columns)), row):
                         d.text(x + j * cell + 10, top + 25, fit(item, cell - 20, 14),
                                INK if n else MUTED, 14, weight=400 if n else 600)
                 y += total * 40
-                self._table_cache = signature, y, d.commands[start:]
+                self._table_cache = signature, y, d.commands[start:], buttons_in_view
+            if action:
+                end = y
+                width = max(1, w // (len(columns) + 1) - 6)
+                left = x + w - width - 3
+                for index, top, command in buttons_in_view:
+                    key = "r", index
+                    self.row_commands[index] = command
+                    y = top + 1
+                    box(key, left, width)
+                    caption(key, action.label, left, width, BLUE if self.enabled(key) else MUTED)
+                y = end
+        if self.focus and self.focus[0] == "r" and self.focus not in self.boxes:
+            self.set_focus(None)
+        if self.pressed and self.pressed[0] == "r":
+            index = self.pressed[1]
+            if previous_rows.get(index) != self.row_commands.get(index):
+                self.pressed = None
         self.limit = max(0, y + self.scroll + 20 - self.bottom)
         if self.scroll > self.limit:
             self.scroll = self.limit
@@ -923,6 +954,15 @@ class Window(Editor):
             self.window_command = ("minimize", "restore" if self.maximized else "maximize", "close")[i]
             return
         s = self.session
+        if kind == "r":
+            command = self.row_commands.get(i)
+            if command:
+                self.set_focus(None)
+                self.toast_until = None
+                s._submit_row(i, command, s.values)
+                self.init_editor()
+                self.scroll = 0
+            return
         if kind == "bar":
             x, y, _, h = self.boxes[kind, i]
             self.open = None
@@ -1124,6 +1164,13 @@ class Window(Editor):
             self.open = None
         elif self.focus and self.enabled(self.focus):
             kind, i = self.focus
+            if kind == "r" and name in ("Up", "Down"):
+                target = ("r", i + (1 if name == "Down" else -1))
+                if target not in self.boxes and target[1] >= 0:
+                    self.wheel(40 if name == "Down" else -40)
+                if target in self.boxes:
+                    self.set_focus(target)
+                return self._reveal_focus()
             if kind != "f":
                 if name in ("Return", " "):
                     self.activate(kind, i)

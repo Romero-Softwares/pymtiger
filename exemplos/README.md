@@ -6,6 +6,8 @@ O parâmetro `-m` permite carregar a biblioteca local e os módulos compartilhad
 | Categoria | Exemplo para começar |
 | --- | --- |
 | [Interface](interface/) | `python -m exemplos.interface.exemplo_janela` |
+| [Gestão integrada de clientes, produção, estoque e pedidos](interface/exemplo_gestao.py) | `python -m exemplos.interface.exemplo_gestao` ou acrescente `--web` |
+| [Cadastro SQLite no desktop e na web](interface/exemplo_chamados.py) | `python -m exemplos.interface.exemplo_chamados` ou acrescente `--web` |
 | [Gráficos](graficos/) | `python -m exemplos.graficos.exemplo_bordas` |
 | [Dados e sinais](dados/) | `python -m exemplos.dados.exemplo_analytics --svg` |
 | [Automação](automacao/) | `python -m exemplos.automacao.exemplo_motor` |

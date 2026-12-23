@@ -1,6 +1,6 @@
 # Plano local de compatibilidade e migração para 2.0
 
-No PyMTiger 3.0.0, a conversão opcional permite levar tabelas CSV de
+No PyMTiger 3.1.0, a conversão opcional permite levar tabelas CSV de
 `LivePlot` e cenas JSON do Studio 3D aos esquemas
 `pymtiger.table` e `pymtiger.project` versão 2 e voltar aos formatos 1.x.
 O número do esquema é independente da versão instalada do pacote.

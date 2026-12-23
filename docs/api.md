@@ -1,10 +1,105 @@
-# API 3.0.0
+# API 3.1.0
 
 Para converter tabelas CSV de `LivePlot` e cenas do Studio 3D para a
 versão 2 dos esquemas e voltar aos formatos 1.x, consulte o
 [guia de migração](migracao-2.0.md).
 
 Assinaturas públicas e descrições disponíveis no código. Veja também o [guia de uso](v1.md).
+
+## Cadastros e transações no desktop e na web
+
+`SQLiteStore(path)` de `pymtiger.business` cria a pasta do banco, se
+necessário. Defina o esquema na aplicação. A mesma `Page` funciona em
+`app.run("desktop")` e `app.run("web")`.
+
+```python
+from pymtiger.business import SQLiteStore
+from pymtiger.ui import App, Field
+
+banco = SQLiteStore("saidas/agenda.sqlite3")
+with banco.transaction() as db:
+    db.execute("""CREATE TABLE IF NOT EXISTS contatos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT NOT NULL,
+        canal TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1)""")
+
+contatos = banco.record_page(
+    "Contatos", "contatos",
+    Field("nome", "Nome", required=True),
+    Field("canal", "Canal", ("Telefone", "E-mail"), default="Telefone", required=True),
+)
+app = App("Agenda", contatos)
+```
+
+- `record_page(title, table, *fields, page_size=20, allow_delete=False)` gera
+  uma página com inclusão, pesquisa literal, edição e tabela por ID decrescente.
+  Cada `Field` simples de texto ou opções usa como chave o nome da coluna.
+  Declare uma tabela por cadastro. A página prefixa as chaves do formulário
+  com o nome da tabela para separar os cadastros na sessão.
+- Reserve `id INTEGER PRIMARY KEY AUTOINCREMENT` e
+  `version INTEGER NOT NULL DEFAULT 1`. Em qualquer outra rotina que altere os
+  campos do cadastro, incremente `version` na mesma operação. Uma edição
+  desatualizada mantém os valores digitados e pede para reabrir o registro.
+  Com `allow_delete=True`, a confirmação também verifica a versão. Essa opção
+  usa um diálogo com callback e exige sessões em memória no servidor web.
+- `transaction()` abre uma conexão curta, ativa as chaves estrangeiras e
+  executa `BEGIN IMMEDIATE`. Use a conexão recebida em todas as etapas da
+  operação e deixe o bloco confirmar ou desfazer as alterações. Erros do
+  SQLite viram `ValueError` com a exceção original em `__cause__`.
+- `rows(query, params=())` devolve uma nova `SQLiteRows` para a tabela.
+  Use parâmetros para os valores e nomes de tabelas e colunas definidos
+  pelo programa. O cadastro gerado permite acesso à tabela inteira. Para
+  restringir registros por usuário, implemente as consultas e ações com
+  os filtros de autorização da aplicação.
+
+O [exemplo de gestão](../exemplos/interface/exemplo_gestao.py) combina
+dois cadastros com páginas específicas para produção, estoque e pedidos.
+O pedido só é gravado se houver saldo suficiente. A baixa, a inclusão
+do pedido e a mudança de etapa comercial compartilham uma transação.
+O estorno devolve as unidades uma única vez e preserva a etapa comercial.
+
+## Ações por linha e consultas SQLite
+
+`DataTable` aceita uma ação opcional por linha. O exemplo usa uma tabela
+existente de chamados. O botão abre o assunto no formulário da sessão.
+
+```python
+from pymtiger.sqlite_rows import SQLiteRows
+from pymtiger.ui import Action, App, DataTable, Field, Page
+
+def linhas(estado):
+    return SQLiteRows("saidas/chamados.sqlite3",
+                      "SELECT id, assunto FROM chamados WHERE status = ? ORDER BY id",
+                      ("Aberto",))
+
+def abrir(estado, campos, linha):
+    estado["id"], estado["assunto"] = linha
+
+tabela = DataTable(("ID", "Assunto"), linhas, page_size=20,
+                   row_action=Action("Abrir", abrir, validate=False))
+app = App("Atendimento", Page("Abertos", table=tabela,
+          fields=(Field("assunto", "Assunto", remember=True),)))
+```
+
+O callback recebe o estado de trabalho, os valores do formulário e uma
+cópia da linha em tupla. `validate=False` permite abrir um registro com
+campos obrigatórios vazios. As regras de tipo e opções dos campos continuam
+ativas. Ao aceitar a ação, a sessão reinicia o formulário e a paginação.
+Use `remember=True` para preencher os campos a partir do estado.
+
+A fonte deve permitir nova leitura. No clique, a biblioteca consulta o
+índice e compara os valores textuais com os exibidos. Se a linha sumiu
+ou mudou, o callback é descartado. Inclua ID e versão para distinguir
+registros parecidos. Restrinja a consulta aos registros permitidos para
+o usuário e valide a versão também na gravação. Veja o
+[exemplo completo](../exemplos/interface/exemplo_chamados.py).
+
+`SQLiteRows(path, query, params=())` abre o arquivo em modo de leitura.
+Escreva o SELECT no código com ordenação estável e use `?` para valores.
+Crie uma instância a cada chamada de `rows`. O primeiro `len` consulta e
+guarda o total na instância. `rows_in_range(start, stop)` usa LIMIT e OFFSET
+com fim exclusivo. As consultas usam conexões curtas e podem observar
+gravações diferentes. A página web pede uma linha extra para verificar
+se existe outra página. O desktop solicita a faixa visível.
 
 ## Exportar o mesmo quadro em PNG, SVG e PDF
 
@@ -859,7 +954,7 @@ editado = PropertyEditor(campo).update(label="Identificação", cursor="text")
 - `ContextMenu(*actions)`
 - `Control(*, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '') -> None` — Widget(*, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '')
 - `DARK`
-- `DataTable(columns: tuple[str, ...], rows: Callable, page_size: int = 100) -> None`
+- `DataTable(columns: tuple[str, ...], rows: Callable, page_size: int = 100, *, row_action: pymtiger.ui.Action | None = None) -> None`
     - `read_range(rows, start, stop)` — Itera sobre as linhas de `start` até antes de `stop`, com índices a partir de zero. Para fontes com tamanho conhecido, usa `rows_in_range` ou o acesso por índice quando disponível.
     - Na web, a tabela usa o título traduzido da página como nome acessível. A faixa visível descreve a tabela e os botões de paginação. Para traduzi-la com `Session.set_language`, use as chaves `Linhas {first} a {last} de {total}`, `Linhas {first} a {last}` e `Nenhuma linha nesta página`. Preserve os marcadores entre chaves.
     - A faixa conta apenas os dados a partir de 1. Os atributos `aria-rowindex` e `aria-rowcount` incluem também o cabeçalho na linha 1. Para fontes sem `len`, a contagem fica em `-1` enquanto houver outra página. O renderizador consulta uma linha adicional para detectar a próxima página.

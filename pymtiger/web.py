@@ -368,9 +368,19 @@ def table_html(session):
              f'aria-describedby="mt-range" aria-rowcount="{count}">',
              '<thead><tr aria-rowindex="1">']
     parts.extend(f'<th>{esc(tr(c))}</th>' for c in table.columns)
+    action = table.row_action
+    if action:
+        parts.append(f'<th scope="col">{esc(tr("Ação"))}</th>')
     parts.append('</tr></thead><tbody>')
     for index, row in enumerate(batch[:size], start + 2):
+        if action:
+            row = tuple(row)
         cells = ''.join(f'<td>{esc(v)}</td>' for v in row)
+        if action:
+            number = index - 2
+            cells += (f'<td><button name="_cmd" value="{table.row_command(number, row)}"'
+                      f' aria-label="{esc(table.row_label(session, number))}"'
+                      f'{attributes(session, action)}>{caption(action, tr(action.label))}</button></td>')
         parts.append(f'<tr aria-rowindex="{index}">{cells}</tr>')
     parts.append('</tbody></table></div>')
     for visible, command, label in ((start, "prev", "Anterior"), (more, "next", "Próxima")):

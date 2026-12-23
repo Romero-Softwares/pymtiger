@@ -38,6 +38,8 @@ def announcement(view):
     if not view.focus:
         return s.translate(s.page.title)
     kind, i = view.focus
+    if kind == "r":
+        return s.page.table.row_label(s, i)
     if kind == "window":
         return window_button_name(view, i)
     if kind == "menu":

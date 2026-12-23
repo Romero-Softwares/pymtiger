@@ -584,11 +584,28 @@ class Button(Action):
 
 @dataclass(frozen=True)
 class DataTable:
-    """Fontes com len podem oferecer rows_in_range(start, stop), fim exclusivo."""
+    """Fontes com len podem oferecer rows_in_range(start, stop), fim exclusivo.
+
+    O callback de row_action recebe (estado, campos, linha). Inclua uma
+    chave estável na linha para distinguir registros com conteúdo igual.
+    """
 
     columns: tuple[str, ...]
     rows: Callable
     page_size: int = 100
+    row_action: Action | None = data_field(default=None, kw_only=True)
+
+    @staticmethod
+    def row_command(index, row):
+        # Detecta alterações entre exibição e clique, inclusive reordenação.
+        # Não é um mecanismo de autorização. A fonte deve filtrar por usuário.
+        from hashlib import sha256
+        from json import dumps
+        payload = dumps(list(map(str, row)), ensure_ascii=True).encode("ascii")
+        return f"row{index}-{sha256(payload).hexdigest()}"
+
+    def row_label(self, session, index):
+        return f"{session.translate(self.row_action.label)} · {session.translate('Linha')} {index + 1}"
 
     @staticmethod
     def read_range(rows, start, stop):
@@ -607,6 +624,11 @@ class DataTable:
     def __post_init__(self):
         if type(self.page_size) is not int or self.page_size < 1:
             raise ValueError("Tamanho de página inválido")
+        if self.row_action is not None:
+            if not isinstance(self.row_action, Action):
+                raise TypeError("Use Action em row_action")
+            if self.row_action.shortcut or not self.columns:
+                raise ValueError("Ação de linha exige colunas e não aceita atalho global")
 
 
 @dataclass(frozen=True)
@@ -912,13 +934,41 @@ class Session:
             self.reset()
             self.emit(self.page, "select")
             return
+        if command.startswith("row"):
+            match = fullmatch(r"row([0-9]{1,19})-[0-9a-f]{64}", command)
+            table = self.page.table
+            if not match or not table or not table.row_action:
+                raise ValueError("Ação de linha inválida")
+            index = int(match[1])
+            if not self.offset <= index < self.offset + table.page_size:
+                raise ValueError("Linha fora da página atual")
+            return self._submit_row(index, command, data)
         actions = {f"a{i}": a for i, a in enumerate(self.page.actions)}
         for i, (_, entries) in enumerate(self.page.menus):
             actions.update({f"m{i}_{j}": a for j, a in enumerate(entries)})
         actions.update({f"c{j}": a for j, a in enumerate(self.page.context)})
         if command not in actions:
             raise ValueError("Ação inválida")
-        action = actions[command]
+        self._invoke(actions[command], data)
+
+    def _submit_row(self, index, command, data):
+        # No desktop o intervalo visível é determinado pela rolagem da janela.
+        table = self.page.table
+        if self.dialog or not self.is_enabled(table.row_action):
+            raise ValueError("Ação de linha indisponível")
+        self.save_error = False
+        self.toast = self.message = ""
+        self.error = False
+        rows = table.rows(self.state)
+        item = next(table.read_range(rows, index, index + 1), None)
+        row = tuple(item) if item is not None else None
+        if row is None or table.row_command(index, row) != command:
+            self.message = self.translate("A tabela mudou. Selecione a linha novamente.")
+            self.error = True
+            return
+        self._invoke(table.row_action, data, row)
+
+    def _invoke(self, action, data, row=None):
         if not self.is_enabled(action):
             raise ValueError("Ação desabilitada")
         incoming = self.values.copy()
@@ -949,7 +999,8 @@ class Session:
         try:
             self.values = incoming
             state = deepcopy(self.state)
-            message = action.callback(state, self.values.copy())
+            args = () if row is None else (deepcopy(row),)
+            message = action.callback(state, self.values.copy(), *args)
         except ValueError as exc:
             self.message = str(exc)
             self.error = True
