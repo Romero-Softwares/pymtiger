@@ -141,13 +141,23 @@ class SearchPanel(Editor):
             d.rect(*box, t.highlight if active else t.background, 5, t.accent if active else t.line)
             d.text(box[0] + 4, box[1] + 20, self.fit(label, step - 10, 13), t.ink, 13)
         hint = self.status or self.translate("Enter busca ou troca · Shift+Enter volta · Esc fecha")
-        if narrow:
+        # Quebre a dica entre atalhos antes de separar palavras.
+        lines = []
+        for _ in range(2 if narrow else 1):
             first = self.fit(hint, width - 20, 13)
-            split = first.rfind(" ")
-            if first != hint and split > 0:
-                d.text(x + 10, y + 170, hint[:split], t.muted, 13)
-                hint = hint[split + 1:]
-        d.text(x + 10, y + height - 18, self.fit(hint, width - 20, 13), t.muted, 13)
+            if first == hint:
+                break
+            separator = " · " if " · " in first else " "
+            split = first.rfind(separator)
+            if split <= 0:
+                break
+            lines.append(hint[:split])
+            hint = hint[split + len(separator):]
+        lines.append(self.fit(hint, width - 20, 13))
+        baseline = y + height - (18 if len(lines) == 1 else 10 + 17 * (len(lines) - 1))
+        for line in lines:
+            d.text(x + 10, baseline, line, t.muted, 13)
+            baseline += 17
 
     def pointer(self, view, x, y, down):
         hit = next((i for i, (a, b, w, h) in enumerate(self.boxes)

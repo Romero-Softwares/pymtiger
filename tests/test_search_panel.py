@@ -57,6 +57,8 @@ class SearchTests(unittest.TestCase):
                     svg = v.svg.decode()
                     for label in translations:
                         self.assertIn(f">{labels.get(label, label)}<", svg)
+                    for shortcut in ("Enter busca ou troca", "Shift+Enter volta", "Esc fecha"):
+                        self.assertIn(shortcut, svg)
                     boxes = v.search.boxes
                     self.assertEqual(boxes[0][0], boxes[1][0])
                     self.assertGreaterEqual(boxes[0][2], 130)
