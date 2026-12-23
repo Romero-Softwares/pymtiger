@@ -97,7 +97,7 @@ class Border:
                 continue
             length = (w, h)[side % 2]
             start, end = radii[side], radii[(side+1) % 4]
-            def point(u, v):
+            def point(u, v, side=side):
                 return ((x+u, y+v), (x+w-v, y+u), (x+w-u, y+h-v), (x+v, y+h-u))[side]
 
             glow = self.glow or (6 if self.style == "neon" else 0)

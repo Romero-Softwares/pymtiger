@@ -11,11 +11,15 @@ from .telemetry import Inbox, Sample
 class SampleArchive:
     """Arquivo SQLite. Use uma instância por thread e feche com with."""
 
-    def __init__(self, path):
+    def __init__(self, path, *, read_only=False):
         import sqlite3
+        from pathlib import Path
 
-        self._db = sqlite3.connect(path)
         self._readers = set()
+        if read_only:
+            self._db = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)
+            return
+        self._db = sqlite3.connect(path)
         try:
             self._db.execute("""
                 CREATE TABLE IF NOT EXISTS pymtiger_samples (

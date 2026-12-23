@@ -1,4 +1,9 @@
+import base64
+import csv
+import hashlib
+import io
 import os
+import re
 import subprocess
 import sys
 import tarfile
@@ -18,6 +23,21 @@ class DistributionTests(unittest.TestCase):
         cls.output = Path(tmp.name).resolve()
         cls.wheel = cls.output / backend.build_wheel(cls.output)
         cls.sdist = cls.output / backend.build_sdist(cls.output)
+
+    def test_wheel_inventory_and_hashes(self):
+        with zipfile.ZipFile(self.wheel) as wheel:
+            record, = (name for name in wheel.namelist() if name.endswith(".dist-info/RECORD"))
+            rows = list(csv.reader(io.StringIO(wheel.read(record).decode("utf-8"))))
+            self.assertCountEqual([row[0] for row in rows], wheel.namelist())
+            self.assertEqual(len(set(wheel.namelist())), len(rows))
+            for name, digest, size in rows:
+                if name == record:
+                    self.assertEqual((digest, size), ("", ""))
+                    continue
+                content = wheel.read(name)
+                sha256 = base64.urlsafe_b64encode(hashlib.sha256(content).digest())
+                self.assertEqual(digest, "sha256=" + sha256.rstrip(b"=").decode(), name)
+                self.assertEqual(int(size), len(content), name)
 
     def test_offline_install_and_public_api(self):
         checker = backend.ROOT / "tools" / "conferir_pacote.py"
@@ -53,8 +73,15 @@ class DistributionTests(unittest.TestCase):
                     target.write_bytes(archive.extractfile(member).read())
 
             for local in ("ROTEIRO.md", "docs/roteiro-local.md", "tools/roteiro_ciclo.py",
-                          "tests/test_roteiro_ciclo.py"):
+                          "tests/test_roteiro_ciclo.py", "tools/validar_roteiro.py",
+                          "tests/test_validar_roteiro.py", ".test-env", "dados", "saidas"):
                 self.assertFalse((source / local).exists(), local)
+            for doc in source.rglob("*.md"):
+                for link in re.findall(r"\]\(([^)]+)\)", doc.read_text("utf-8")):
+                    if link.startswith(("https://", "http://", "#")):
+                        continue
+                    target = (doc.parent / link.partition("#")[0]).resolve()
+                    self.assertTrue(target.is_relative_to(source) and target.exists(), (doc, link))
             for name in ("MANIFEST.in", "docs/api.md", "tools/conferir_pacote.py",
                          "tests/test_distribution.py", "app.py"):
                 self.assertTrue((source / name).is_file(), name)

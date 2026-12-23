@@ -1,6 +1,8 @@
 include backend.py pyproject.toml README.md LICENSE
 include app.py exemplos/**/*.py exemplos/README.md
 include docs/*.md
+include docs/bancada*.png docs/b7.csv docs/b8*.csv
+include docs/janela.png docs/icones.svg
 include docs/3d/*.png
 include docs/pc/*.png
 include tools/*.py
@@ -8,3 +10,4 @@ include tests/*.py
 include docs/galeria/*.png docs/galeria/*.svg
 exclude ROTEIRO.md docs/roteiro-local.md
 exclude tools/roteiro_ciclo.py tests/test_roteiro_ciclo.py
+exclude tools/validar_roteiro.py tests/test_validar_roteiro.py

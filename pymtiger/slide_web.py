@@ -21,7 +21,7 @@ def export(deck):
             body = render(layer, "Arial")
             # Isola os filtros e gradientes de cada camada.
             prefix = f"s{i}l{j}_"
-            body = re.sub(r'( id="|url\(#|href="#)', lambda m: m[0]+prefix, body)
+            body = re.sub(r'( id="|url\(#|href="#)', lambda m, prefix=prefix: m[0]+prefix, body)
             x, y = (w-layer.width)//2, (h-layer.height)//2
             parts.append(f'<g data-depth="{depth}"><g transform="translate({x} {y})">'
                          f'{body}</g></g>')

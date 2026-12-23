@@ -73,13 +73,14 @@ class Camera:
             return width/2 + focal*tan((2*i/count - 1)*span)
 
         count = max(1, min(480, width))
-        face = None
-        for i in range(count):
+        depth, face = self.ray(tan((1/count - 1)*span), visited=visited)
+        left = edge(0)
+        first = last = focal / (2 * depth)
+        for i in range(1, count):
             depth, hit = self.ray(tan(((2*i + 1)/count - 1)*span), visited=visited)
             half = focal / (2 * depth)
             if hit != face:
-                if face is not None:
-                    yield face, left, edge(i), first, last
+                yield face, left, edge(i), first, last
                 left, first, face = edge(i), half, hit
             last = half
         yield face, left, edge(count), first, last

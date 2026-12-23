@@ -21,6 +21,7 @@ def config():
         # Python 3.10: somente o subconjunto usado no manifesto deste projeto.
         from configparser import ConfigParser
         parser = ConfigParser(interpolation=None)
+        parser.optionxform = str  # Preserve a capitalização dos rótulos de Project-URL.
         parser.read_string(source.replace("\n]", "\n    ]"))
         data = {section: {key: ast.literal_eval(value.replace("{name =", "{'name':"))
                           for key, value in parser.items(section)} for section in parser.sections()}

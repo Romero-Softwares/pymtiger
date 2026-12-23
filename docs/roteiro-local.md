@@ -8,6 +8,37 @@ atrasado e ignora disparos durante uma execução. O limite de duração
 da tarefa está desativado (PT0S). O disparo horário serve para recuperar
 uma execução encerrada.
 
+## Validar e concluir o ciclo 1.7 a 3.0
+
+Na raiz do projeto, execute a auditoria isolada pelo PowerShell.
+
+```powershell
+& ..\..\Merotec_IDE\venv\Scripts\python.exe ..\..\Merotec_IDE\modules\project_test_runner.py --workspace . --timeout 120 -- .\.venv\Scripts\python.exe -m tools.validar_roteiro
+```
+
+O comando cria `.test-env/roteiro/aceites.json` se necessário e grava a
+contagem, os motivos dos testes ignorados e o resultado da auditoria em
+`.test-env/roteiro/validacao.json`. Código 1 indica bloqueio ou erro.
+Em cada item aprovado, defina `aprovado` como `true` e preencha `registro`
+com uma linha sobre o resultado observado ou a referência do ensaio.
+Essa linha será copiada para o roteiro. Omita dados confidenciais.
+
+- **Wayland** — use `python3 -m tools.validar_wayland` em sessão com AT-SPI
+  e wl-clipboard. O recorte substitui a área de transferência. Confira
+  Ctrl+A, Ctrl+X, Tab, Ctrl+V e Shift+Tab até a confirmação final.
+- **Narrador** — confira o foco e ouça os anúncios ao avançar até a última
+  página, voltar e alternar entre português e inglês.
+- **Bancada virtual da B01** — registre o resultado dos testes de malha
+  fechada, sequências de eventos e expiração em `tests/test_b01_virtual.py`.
+  O aceite da biblioteca abrange a saída lógica, o bloqueio por falha
+  e o rearme manual com leitura válida.
+
+Acrescente `--concluir` ao final do comando para repetir a suíte e marcar
+as caixas juntas. O validador exige pelo menos 550 aprovações, nenhuma
+falha, aprovação dos três cenários da B01 e registros correspondentes aos
+critérios das questões abertas. O teste não aciona equipamentos. A fonte do
+estado atual é o Markdown. A fila e a pausa do agendador ficam preservadas.
+
 ## Uma passagem pelo roteiro
 
 O PowerShell mantém a trava `run.lock` e chama `tools/roteiro_ciclo.py`
@@ -26,7 +57,7 @@ por questão, incluindo erros e chamadas interrompidas.
 
 - Uma caixa marcada como concluída libera a próxima questão.
 - A resposta final com `BLOQUEADA` na última linha também libera a próxima
-  questão e mantém a pendência aberta.
+  questão e preserva a caixa aberta.
 - Uma caixa ainda aberta após a terceira tentativa fica como `esgotada`.
   Uma chave removida fica como `ausente`. Ambas ficam fora das próximas
   chamadas deste ciclo.
@@ -51,7 +82,7 @@ Disable-ScheduledTask -TaskName PyMTiger-Roteiro
 Enable-ScheduledTask -TaskName PyMTiger-Roteiro
 ```
 
-Ao terminar a fila, o executor grava as pendências em `pausa` e no log
+Ao terminar a fila, o executor grava o resultado em `pausa` e no log
 final. Remover apenas `pausa` preserva as contagens e o fim do ciclo.
 Para iniciar outra passagem deliberadamente, com o executor parado,
 arquive `ciclo.json`, revise as marcações `adiar` e retome pelo terminal.
@@ -72,4 +103,3 @@ Para uma consulta única, use `-UmaVez` no lugar de `-SomenteMonitor`.
 
 Sem essas opções, o comando remove o marcador `pausa` e inicia
 `tools/roteiro-local.ps1` em segundo plano se não houver um executor ativo.
-

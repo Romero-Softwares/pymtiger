@@ -1,12 +1,21 @@
 # PyMTiger
 
-Consulte os [exemplos por categoria](exemplos/README.md).
+**PyMTiger 3.0.0** reúne interfaces web e desktop, gráficos em tempo real,
+cenas 3D e supervisão de processos. O pacote base usa a biblioteca padrão
+do Python 3.10 ou superior.
 
-**PyMTiger 1.6.3** — inclui DataStream, serial, Modbus, USB e FTDI.
-Para gerar os dois pacotes na raiz de `dist/`, execute `python -S backend.py`.
-Use `python -m pip install dist/pymtiger-1.6.3-py3-none-any.whl`.
-O LivePlot acelera lotes grandes quando o NumPy já está carregado.
-Consulte a [API local](docs/api.md) e o [roteiro](https://github.com/Romero-Softwares/pymtiger/blob/main/ROTEIRO.md).
+```sh
+python -m pip install pymtiger==3.0.0
+```
+
+Veja os [exemplos por categoria](https://github.com/Romero-Softwares/pymtiger/blob/v3.0.0/exemplos/README.md)
+e a [referência da API](https://github.com/Romero-Softwares/pymtiger/blob/v3.0.0/docs/api.md).
+Use DataStream com fontes seriais, Modbus, USB e FTDI. O LivePlot acelera
+lotes grandes quando o NumPy já está carregado.
+
+Para gerar os pacotes a partir do código-fonte, execute `python -S backend.py`
+na raiz do projeto e instale o wheel com
+`python -m pip install dist/pymtiger-3.0.0-py3-none-any.whl`.
 
 ### Comandos e avisos
 
@@ -30,10 +39,10 @@ também funciona quando o navegador intercepta o atalho.
   devem ser reabertos após a renovação.
 
 Copyright (c) 2026 MTD Softwares. A partir da versão 1.4.0, a PyMTiger
-é distribuída sob a [GNU General Public License, versão 3](https://github.com/Romero-Softwares/pymtiger/blob/v1.6.3/LICENSE)
+é distribuída sob a [GNU General Public License, versão 3](https://github.com/Romero-Softwares/pymtiger/blob/v3.0.0/LICENSE)
 (`GPL-3.0-only`). A versão 1.3.0 permanece sob a licença MIT.
 
-<img src="https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v1.6.3/pymtiger/assets/pymtiger.png" width="96" alt="Tigre da PyMTiger">
+<img src="https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v3.0.0/pymtiger/assets/pymtiger.png" width="96" alt="Tigre da PyMTiger">
 
 Crie interfaces para Windows, Linux e navegador local com controles desenhados
 pela PyMTiger. A biblioteca também inclui gráficos vetoriais, cenas 3D e painéis
@@ -42,7 +51,7 @@ de telemetria. Use Python 3.10 ou superior.
 Instale pelo [PyPI](https://pypi.org/project/pymtiger/) com
 `python -m pip install --upgrade pymtiger`. O pacote base usa apenas a biblioteca padrão.
 Para explorar gráficos de sinais, zoom e cursores sincronizados, baixe o
-[código-fonte](https://github.com/Romero-Softwares/pymtiger/releases/tag/v1.6.3)
+[código-fonte](https://github.com/Romero-Softwares/pymtiger/releases/tag/v3.0.0)
 e execute `python -m exemplos.dados.exemplo_sinais`.
 
 ### Studio 3D
@@ -52,7 +61,7 @@ Para a prévia jogável e o jogo exportado, instale o complemento com
 `python -m pip install panda3d-gltf==1.3.0`. O editor abre uma cena de
 demonstração. Use **Aplicar** após editar e **Prévia 3D** para salvar e jogar.
 O botão **WebGL** gera uma página estática dos volumes sem o complemento.
-Consulte o [guia de cenas e distribuição](https://github.com/Romero-Softwares/pymtiger/blob/v1.6.3/docs/studio3d.md).
+Consulte o [guia de cenas e distribuição](https://github.com/Romero-Softwares/pymtiger/blob/v3.0.0/docs/studio3d.md).
 
 ### Primeira pessoa — Estação Aurora
 
@@ -77,7 +86,7 @@ R para reiniciar. Em `pymtiger.billiards`, use `Table.shoot(vx, vy)` em m/s
 e `Table.advance(segundos)` a cada quadro. O modelo plano aproxima o atrito
 e a perda de energia nas colisões, sem rotação ou efeito lateral.
 
-![Vidro fosco, prata, luz vermelha e um anel 3D em laranja metálico](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/pc/materiais.png)
+![Vidro fosco, prata, luz vermelha e um anel 3D em laranja metálico](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v3.0.0/docs/pc/materiais.png)
 
 Execute `python -m exemplos.graficos.exemplo_efeitos` para ver os efeitos em movimento.
 
@@ -213,15 +222,15 @@ que retorna um iterador assíncrono de lotes. Após um `OSError`, o fluxo
 reabre a fonte. A fonte controla a posição de retomada para evitar duplicatas.
 Cancele a tarefa para interromper uma espera de rede bloqueada.
 
-## Versão publicada 1.6.3
+## Versão 3.0.0
 
-Instale com `python -m pip install pymtiger==1.6.3`. Crie um painel com
+Instale com `python -m pip install pymtiger==3.0.0`. Crie um painel com
 `python -m pymtiger new oficina`. Entre na pasta e execute `python app.py`.
 Abra `editor.html` para compor o painel, salve `painel.json` ao lado do app e reinicie.
 O segundo modelo está em `python -m pymtiger new cena --template 3d`.
 
-Consulte o [guia de migração e integrações](https://github.com/Romero-Softwares/pymtiger/blob/v1.6.3/docs/v1.md)
-e a [referência de API](https://github.com/Romero-Softwares/pymtiger/blob/v1.6.3/docs/api.md)
+Consulte o [guia de migração e integrações](https://github.com/Romero-Softwares/pymtiger/blob/v3.0.0/docs/v1.md)
+e a [referência de API](https://github.com/Romero-Softwares/pymtiger/blob/v3.0.0/docs/api.md)
 para coleta, alertas, relatórios, análise, extensões e renderização física opcional.
 
 ## Coleta e visualização
@@ -244,7 +253,7 @@ A prévia adaptativa mantém sombras e o primeiro reflexo durante a interação.
 Execute `python -m exemplos.interface.exemplo_fontes` para explorar títulos com profundidade e
 `python -m exemplos.interface.exemplo_janela` para experimentar barras personalizadas e indicadores de progresso.
 
-Veja [medições e capturas](docs/bancada.md) e o [exemplo completo](AppTestPyMtiger/bancada.py).
+Veja [medições e capturas](https://github.com/Romero-Softwares/pymtiger/blob/v3.0.0/docs/bancada.md) e o [exemplo completo](https://github.com/Romero-Softwares/pymtiger/blob/v3.0.0/AppTestPyMtiger/bancada.py).
 Para instalar a cópia deste repositório, execute o comando abaixo na raiz.
 
 ## Instalação e primeiro aplicativo
@@ -290,9 +299,9 @@ ou `python -m exemplos.interface.exemplo_janela web`. Clique em **Avançar** at�
 cinco etapas e em **Reiniciar** para voltar a zero. Reduza a largura para
 empilhar as colunas e a altura para testar a rolagem.
 
-![Janela da Oficina com 60% da carga simulada](docs/janela.png)
+![Janela da Oficina com 60% da carga simulada](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v3.0.0/docs/janela.png)
 
-O [exemplo completo](exemplos/interface/exemplo_janela.py) usa os componentes de `pymtiger.ui`.
+O [exemplo completo](https://github.com/Romero-Softwares/pymtiger/blob/v3.0.0/exemplos/interface/exemplo_janela.py) usa os componentes de `pymtiger.ui`.
 
 - `titlebar=Bar("Importador", "Local")` acrescenta duas seções ao título.
   No Windows, substitui a barra do sistema mesmo sem menu lateral.
@@ -390,7 +399,7 @@ Em visualizadores sem scripts, apenas o slide selecionado aparece.
 
 ## Exemplos de uso
 
-Os scripts citados a seguir estão no [repositório de exemplos](https://github.com/Romero-Softwares/pymtiger/tree/main/exemplos). Execute os comandos na raiz do projeto.
+Os scripts citados a seguir estão no [repositório de exemplos](https://github.com/Romero-Softwares/pymtiger/tree/v3.0.0/exemplos). Execute os comandos na raiz do projeto.
 
 Os exemplos da branch principal rodam diretamente na raiz do projeto com Python,
 sem instalar pacotes adicionais. O estúdio 3D tenta usar OpenGL 3.3 via
@@ -446,14 +455,14 @@ d.show_pc("Materiais e luz")
 ```
 
 Execute `python -m exemplos.graficos.exemplo_efeitos` para incluir o anel 3D e seu reflexo.
-Veja o [código do painel completo](https://github.com/Romero-Softwares/pymtiger/blob/main/exemplos/graficos/exemplo_efeitos.py).
+Veja o [código do painel completo](https://github.com/Romero-Softwares/pymtiger/blob/v3.0.0/exemplos/graficos/exemplo_efeitos.py).
 Continue com [vidro líquido](#vidro-líquido-e-brilho-interativo) e
 [iluminação 3D](#cena-3d-interativa-no-pc-e-na-web).
 
 ## Bordas personalizadas
 
 Execute `python -m exemplos.graficos.exemplo_bordas` para gerar a galeria `docs/galeria/bordas.svg`.
-Veja os [135 ícones com os 15 estilos de borda](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/icones-bordas.png).
+Veja os [135 ícones com os 15 estilos de borda](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v3.0.0/docs/icones-bordas.png).
 
 ```python
 from pymtiger import Border, Button, Card, Panel, Screen
@@ -540,12 +549,12 @@ painel.icon(72, 8, Icon3D("home"), "#3584e4", 48)
 
 O relevo é vetorial, com luz e sombra simuladas. Use cores `#RRGGBB`.
 Na web, os tons derivados da cor do texto usam CSS `color-mix()`.
-Veja a [galeria 3D](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/icones-3d.png) ou gere o SVG com
+Veja a [galeria 3D](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v3.0.0/docs/icones-3d.png) ou gere o SVG com
 `python -m exemplos.graficos.exemplo_icones_3d`.
 
 ### Catálogo e imagens locais
 
-Consulte a [galeria de ícones](docs/icones.svg) ou use `ICON_GROUPS["business"]`
+Consulte a [galeria de ícones](https://github.com/Romero-Softwares/pymtiger/blob/v3.0.0/docs/icones.svg) ou use `ICON_GROUPS["business"]`
 para listar os nomes por categoria. Use os mesmos nomes em instrumentos,
 ações, páginas e janelas. Para um símbolo específico do seu programa,
 passe a `icon=` um `Icon` com uma ou mais polilinhas na grade de 0 a 24.
@@ -1002,19 +1011,19 @@ restaurar a sessão e deve ser idempotente. Não use `storage` nesse modo.
 
 ### Controlador MIDI
 
-![Controlador MIDI Pulse 16 modelado em 3D na PyMTiger](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/3d/studio.png)
+![Controlador MIDI Pulse 16 modelado em 3D na PyMTiger](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v3.0.0/docs/3d/studio.png)
 
 Execute `python -m exemplos.cenas.exemplo_studio` para girar o controlador, separar as peças e trocar a paleta.
 
 ### Coleção de xadrez
 
-![Peão, torre e dama em 3D na vista de perfil](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/3d/xadrez.png)
+![Peão, torre e dama em 3D na vista de perfil](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v3.0.0/docs/3d/xadrez.png)
 
 Execute `python -m exemplos.cenas.exemplo_xadrez` para comparar as peças de perfil, de cima ou em vista elevada. Ative **Malha** para ver as arestas de cada modelo.
 
 ### Órbita
 
-![Três anéis em 3D mostram a ocupação dos volumes Projetos, Mídia e Backups](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/3d/orbita.png)
+![Três anéis em 3D mostram a ocupação dos volumes Projetos, Mídia e Backups](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v3.0.0/docs/3d/orbita.png)
 
 Execute `python -m exemplos.cenas.exemplo_orbita` para comparar dois períodos simulados.
 Alterne **Período** para atualizar anéis, barras e saldo. Em **Página**,
@@ -1112,7 +1121,7 @@ O cálculo em Python usa iluminação por face e ordenação pela profundidade m
 
 ## Painéis e telemetria
 
-![Estação de bombeamento com instrumentos sobre painéis em gradiente](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/galeria/preview.png)
+![Estação de bombeamento com instrumentos sobre painéis em gradiente](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v3.0.0/docs/galeria/preview.png)
 
 No Windows, execute `python -c "from tools.galeria_pc import exemplos; exemplos()"`
 na raiz do repositório para recriar o painel em PNG e SVG e as três imagens 3D.
@@ -1168,6 +1177,22 @@ para religar a bomba.
 
 O exemplo só simula a saída e não escreve em equipamentos. O ciclo depende
 das consultas do navegador.
+
+Para gravar o nível do LT01 em SQLite, use o primeiro comando e mantenha
+o painel aberto durante a simulação. Encerre com Ctrl+C e execute o segundo
+comando para exportar o histórico completo em ordem cronológica.
+
+```sh
+python -m exemplos.automacao.exemplo_automacao --modbus --historico coleta.sqlite3
+python -m exemplos.automacao.exemplo_automacao --historico coleta.sqlite3 --exportar lt01.csv
+```
+
+O CSV registra horário Unix em segundos, origem, nível em porcentagem e
+qualidade. Uma falha de leitura produz valor vazio e qualidade `bad`.
+O exportador abre o banco somente para leitura e exige um nome novo para o CSV.
+Se o SQLite falhar ou o horário se repetir para o LT01, o painel contabiliza
+a gravação perdida e a simulação continua sem reenvio. Em caso de repetição,
+o banco mantém a primeira leitura.
 
 ### Exportar um painel em SVG
 
@@ -1338,7 +1363,7 @@ e chão (`sky` e `ground`) e a orientação de cada face.
 
 ### Vidro líquido e brilho interativo
 
-![Linhas diagonais refratadas nas bordas de um painel translúcido sobre degradê do amarelo ao vermelho](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/pc/vidro.png)
+![Linhas diagonais refratadas nas bordas de um painel translúcido sobre degradê do amarelo ao vermelho](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v3.0.0/docs/pc/vidro.png)
 
 Mova o ponteiro sobre o painel para deslocar o brilho. Troque `strength=28`
 por `strength=8` para comparar a curvatura das linhas nas bordas.
@@ -1382,7 +1407,7 @@ animações do sistema estão habilitadas.
 
 ### Cena 3D interativa no PC e na web
 
-![Duas luzes iluminam uma esfera metálica e outra de vidro que refrata um bloco vermelho sobre piso refletivo](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/pc/estudio.png)
+![Duas luzes iluminam uma esfera metálica e outra de vidro que refrata um bloco vermelho sobre piso refletivo](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v3.0.0/docs/pc/estudio.png)
 
 Observe o reflexo da esfera de vidro no metal à esquerda. À direita, o
 bloco vermelho aparece ampliado pelo vidro. Para comparar a cena com a
@@ -1423,7 +1448,7 @@ luzes pontuais, sombras duras e materiais Cook–Torrance por pixel.
   Prefira cenas pequenas e faces convexas. Esferas com escala uniforme
   usam interseção analítica. Outras malhas são trianguladas.
 - Execute `python -m exemplos.graficos.exemplo_optica --web` para gerar `estudio.html` e `vidro.svg`.
-- Consulte o [código do vidro e do estúdio](https://github.com/Romero-Softwares/pymtiger/blob/main/exemplos/graficos/exemplo_optica.py).
+- Consulte o [código do vidro e do estúdio](https://github.com/Romero-Softwares/pymtiger/blob/v3.0.0/exemplos/graficos/exemplo_optica.py).
 - Para recriar as três capturas em `docs/pc` no Windows, execute `python -S -m tools.galeria_pc`.
 
 ## Análise incremental e gráficos
@@ -1525,4 +1550,4 @@ for x in (20, 21, 19, 20, 35):
 - O teste de cobertura usa coverage apenas em desenvolvimento. O limite de 85% vale para core, drawing, analytics, dashboard, widgets, telemetry, repaint e svg em conjunto. O relatório geral inclui também os demais módulos.
 - Use `python -m tools.carga_telemetria --segundos 3600 --instrumentos 12 --json carga.json`. Compare p95 e p99 de lotes, custo médio de SVG e crescimento em bytes com a mesma máquina e configuração. O crescimento mede alocações Python entre o fim do aquecimento (até 60 segundos) e o fim da carga. Não mede a memória total do processo. Os limites opcionais são `--max-p95` em ms e `--max-crescimento` em bytes. A execução manual na CI usa 8 MiB como limite inicial de crescimento e guarda o JSON.
 - Para consultar assinaturas e documentação local, execute `python -m pydoc pymtiger.analytics`, `python -m pydoc pymtiger.widgets` ou `python -m pydoc pymtiger`.
-- Política de descontinuação para APIs públicas a partir deste ciclo beta: documentar a alternativa e emitir DeprecationWarning por pelo menos uma versão intermediária antes de remover uma API. Correções urgentes de segurança podem antecipar mudanças, com justificativa nas notas de versão.
+- Antes de remover uma API pública, o projeto documenta a alternativa e emite `DeprecationWarning` por pelo menos uma versão intermediária. Correções urgentes de segurança podem antecipar mudanças, com justificativa nas notas de versão.

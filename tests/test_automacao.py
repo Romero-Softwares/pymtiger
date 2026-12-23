@@ -1,9 +1,14 @@
+import csv
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from struct import unpack
 from unittest.mock import patch
 from xml.etree import ElementTree
 
-from exemplos.automacao.exemplo_automacao import criar_painel, simular_modbus
+from exemplos.automacao.exemplo_automacao import criar_painel, exportar_historico, simular_modbus
 from pymtiger import FillController, ModbusClient, ModbusError, Sample, Telemetry
 
 
@@ -114,6 +119,58 @@ class ModbusFillTests(unittest.TestCase):
         for _ in range(seconds):
             self.now += 1
             tick()
+
+    def test_modbus_history_preserves_gap_and_recovery_after_reopen(self):
+        with TemporaryDirectory() as folder:
+            db = Path(folder) / "lt01.db"
+            output = Path(folder) / "lt01.csv"
+            with simular_modbus() as read:
+                board, tick = criar_painel(clock=lambda: self.now, ler_modbus=read, historico=db)
+                board.actions["Sensor"]()
+                self.advance(tick, 2)
+                board.actions["Sensor"]()
+                self.advance(tick)
+                self.assertIn("Rearme disponível", board.status)
+                board.actions["Rearmar"]()
+                self.assertIn("Bomba ligada", board.status)
+            exportar_historico(db, output)
+            with output.open(encoding="utf-8", newline="") as stream:
+                self.assertEqual(list(csv.reader(stream)), [
+                    ["timestamp", "source", "value", "quality"],
+                    ["100.0", "LT01", "30.0", "good"],
+                    ["101.0", "LT01", "", "bad"],
+                    ["102.0", "LT01", "", "bad"],
+                    ["103.0", "LT01", "30.0", "good"],
+                ])
+            with self.assertRaises(FileExistsError):
+                exportar_historico(db, output)
+
+    def test_export_rejects_unrelated_database_without_modifying_it(self):
+        with TemporaryDirectory() as folder:
+            db = Path(folder) / "outro #1.db"
+            output = db.with_suffix(".csv")
+            with closing(sqlite3.connect(db)) as conn:
+                conn.execute("CREATE TABLE outro (id INTEGER)")
+            original = db.read_bytes()
+            with self.assertRaises(sqlite3.OperationalError):
+                exportar_historico(db, output)
+            self.assertEqual(db.read_bytes(), original)
+            self.assertFalse(output.exists())
+
+    def test_duplicate_time_counts_lost_reading(self):
+        with TemporaryDirectory() as folder:
+            db = Path(folder) / "lt01.db"
+            board, tick = criar_painel(clock=lambda: self.now, historico=db)
+            tick()
+            self.assertIn("Falhas de gravação no histórico · 1", board.status)
+
+    def test_storage_failure_keeps_modbus_interlock_and_reports_loss(self):
+        with TemporaryDirectory() as folder, simular_modbus() as read:
+            board, tick = criar_painel(clock=lambda: self.now, ler_modbus=read, historico=folder)
+            board.actions["Sensor"]()
+            self.advance(tick)
+            self.assertIn("Bomba desligada", board.status)
+            self.assertIn("Falhas de gravação no histórico · 2", board.status)
 
     def test_tcp_wrong_transaction_requires_fresh_reading_and_manual_restart(self):
         headers = []

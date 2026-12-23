@@ -41,7 +41,7 @@ jobs:
           path: dist/
           if-no-files-found: error
   publicar:
-    if: github.event_name == 'release' && github.event.action == 'published' && github.repository == 'Romero-Softwares/pymtiger'
+    if: github.event_name == 'release' && github.event.action == 'published' && github.event.release.prerelease == false && github.repository == 'Romero-Softwares/pymtiger'
     needs: [distribuicao, suite]
     runs-on: ubuntu-latest
     timeout-minutes: 10

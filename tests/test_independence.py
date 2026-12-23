@@ -13,6 +13,13 @@ class IndependenceTests(unittest.TestCase):
         self.assertEqual(backend.config()["name"], "pymtiger")
         self.assertTrue(backend.sources())
 
+    def test_python_310_keeps_the_same_project_metadata(self):
+        project = backend.config()
+        with patch.object(backend.sys, "version_info", (3, 10)):
+            parsed = backend.config()
+        self.assertIn("Documentation", parsed["urls"])
+        self.assertEqual(parsed, project)
+
     def test_reject_external_imports_and_extras(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(backend, "ROOT", Path(tmp)):
             root = Path(tmp)

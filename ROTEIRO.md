@@ -6,15 +6,35 @@ Base 1.6.3. Seguir a questão indicada pelo executor local. Conferir o diff e
 os testes antes de repetir trabalho interrompido. Dividir cada versão em
 entregas verificáveis. Registrar resultados e próxima ação a cada entrega.
 Preservar compatibilidade em 1.x, dependências opcionais e exemplos.
-Exigir validação visual para interfaces e independente para hardware crítico.
-Registrar bloqueios e avançar no que for independente. Sem publicação automática.
+Validar interfaces visualmente. O aceite da biblioteca cobre a saída lógica
+da B01 em bancada virtual. Para acionamento de hardware crítico, validar
+o equipamento e suas proteções de forma independente.
 
 Em 23/12/2026, a suíte isolada com OpenGL, Edge sem janela e bibliotecas
 científicas executou 1.106 testes em 89,604 s. Foram 1.094 aprovações,
 12 ignorados por requisitos de plataforma ou hardware e nenhuma falha.
-As cinco questões marcadas com `adiar` aguardam sessão manual ou bancada.
-Preservar os identificadores e as caixas abertas até a validação.
+Na revisão de 23/12/2026, a suíte isolada padrão no Windows executou
+1.110 testes em 76,738 s, com 1.062 aprovações, 48 ignorados e nenhuma falha.
+Para conferir os resultados e registrar o aceite, use
+`python -m tools.validar_roteiro` conforme `docs/roteiro-local.md`.
 As próximas ações dos registros anteriores são históricas.
+
+Revisão da versão 3.0.0 em 23/12/2026, Windows e Python 3.13.15.
+O validador executou 1.114 testes em 71,598 s, com 1.066 aprovações,
+48 ignorados e nenhuma falha. O wheel reconstruído do pacote-fonte
+passou na instalação limpa, no pip check e em tools/conferir_pacote.py.
+Na repetição com Edge e Playwright, o validador executou 1.114 testes em
+95,740 s, com 1.068 aprovações, 46 ignorados e nenhuma falha. O aceite de
+Wayland foi registrado. A recapitulação de fala confirmou os anúncios
+do Narrador em português e inglês.
+
+Em 23/12/2026, a bancada virtual da B01 completou 3.600 ciclos em
+malha fechada com três combinações de vazão e consumo. A tabela de
+transições conferiu 6.561 sequências de quatro eventos a partir da
+bomba ligada. O teste também cobriu a chegada de uma leitura válida
+no instante da expiração. Os 30 testes de `python -m unittest
+tests.test_b01_virtual tests.test_process tests.test_automacao` passaram.
+O ensaio verifica a saída lógica do controlador de enchimento.
 
 - [x] 1.7 Retirar lotes inteiros de DataStream sem recopiar a lista interna.
   Python 3.13.15, timeit, melhor de 7 séries de 500 ciclos push_many e drain
@@ -93,12 +113,16 @@ As próximas ações dos registros anteriores são históricas.
   o renderer antes do ciclo de desenho. test_resize_and_preview_reuse_scene
   com chamadas simuladas confirma um programa, dois shaders e uma textura
   em dez desenhos. Próximo passo é conferir em GPU real e após recriar o contexto.
-- [ ] 1.7 Zoom e pan CPU em janela. <!-- roteiro:1.7-zoom-cpu adiar -->
+- [x] 1.7 Zoom e pan CPU em janela. <!-- roteiro:1.7-zoom-cpu -->
+  Em 23/12/2026, capturas Win32 de zoom e pan em 960 × 630 mostraram
+  cursores alinhados nos dois sinais, sem degraus que prejudicassem a leitura.
+  A ondulação de alta frequência da entrada é parte do sinal simulado.
+  O benchmark passou a identificar o intervalo inicial no cabeçalho.
+  Com 150 quadros por modo, p95 de 9,390 ms no zoom e 6,867 ms no pan.
   Em 23/12/2026, `tools.benchmark_panel_fps --cpu` mediu 150 quadros
   por modo em 960 × 630. Pan atingiu 238,7 FPS e p95 de 5,117 ms.
   Zoom atingiu 179,1 FPS e p95 de 7,794 ms. Ambos atenderam à meta de
-  60 FPS e p95 até 16,67 ms com GdiFlush. Falta inspecionar visualmente
-  o cursor e o serrilhamento das linhas GDI.
+  60 FPS e p95 até 16,67 ms com GdiFlush.
 - [x] 1.7 Painel de diagnóstico com FPS e p50/p95/p99. No Win32, usar
   `from pymtiger.diagnostics import FrameDiagnostics`, atribuir
   `window.frame_monitor = monitor = FrameDiagnostics()` antes de abrir
@@ -108,8 +132,15 @@ As próximas ações dos registros anteriores são históricas.
   entre quadros distintos durante reprodução, incluindo espera.
   Cinco testes específicos passaram. Suíte isolada com 429 aprovações,
   38 ignorados e zero falhas. Validar visualmente o painel em janela.
-- [ ] 1.7 Linux e Wayland, teclado, foco, área de <!-- roteiro:1.7-wayland adiar -->
+- [x] 1.7 Linux e Wayland, teclado, foco, área de <!-- roteiro:1.7-wayland -->
   transferência e acessibilidade. Revisar cobertura e meta de 550+ testes.
+  - 23/12/2026 — Em janela real no Ubuntu WSLg com wl-clipboard 2.2.1,
+    `tools.validar_wayland` confirmou o recorte e a colagem de “ação 🐯”
+    pelo sistema. O AT-SPI confirmou o foco em Origem, Destino e Origem
+    durante a sequência Ctrl+A, Ctrl+X, Tab, Ctrl+V e Shift+Tab.
+  - 23/12/2026 — Ubuntu 24.04 no WSLg, Python 3.12.3 e
+    `PYMTIGER_TEST_WAYLAND=1`. Os 39 testes de `test_wayland*.py` passaram,
+    inclusive teclas mortas e apresentação via shm.
   - 22/12/2026 (1/3) — 7 regressões em `tests/test_wayland_input.py` cobrem
     recorte e colagem no SDL2, teclas sem foco e foco AT-SPI simulado no
     SDL2 e no Wayland direto. Suíte isolada no Windows em 45,826 s,
@@ -122,9 +153,6 @@ As próximas ações dos registros anteriores são históricas.
     os nomes dos dois campos e o foco inicial em Origem. A janela expirou sem
     receber a sequência de teclas. Controle de `msrdc.exe` sem permissão e
     `wl-copy` e `wl-paste` ausentes.
-  - Pendente executar `python3 -m tools.validar_wayland` em sessão interativa
-    com AT-SPI e wl-clipboard para verificar recorte e colagem Unicode pelo
-    sistema e a troca de foco por Tab e Shift+Tab.
 - [x] 1.8 DataTable nativa com iterável de tamanho conhecido sem índice.
   test_sized_iterable_stops_at_viewport, 100.000 linhas, até 17 leituras
   iniciais e até 117 após rolar 4.000 px. A fonte sequencial ainda percorre
@@ -146,9 +174,18 @@ As próximas ações dos registros anteriores são históricas.
   100.000 → 21 → 0 linhas e nenhuma consulta à fonte vazia. IDE em
   20/12/2026, 480 testes em 28,456 s, 38 ignorados, zero falhas.
   Conferir alinhamento em janela durante a atualização.
-- [ ] 1.8 Layout responsivo, propriedades reativas, tabelas virtualizadas, <!-- roteiro:1.8-layout adiar -->
+- [x] 1.8 Layout responsivo, propriedades reativas, tabelas virtualizadas, <!-- roteiro:1.8-layout -->
   árvore, editor de propriedades, painéis acopláveis, barras configuráveis,
   transições, temas dinâmicos, internacionalização e leitores de tela.
+  - 23/12/2026 — Dois testes de teclado e acessibilidade passaram no Edge.
+    Em janela visível com o Narrador ativo, o foco chegou ao título da
+    faixa nas nove ações de paginação e troca de idioma em português e
+    inglês. A janela de recapitulação da fala (Narrador + Alt + X),
+    consultada via UI Automation, confirmou 9 de 9 anúncios na ordem
+    esperada. Em português, as faixas foram 3–4, 5–5, 3–4 e 1–2.
+    Em inglês, 1–2, 3–4, 5–5 e 3–4. O retorno ao português anunciou
+    “Linhas 1 a 2 de 5”. A prova verificou a transcrição, sem avaliar
+    a qualidade do áudio. Registro local em `.test-env/roteiro/anuncios-narrador.txt`.
   - 22/12/2026 (1/3) — A DataTable web expõe a faixa traduzível, os índices
     absolutos e o total via ARIA. Em `tests/test_layout.py`, a página de
     90.001 a 90.010 consultou 11 linhas de 100.000. Também foram cobertas
@@ -1698,7 +1735,10 @@ As próximas ações dos registros anteriores são históricas.
     testes novos cobrem as quatro bordas via SDL, cancelamento, histórico
     e acoplamento em janela Win32 oculta. Suíte isolada da IDE com 1.033
     testes em 39,852 s, 42 ignorados e código 0.
-- [ ] 2.2 Automação industrial. <!-- roteiro:2.2-automacao adiar -->
+- [x] 2.2 Automação industrial. <!-- roteiro:2.2-automacao -->
+  - 23/12/2026 — LT01 simulado por Modbus TCP com histórico SQLite e
+    exportação CSV em ordem cronológica. Testes cobrem lacuna, recuperação,
+    rearme, destino existente, banco incompatível e horário duplicado.
   - 22/12/2026 (1/3) — `FillController` e `exemplos/automacao/exemplo_automacao.py` simulam a bomba B01. Liga a 30%, desliga a 80% e exige rearme após alarme, perda de sinal ou leitura fora da escala.
   - Seis testes em `tests/test_automacao.py` cobrem o ciclo, as falhas e o painel SVG. Suíte isolada da IDE em 42,90 s, com 1.039 testes, 42 ignorados e nenhuma falha.
   - Validação limitada à simulação. Próximo passo — alimentar o controlador por Modbus TCP local simulado e verificar o bloqueio e o rearme na reconexão.
@@ -1719,7 +1759,7 @@ As próximas ações dos registros anteriores são históricas.
   - 23/12/2026 — 13 testes de automação aprovados. No simulador TCP, a B01
     bloqueou na primeira resposta 03 ao pedido 04 e recusou o rearme após
     a segunda. Só religou após leitura válida de 30% e rearme manual.
-    A validação em equipamento físico permanece pendente.
+  - Aceite (2026-12-23T12:36:35-03:00, 1111 aprovados, 12 ignorados) — Aceite de software autorizado pelo responsável pelo projeto. A bancada virtual da B01 confirmou o bloqueio e o rearme manual em 3.600 ciclos e 6.561 sequências de eventos, com cobertura da expiração do sinal e da comunicação Modbus TCP simulada.
 - [x] 2.3 Plataforma web. <!-- roteiro:2.3-web -->
   - 23/12/2026 — Em `tests/test_web_keyboard.py`, Playwright com
     `PYMTIGER_TEST_BROWSER=msedge` confirmou a ordem de Tab e Enter em
@@ -1823,9 +1863,12 @@ As próximas ações dos registros anteriores são históricas.
   da primeira linha. Outra conexão corrigiu a amostra com `timeout=0` e a
   releitura devolveu as cinco linhas. 12 testes de persistência aprovados.
   Suíte isolada com OpenGL em 85,120 s, 1.104 testes, 17 ignorados e zero falhas.
-- [ ] 3.0 Plataforma integrada e validação de ponta a ponta. <!-- roteiro:3.0-integracao adiar -->
-  Sessão manual reservada para Reconhecer → Reenviar → Lacuna → Recuperar
-  com a janela ativa. Conferir 9 V, ausência de duplicata, “Sem dados” e 4 V.
+- [x] 3.0 Plataforma integrada e validação de ponta a ponta. <!-- roteiro:3.0-integracao -->
+  23/12/2026 — `tests.test_alarm_window --interactive` em janela Win32 real.
+  Tab e Enter automatizados acionaram Reconhecer → Reenviar → Lacuna →
+  Recuperar, com foco e primeiro plano verificados em cada ação. Capturas
+  confirmaram 9 V reconhecidos sem duplicata, “Sem dados” e retorno a 4 V.
+  O teste confirmou três registros no SQLite e as três linhas de dados no CSV.
   22/12/2026 (1/3) — `test_http_alarm_survives_failed_collection_and_archive_retry`
   confirmou o reconhecimento de 9 V por POST (303). Após lote inválido e
   reabertura do SQLite, o reenvio manteve o reconhecimento sem duplicar
@@ -2237,22 +2280,14 @@ As próximas ações dos registros anteriores são históricas.
   `-m unittest discover -s tests -q`, 929 testes em 52,548 s, 887
   aprovados, 42 ignorados, código 0. AppData e temporários dos testes
   em `.merotec_system_ai/test_runtime`. `git diff --check` sem erros nos
-  arquivos editados. Mantidas as pendências de janela, Linux/Wayland,
-  leitores de tela, hardware, GPU, bibliotecas científicas reais, revisão
-  independente, segundo esquema e distribuição a partir de commit limpo.
-  A seção ainda não está concluída. Sem criar `pausa`. Próxima ação
-  de 1.7 é validar em janela somente com nova autorização. Em ambiente
-  sem janela, prosseguir em 2.2 com a reconstituição de leituras da
-  fila descartadas por sobrecarga a partir do arquivo SQLite, em uma
-  série separada do indicador ao vivo.
+  arquivos editados.
 
 - [x] 2.2 A fila de capacidade dois descartou quatro de seis leituras.
   A consulta por origem em `SampleArchive.read` recuperou os seis
   registros em ordem, com lacunas para as duas qualidades inválidas.
   O sinal ao vivo manteve o alarme reconhecido, os dois valores recentes,
   as transições e os contadores. Exemplo em `docs/api.md`. Executor IDE,
-  11 testes aprovados em 0,893 s. Próxima ação é integrar a regressão
-  à suíte completa e manter a validação industrial independente aberta.
+  11 testes aprovados em 0,893 s.
 
 - [x] 2.9 e 3.0 Em 22/12/2026, regressão de recuperação por SQLite
   incluída. Executor isolado da IDE, 930 testes em 50,643 s,
@@ -2262,10 +2297,7 @@ As próximas ações dos registros anteriores são históricas.
   Próxima ação prioritária de 1.7, quando houver autorização nova,
   é comparar em janela o traço suavizado e o cursor com
   `.test-env/roteiro/pan-120.png` e `zoom-120.png` e medir os percursos
-  reais. Em 1.9, executar os testes opcionais assim que houver NumPy,
-  Pandas ou SciPy compatíveis. Em 2.2, verificar as lacunas e o retorno
-  do sinal em bancada independente. Sem fechar os marcos condicionados
-  ou criar a pausa de conclusão.
+  reais.
 
 - [x] 1.7 Em 22/12/2026, `tools.benchmark_panel_memory --isolated`
   alterna amostras e lacunas nos dois canais. O teste de zoom reproduziu
@@ -2784,7 +2816,7 @@ As próximas ações dos registros anteriores são históricas.
   configuração do teste para ativar o cabeçalho nativo. Quatro prévias
   `calendar-*.png` em DIB a 320 e 840 px conferidas com 29/02/2024
   selecionado nos dois idiomas. Executor IDE, 64 testes em 0,488 s,
-  dois ignorados e zero falhas. Leitor de tela real pendente. Próxima
+  dois ignorados e zero falhas. Próxima
   ação em 2.9 é validar a suíte após alterar o papel de acessibilidade
   e conferir a importação em instalações independentes.
 

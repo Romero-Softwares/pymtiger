@@ -1,7 +1,7 @@
-# API 1.6.3
+# API 3.0.0
 
-Para converter tabelas CSV de `LivePlot` e cenas do Studio 3D aos esquemas
-experimentais 2 e voltar aos formatos 1.x, consulte o
+Para converter tabelas CSV de `LivePlot` e cenas do Studio 3D para a
+versão 2 dos esquemas e voltar aos formatos 1.x, consulte o
 [guia de migração](migracao-2.0.md).
 
 Assinaturas públicas e descrições disponíveis no código. Veja também o [guia de uso](v1.md).
@@ -605,7 +605,7 @@ True
     - `curve(self, parts, color, top, bottom, left=20)`
     - `draw(self, parts, theme, color, reading, key)`
     - `drawing(self, theme=Theme(background='#10151e', panel='#1b2330', line='#334155', text='#f1f5fc', muted='#afbed2', accent='#51dfc3', secondary='#81acff', warning='#ffc568', danger='#ff8293', font='Segoe UI'), *, key=0)`
-    - `envelope(self, pixels=280)` — Extremos em ordem de aquisição. None interrompe a polilinha.
+    - `envelope(self, pixels=280, *, preserve_runs=False)` — Extremos em ordem de aquisição. `None` interrompe a polilinha. Com `preserve_runs=True`, cada trecho contínuo mantém seus extremos nos blocos com lacunas.
     - `extend(self, values, *, missing=None)` — Indexa lotes de doubles contíguos em blocos, inclusive após a volta do anel. Para séries numéricas anuláveis, use `plot.extend(serie, missing=pandas.NA)`. A sentinela é reconhecida por identidade e ocupa uma posição vazia, assim como `None` e leituras não finitas. A ordem é a de iteração, sem usar os rótulos do índice do Pandas.
     - `extrema(self)` — Retorna (mínimo, máximo) da vista ou None se não há valores.
     - `extrema_points(self)` — Primeiro mínimo e máximo visíveis como pares (índice, valor).
@@ -684,7 +684,7 @@ True
     - `update(self, values)` — Consome um iterável em uma passagem.
     - `variance`
 - `Sample(timestamp: float, value: float | None, source: str = '', quality: str = 'good') -> None`
-- `SampleArchive(path)` — Arquivo SQLite. Use uma instância por thread e feche com with.
+- `SampleArchive(path, *, read_only=False)` — Arquivo SQLite. Use uma instância por thread e feche com `with`. Com `read_only=True`, abre um arquivo existente para leitura, sem criar o banco ou a tabela. O SQLite rejeita tentativas de gravação.
     - `append(self, samples)` — Grava um lote atômico e retorna quantas chaves novas foram inseridas.
     - `close(self)`
     - `collect(self, samples, inboxes)` — Grava um lote finito e envia apenas leituras novas às filas por origem.
@@ -860,6 +860,7 @@ editado = PropertyEditor(campo).update(label="Identificação", cursor="text")
 - `Control(*, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '') -> None` — Widget(*, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '')
 - `DARK`
 - `DataTable(columns: tuple[str, ...], rows: Callable, page_size: int = 100) -> None`
+    - `read_range(rows, start, stop)` — Itera sobre as linhas de `start` até antes de `stop`, com índices a partir de zero. Para fontes com tamanho conhecido, usa `rows_in_range` ou o acesso por índice quando disponível.
     - Na web, a tabela usa o título traduzido da página como nome acessível. A faixa visível descreve a tabela e os botões de paginação. Para traduzi-la com `Session.set_language`, use as chaves `Linhas {first} a {last} de {total}`, `Linhas {first} a {last}` e `Nenhuma linha nesta página`. Preserve os marcadores entre chaves.
     - A faixa conta apenas os dados a partir de 1. Os atributos `aria-rowindex` e `aria-rowcount` incluem também o cabeçalho na linha 1. Para fontes sem `len`, a contagem fica em `-1` enquanto houver outra página. O renderizador consulta uma linha adicional para detectar a próxima página.
 - `DatePicker(key, label, **kwargs)` — Field(key: str, label: str, options: tuple[str, ...] = (), required: bool = False, checkbox: bool = False, default: str | bool = '', remember: bool = False, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', border: pymtiger.borders.Border | None = None)

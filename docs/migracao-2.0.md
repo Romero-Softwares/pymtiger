@@ -1,16 +1,15 @@
 # Plano local de compatibilidade e migração para 2.0
 
-O pacote continua na linha 1.x. A conversão optativa permite levar tabelas
-CSV de `LivePlot` e cenas JSON do Studio 3D aos esquemas experimentais
+No PyMTiger 3.0.0, a conversão opcional permite levar tabelas CSV de
+`LivePlot` e cenas JSON do Studio 3D aos esquemas
 `pymtiger.table` e `pymtiger.project` versão 2 e voltar aos formatos 1.x.
 O número do esquema é independente da versão instalada do pacote.
 A atualização da biblioteca não converte arquivos.
 
-## Compatibilidade durante a linha 1.x
+## Compatibilidade com os formatos 1.x
 
-- Trate os nomes em `pymtiger.__all__` e as assinaturas documentadas em
-  `docs/api.md` como a API pública de 1.x.
-- Preserve essas chamadas enquanto novas funcionalidades 1.x forem adicionadas.
+- Consulte os nomes em `pymtiger.__all__` e as assinaturas documentadas em
+  `docs/api.md` ao atualizar chamadas da API pública.
 - Exponha opções novas de forma optativa e mantenha dependências científicas
   como NumPy opcionais.
 - Não serialize callbacks, sessões, janelas, handles de sistema operacional

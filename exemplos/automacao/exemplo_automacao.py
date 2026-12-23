@@ -1,12 +1,15 @@
 """Enchimento simulado de um reservatório, sem conexão com equipamentos."""
 from contextlib import contextmanager, nullcontext
+import csv
+from pathlib import Path
+from sqlite3 import Error as SQLiteError
 from socketserver import StreamRequestHandler, ThreadingTCPServer
 from struct import pack, unpack
 from threading import Thread
 from time import sleep, time
 
 from pymtiger import (Dashboard, Equipment, FillController, ModbusClient,
-                      ModbusError, Sample, Tank, Telemetry, Trend)
+                      ModbusError, Sample, SampleArchive, Tank, Telemetry, Trend)
 
 
 class _LT01(StreamRequestHandler):
@@ -85,7 +88,25 @@ def simular_modbus(*, timeout=1):
             thread.join()
 
 
-def criar_painel(clock=time, *, ler_modbus=None):
+def exportar_historico(historico, destino):
+    """Exporta o LT01 em ordem cronológica sem substituir arquivos existentes."""
+    if not Path(historico).is_file():
+        raise FileNotFoundError(historico)
+    destino = Path(destino)
+    with SampleArchive(historico, read_only=True) as banco:
+        arquivo = destino.open("x", newline="", encoding="utf-8")
+        try:
+            with arquivo:
+                tabela = csv.writer(arquivo)
+                tabela.writerow(("timestamp", "source", "value", "quality"))
+                for leitura in banco.read("LT01"):
+                    tabela.writerow((leitura.timestamp, leitura.source, leitura.value, leitura.quality))
+        except BaseException:
+            destino.unlink(missing_ok=True)
+            raise
+
+
+def criar_painel(clock=time, *, ler_modbus=None, historico=None):
     nivel = Telemetry("Reservatório", "%", 0, 100, warning=75, alarm=90,
                       hysteresis=3, ttl=3, clock=clock)
     controle = FillController(nivel, start=30, stop=80)
@@ -105,6 +126,7 @@ def criar_painel(clock=time, *, ler_modbus=None):
             "funcao_incorreta": painel.toggle("Função 03 em vez de 04"),
         }
     volume = 30
+    falhas_gravacao = 0
 
     def exibir():
         estado = "ligada" if controle.running else "desligada"
@@ -115,13 +137,15 @@ def criar_painel(clock=time, *, ler_modbus=None):
             painel.status += f"   |   Bloqueio · {controle.fault}"
             if nivel.state in ("Normal", "Atenção"):
                 painel.status += " · Rearme disponível"
+        if falhas_gravacao:
+            painel.status += f"   |   Falhas de gravação no histórico · {falhas_gravacao}"
 
     def rearmar():
         controle.reset()
         exibir()
 
     def tick():
-        nonlocal volume
+        nonlocal volume, falhas_gravacao
         if excesso.checked:
             volume = 95
         if ler_modbus is None:
@@ -131,6 +155,15 @@ def criar_painel(clock=time, *, ler_modbus=None):
             valor = ler_modbus(volume, **ativas) if sensor.checked else ler_modbus(None)
             leitura = Sample(clock(), valor, "LT01", "bad" if valor is None else "good")
         controle.update(leitura)
+        if historico is not None:
+            # Cada requisição HTTP pode executar em uma thread diferente.
+            try:
+                with SampleArchive(historico) as banco:
+                    amostra = leitura if leitura is not None else Sample(clock(), None, "LT01", "bad")
+                    if not banco.append([amostra]):
+                        falhas_gravacao += 1
+            except SQLiteError:
+                falhas_gravacao += 1
         exibir()
         # Balanço por ciclo do simulador, com consumo permanente.
         volume = max(0, min(100, volume + (10 if controle.running else -5)))
@@ -145,7 +178,18 @@ if __name__ == "__main__":
 
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--modbus", action="store_true", help="Simular LT01 por Modbus TCP local")
-    fonte = simular_modbus() if parser.parse_args().modbus else nullcontext()
+    parser.add_argument("--historico", type=Path, help="Banco SQLite das leituras do LT01")
+    parser.add_argument("--exportar", type=Path, help="Exportar o histórico para um CSV novo e sair")
+    args = parser.parse_args()
+    if args.exportar:
+        if not args.historico or args.modbus:
+            parser.error("Use --exportar com --historico e sem --modbus")
+        try:
+            exportar_historico(args.historico, args.exportar)
+        except (OSError, SQLiteError, ValueError, csv.Error) as erro:
+            parser.error(str(erro))
+        parser.exit()
+    fonte = simular_modbus() if args.modbus else nullcontext()
     with fonte as ler:
-        painel, tick = criar_painel(ler_modbus=ler)
+        painel, tick = criar_painel(ler_modbus=ler, historico=args.historico)
         painel.run(tick)

@@ -11,6 +11,24 @@ from pymtiger import Sample, SampleArchive, read_samples
 
 
 class ArchiveTests(unittest.TestCase):
+    def test_read_only_rejects_writes_and_never_creates_a_database(self):
+        import sqlite3
+
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "nível #1 %25.db"
+            with self.assertRaises(sqlite3.OperationalError):
+                SampleArchive(path, read_only=True)
+            self.assertFalse(path.exists())
+            sample = Sample(1, 30, "LT01")
+            with SampleArchive(path) as archive:
+                archive.append([sample])
+            original = path.read_bytes()
+            with SampleArchive(path, read_only=True) as archive:
+                self.assertEqual(list(archive.read("LT01")), [sample])
+                with self.assertRaises(sqlite3.OperationalError):
+                    archive.append([Sample(2, 35, "LT01")])
+            self.assertEqual(path.read_bytes(), original)
+
     def test_read_aligned_preserves_missing_values_and_quality(self):
         from math import nextafter
 

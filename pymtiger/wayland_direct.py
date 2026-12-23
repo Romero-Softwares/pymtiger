@@ -612,7 +612,7 @@ def show(view, *, once=False):
             if ime:
                 ime.sync(view)
             if configured and previous is not view.frame and len(buffers) < 2:
-                buffers.add(present(wire, view, libs, shm, surface_id, viewport, scale))
+                buffers.add(present(wire, view, libs, bound["wl_shm"], surface_id, viewport, scale))
                 previous = view.frame
                 if once:
                     synced = wire.allocate()
@@ -642,7 +642,6 @@ def show(view, *, once=False):
                 elif target == 3:
                     if not all(name in bound for name in interfaces[:3]):
                         raise RuntimeError("Compositor sem xdg-shell ou wl_shm")
-                    shm = bound["wl_shm"]
                     surface_id, shell, top = (wire.allocate() for _ in range(3))
                     send(bound["wl_compositor"], 0, surface_id)
                     if "wp_viewporter" in bound and "wp_fractional_scale_manager_v1" in bound:

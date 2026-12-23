@@ -1,6 +1,7 @@
-﻿# Bancada de turbina • PyMTiger 0.5.0b8
+# Bancada de turbina do PyMTiger
 
-Na pasta `AppTestPyMtiger`, use o Python do ambiente local e execute
+No [repositório da versão 3.0.0](https://github.com/Romero-Softwares/pymtiger/tree/v3.0.0/AppTestPyMtiger),
+entre em `AppTestPyMtiger`, use o Python do ambiente local e execute
 `python -m pip install -r requirements.txt`. A dependência aponta para a raiz
 do repositório. Execute `python -m unittest -q` e escolha um cenário.
 
@@ -53,7 +54,7 @@ Operações próprias exigem implementação em cada destino usado.
 
 ## Relógios independentes
 
-Em [Bancada.animar](../AppTestPyMtiger/bancada.py), o instante é atualizado
+Em [Bancada.animar](https://github.com/Romero-Softwares/pymtiger/blob/v3.0.0/AppTestPyMtiger/bancada.py), o instante é atualizado
 inclusive na pausa e na retomada. O método `tick` recebe uma chamada por segundo
 na janela ativa. A divisão por 120 é a escala visual desta demonstração.
 

@@ -74,9 +74,16 @@ def synchronizer(dwm):
     return sync
 
 
+def mark_initial_range(board):
+    start, stop = board.widgets[0].interval()
+    board.status = f"Intervalo inicial de amostras [{start}, {stop})"
+
+
 def run(board, curves, dwm, pan=False, zoom=False):
     from pymtiger.win32_ui import user, client_bounds
 
+    if pan or zoom:
+        mark_initial_range(board)
     window = Window(board, client_size=True, curves=curves)
     window.playing = True
     find = user.FindWindowW
@@ -110,6 +117,8 @@ def report(monitor, name, dwm):
 
 def run_qt(board, dwm, pan=False, zoom=False):
     dynamic = pan or zoom
+    if dynamic:
+        mark_initial_range(board)
     sys.path.append(str(Path(".test-env/pgbench").resolve()))
     import numpy as np
     import pyqtgraph as pg

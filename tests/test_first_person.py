@@ -8,6 +8,22 @@ from pymtiger.first_person import Camera
 
 
 class FirstPersonTests(unittest.TestCase):
+    def test_walls_keeps_single_ray_and_both_ends_of_a_face(self):
+        camera = Camera(["..."], 1.5, .5)
+        face = (3, 0, True)
+        other = (2, 1, False)
+        with patch.object(camera, "ray", return_value=(2, face)) as ray:
+            wall, = camera.walls(1, 2)
+            self.assertEqual(wall[0], face)
+            self.assertEqual(wall[3:], (.325, .325))
+            ray.assert_called_once()
+        with patch.object(camera, "ray", side_effect=[(1, face), (2, face), (4, other)]):
+            a, b = camera.walls(3, 4)
+            self.assertEqual((a[0], b[0]), (face, other))
+            self.assertEqual(a[2], b[1])
+            self.assertEqual(a[3:], (1.3, .65))
+            self.assertEqual(b[3:], (.325, .325))
+
     @unittest.skipUnless(sys.platform.startswith("linux") and os.getenv("DISPLAY")
                          and os.getenv("PYMTIGER_TEST_GL") == "1", "X11 interativo")
     def test_x11_server_delivers_game_controls(self):
