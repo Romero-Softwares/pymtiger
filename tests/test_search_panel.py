@@ -41,6 +41,27 @@ class SearchTests(unittest.TestCase):
         v.session.set_language("pt-BR")
         self.assertEqual(v.search.status, "Substituições realizadas: 2")
 
+    def test_translated_labels_fit_with_portable_font_metrics(self):
+        from pymtiger.process import fit
+
+        v = self.view
+        v.search.fit = fit
+        translations = {"Buscar": "Find", "Trocar por": "Replace with",
+                        "Anterior": "Previous", "Próxima": "Next",
+                        "Trocar": "Replace", "Todas": "All", "Fechar": "Close"}
+        for language, labels in (("pt-BR", {}), ("en", translations)):
+            v.session.set_language(language, labels)
+            for width in (320, 416, 840):
+                with self.subTest(language=language, width=width):
+                    v.resize(width, 430)
+                    svg = v.svg.decode()
+                    for label in translations:
+                        self.assertIn(f">{labels.get(label, label)}<", svg)
+                    boxes = v.search.boxes
+                    self.assertEqual(boxes[0][0], boxes[1][0])
+                    self.assertGreaterEqual(boxes[0][2], 130)
+                    self.assertTrue(all(x >= 0 and x + w <= width for x, y, w, h in boxes))
+
     def test_clipboard_errors_are_visible_in_the_active_editor(self):
         v = self.view
         v.key("Escape")

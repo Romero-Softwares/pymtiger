@@ -104,15 +104,25 @@ class SearchPanel(Editor):
         width = min(500, view.width - 16)
         x = (view.width - width) // 2
         top = view.boxes.get(view.focus, (0, 0))[1]
-        narrow = width < 400 and view.height >= 216
+        labels = [self.translate(field.label) for field in self.fields]
+        actions = [self.translate(label) for label in self.actions]
+        # Reserve pelo menos metade da área útil para os campos de edição.
+        limit = max(1, (width - 26) // 2)
+        label_width = min(100, limit)
+        if any(self.fit(label, label_width, 14) != label for label in labels):
+            label_width = min(160, limit)
+        button_width = (width - 16) // len(actions) - 10
+        narrow = view.height >= 216 and (
+            width < 400 or any(self.fit(label, button_width, 13) != label for label in actions)
+        )
         height = 208 if narrow else 156
         y = 8 if top >= height + 8 else max(0, view.height - height - 8)
         d.rect(x, y, width, height, t.surface, 10, t.line)
         self.boxes = []
         for i, field in enumerate(self.fields):
             row = y + 8 + i * 36
-            d.text(x + 10, row + 20, self.fit(self.translate(field.label), 100, 14), t.ink, 14)
-            box = (x + 116, row, width - 126, 30)
+            d.text(x + 10, row + 20, self.fit(labels[i], label_width, 14), t.ink, 14)
+            box = (x + 16 + label_width, row, width - 26 - label_width, 30)
             self.boxes.append(box)
             active = self.index == i
             d.rect(*box, t.background, 5, t.accent if active else t.line)
@@ -120,7 +130,7 @@ class SearchPanel(Editor):
             if active:
                 text = self.visible_editor(text, box[2] - 16, 14)
             d.text(box[0] + 8, row + 20, self.fit(text, box[2] - 16, 14), t.ink, 14)
-        for i, label in enumerate(self.actions):
+        for i, label in enumerate(actions):
             second = narrow and i >= 3
             columns = (2 if second else 3) if narrow else 5
             step = (width - 16) // columns
@@ -129,7 +139,7 @@ class SearchPanel(Editor):
             self.boxes.append(box)
             active = self.index == i + 2
             d.rect(*box, t.highlight if active else t.background, 5, t.accent if active else t.line)
-            d.text(box[0] + 4, box[1] + 20, self.fit(self.translate(label), step - 10, 13), t.ink, 13)
+            d.text(box[0] + 4, box[1] + 20, self.fit(label, step - 10, 13), t.ink, 13)
         hint = self.status or self.translate("Enter busca ou troca · Shift+Enter volta · Esc fecha")
         if narrow:
             first = self.fit(hint, width - 20, 13)
