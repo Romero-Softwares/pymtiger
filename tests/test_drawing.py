@@ -35,7 +35,7 @@ class DrawingTest(TestCase):
         self.assertEqual(root.find(".//{*}desc").text, "Legado")
 
     def test_solar(self):
-        from exemplo_solar import criar_painel
+        from exemplos.cenas.exemplo_solar import criar_painel
         board = criar_painel()
         for name, value in (("Sem sinal", None), ("Noite", 30), ("Sol", 85), ("Nublado", 55)):
             board.actions[name]()

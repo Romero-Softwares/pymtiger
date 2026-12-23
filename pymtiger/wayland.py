@@ -3,7 +3,7 @@ import ctypes as c
 import struct
 from contextlib import ExitStack
 from .x11 import library, render_bindings, paint, P, I, S, U
-from .editing import Editor
+from .editing import Editor, clipboard_key
 
 
 def bindings():
@@ -29,6 +29,24 @@ KEYS.update({(1 << 30) | code: name for code, name in
                                  "Right", "Left", "Down", "Up"))})
 
 
+def _shortcut(view, api, key, shift):
+    def copy(text):
+        # SDL recebe uma string terminada em NUL. Não recorte só um prefixo.
+        return "\0" not in text and api.SDL_SetClipboardText(text.encode()) == 0
+
+    def paste():
+        ptr = api.SDL_GetClipboardText()
+        if not ptr:
+            return None
+        try:
+            Editor.clipboard = c.string_at(ptr).decode("utf8", "replace")
+            return Editor.clipboard
+        finally:
+            api.SDL_free(ptr)
+
+    return clipboard_key(view, key, shift, copy, paste)
+
+
 def dispatch(view, data, api):
     # SDL2 SDL_Event: cabeçalho comum e campos de cada variante em ordem nativa.
     kind = struct.unpack_from("=I", data)[0]
@@ -41,23 +59,19 @@ def dispatch(view, data, api):
                 view.resize(width, height)
         elif data[12] == 11:
             view.mouse_leave()
+        elif data[12] in (12, 13):  # SDL_WINDOWEVENT_FOCUS_GAINED / LOST
+            view.keyboard_focused = data[12] == 12
+            if not view.keyboard_focused and hasattr(view, "release_controls"):
+                view.release_controls()
+    elif kind in (0x300, 0x303) and not getattr(view, "keyboard_focused", True):
+        return True
     elif kind == 0x303:
         for char in data[12:44].split(b"\0")[0].decode("utf8", "replace"):
             view.key(char)
     elif kind == 0x300:
         sym, mod = struct.unpack_from("=iH", data, 20)
         if mod & 0xc0 and 97 <= sym <= 122:
-            if sym == ord("v"):
-                ptr = api.SDL_GetClipboardText()
-                try:
-                    Editor.clipboard = c.string_at(ptr).decode("utf8", "replace") if ptr else ""
-                finally:
-                    api.SDL_free(ptr)
-            editor = getattr(view, "search", None) or view
-            selected = editor.anchor is not None and editor.anchor != editor.cursor
-            view.key("Ctrl+" + chr(sym))
-            if selected and sym in b"cx":
-                api.SDL_SetClipboardText(Editor.clipboard.encode())
+            _shortcut(view, api, "Ctrl+" + chr(sym), bool(mod & 3))
         elif sym in KEYS:
             view.key(KEYS[sym], bool(mod & 3))
     elif kind in (0x400, 0x401, 0x402):
@@ -92,6 +106,7 @@ def show(view, *, once=False):
 
     with ExitStack() as resources:
         from .atspi import attach
+        view.keyboard_focused = False
         accessibility = attach(view, resources)
         check(api.SDL_VideoInit(b"wayland"))
         resources.callback(api.SDL_VideoQuit)

@@ -1,4 +1,4 @@
-"""Execute python exemplo_sinuca.py. Arraste para trás e solte."""
+"""Execute python -m exemplos.cenas.exemplo_sinuca. Arraste para trás e solte."""
 from math import hypot
 from random import Random
 

@@ -195,6 +195,163 @@ class WaylandTest(unittest.TestCase):
         self.assertEqual(text.encode()[p:q].decode(), "🐯")
         self.assertEqual(surrounding("á"*3000, 3000, 0), ("", 0, 0))
 
+    def test_stale_context_after_field_shrinks(self):
+        for cursor, anchor in ((-1, None), (1, -1), (4, None), (0, 4), (4, 0)):
+            with self.subTest(cursor=cursor, anchor=anchor):
+                self.assertEqual(surrounding("abc", cursor, anchor), ("", 0, 0))
+
+    def test_reverse_selection_at_byte_limit(self):
+        selected = "🐯" * 1000
+        self.assertEqual(surrounding("a" + selected + "z", 1001, 1),
+                         (selected, 4000, 0))
+
+    def test_ime_focus_round_trip_in_one_socket_read(self):
+        from pymtiger import wayland_direct as direct
+
+        view = self.view
+        view.set_focus(("f", 0))
+        wire = Mock()
+        wire.allocate.side_effect = iter(range(4, 30))
+        globals_ = ("wl_compositor", "xdg_wm_base", "wl_shm", "wl_seat",
+                    "zwp_text_input_manager_v3")
+        registry = [(2, 0, encode(i) + encode(name) + encode(1))
+                    for i, name in enumerate(globals_, 1)]
+        # IDs 4–8 são as interfaces. A sincronização cria superfície, shell,
+        # janela e IME (9–12). O anúncio do assento cria o teclado (13).
+        events = registry + [
+            (3, 0, b""), (7, 0, encode(2)), (12, 0, encode(9)),
+            (12, 3, encode("antigo")),
+            (13, 3, bytes(16)), (13, 3, bytes(16)),
+            (12, 5, encode(1)), (12, 3, encode("novo")), (12, 5, encode(3)),
+            (11, 1, b""),
+        ]
+        wire.events.side_effect = [events]
+        keys = iter(("Ctrl+k", "Escape"))
+        keyboard = Mock()
+        keyboard.event.side_effect = lambda v, op, args: v.key(next(keys))
+        with patch.dict(os.environ, WAYLAND_DISPLAY=os.path.abspath("mock-wayland")), \
+                patch.object(direct.socket, "AF_UNIX", 1, create=True), \
+                patch.object(direct.socket, "socket"), \
+                patch.object(direct, "Wire", return_value=wire), \
+                patch.object(direct, "Keyboard", return_value=keyboard), \
+                patch.object(direct, "render_bindings", return_value=()), \
+                patch.object(direct, "select", return_value=([1], [], [])), \
+                patch("pymtiger.atspi.attach", return_value=None):
+            direct.show(view)
+        self.assertEqual(view.session.values["nome"], "novo")
+        wire.events.assert_called_once()
+        wire.close.assert_called_once()
+
+    def test_palette_suspends_ime_and_rejects_late_commit_after_escape(self):
+        view = self.view
+        view.set_focus(("f", 0))
+        ime = TextInput(Mock(), 5, 6)
+        ime.event(view, 0, encode(10))
+        original = ime.serial
+        ime.event(view, 2, encode("ni") + bytes(8))
+        ime.event(view, 5, encode(original))
+        self.assertEqual(view.preedit, "ni")
+        ime.event(view, 3, encode("你"))
+        view.key("Ctrl+k")
+        ime.event(view, 5, encode(original))
+        self.assertEqual(view.session.values["nome"], "")
+        ime.sync(view)
+        self.assertIsNone(ime.field)
+        self.assertEqual(view.preedit, "")
+        with patch("pymtiger.wayland_direct.subprocess.run") as run:
+            shortcut(view, "Ctrl+v", False)
+            run.assert_not_called()
+        view.key("Escape")
+        ime.sync(view)
+        ime.event(view, 3, encode("旧"))
+        ime.event(view, 5, encode(original))
+        self.assertEqual(view.session.values["nome"], "")
+        ime.event(view, 3, encode("新"))
+        ime.event(view, 5, encode(ime.serial))
+        self.assertEqual(view.session.values["nome"], "新")
+
+    def test_composed_key_targets_palette_instead_of_focused_field(self):
+        view = self.view
+        view.set_focus(("f", 0))
+        view.key("Ctrl+k")
+        keyboard = Mock(held=None, state=1, compose=True)
+        keyboard.api.xkb_state_key_get_one_sym.return_value = ord("a")
+        keyboard.api.xkb_keysym_to_utf32.return_value = ord("a")
+        keyboard.api.xkb_state_mod_name_is_active.return_value = False
+        keyboard.compose_key.return_value = "á"
+        Keyboard.event(keyboard, view, 3, (1, 0, 30, 1))
+        self.assertEqual(view.palette, "á")
+        self.assertEqual(view.session.values["nome"], "")
+        view.key("Escape")
+        Keyboard.event(keyboard, view, 3, (2, 0, 30, 1))
+        self.assertEqual(view.session.values["nome"], "á")
+
+    def test_ime_switch_cancels_pending_delete_across_serial_wrap(self):
+        view = Window(App("Campos", Page("Tela", (
+            Field("a", "A", default="🐯"), Field("b", "B", default="ação")))))
+        view.set_focus(("f", 0))
+        view.cursor = 1
+        ime = TextInput(Mock(), 5, 6)
+        ime.serial = 0xfffffffe
+        ime.event(view, 0, encode(10))
+        ime.event(view, 4, encode(4) + encode(0))
+        ime.event(view, 3, encode("antigo"))
+        view.set_focus(("f", 1))
+        view.cursor = 4
+        ime.sync(view)
+        self.assertEqual(ime.serial, 1)
+        ime.event(view, 5, encode(0xffffffff))
+        self.assertEqual((view.session.values["a"], view.session.values["b"]), ("🐯", "ação"))
+        ime.event(view, 3, encode("!"))
+        ime.event(view, 5, encode(1))
+        self.assertEqual(view.session.values["b"], "ação!")
+
+    def test_ime_search_context_tracks_fields_and_suspends_on_buttons(self):
+        view = self.view
+        view.set_focus(("f", 0))
+        view.session.values["nome"] = "documento privado"
+        view.key("Ctrl+f")
+        wire = Mock()
+        ime = TextInput(wire, 5, 6)
+        ime.event(view, 0, encode(10))
+        query_serial = ime.serial
+        ime.event(view, 2, encode("ni") + bytes(8))
+        ime.event(view, 5, encode(query_serial))
+        self.assertEqual(view.search.preedit, "ni")
+        ime.event(view, 3, encode("你"))
+        ime.event(view, 5, encode(query_serial))
+        wire.send.assert_any_call(ime.id, 3, "你", 3, 3)
+        view.key("Tab")
+        ime.sync(view)
+        ime.event(view, 3, encode("antigo"))
+        ime.event(view, 5, encode(query_serial))
+        ime.event(view, 3, encode("🐯"))
+        ime.event(view, 5, encode(ime.serial))
+        wire.send.assert_any_call(ime.id, 3, "🐯", 4, 4)
+        view.key("Tab")
+        ime.sync(view)
+        self.assertIsNone(ime.field)
+        self.assertNotIn("documento privado", repr(wire.send.call_args_list))
+        self.assertEqual(view.search.session.values, {"query": "你", "replacement": "🐯"})
+        self.assertEqual(view.session.values["nome"], "documento privado")
+
+    def test_reopened_search_does_not_accept_previous_ime_batch(self):
+        view = self.view
+        view.set_focus(("f", 0))
+        view.key("Ctrl+f")
+        ime = TextInput(Mock(), 5, 6)
+        ime.event(view, 0, encode(10))
+        old = ime.serial
+        ime.event(view, 3, encode("anterior"))
+        view.key("Escape")
+        view.key("Ctrl+f")
+        ime.event(view, 5, encode(old))
+        self.assertEqual(view.search.session.values["query"], "")
+        ime.sync(view)
+        ime.event(view, 3, encode("nova"))
+        ime.event(view, 5, encode(ime.serial))
+        self.assertEqual(view.search.session.values["query"], "nova")
+
     def test_ime_replace(self):
         view = self.view
         view.set_focus(("f", 0))

@@ -13,11 +13,14 @@ from select import select
 from time import monotonic
 
 from .x11 import library, render_bindings, paint, P, I, S, U
-from .editing import Editor, boundaries
+from .editing import Editor, boundaries, clipboard_key
 from .ui import Slider, DatePicker, ProgressBar, TextArea
 
 
 def text_field(view):
+    # A paleta mantém o foco anterior para restaurá-lo ao fechar.
+    if getattr(view, "palette", None) is not None:
+        return None
     panel = getattr(view, "search", None)
     if panel:
         return panel.fields[panel.index] if panel.index < 2 else None
@@ -30,30 +33,33 @@ def text_field(view):
 
 
 def shortcut(view, key, shift):
-    field = text_field(view)
-    if field is None:
+    if text_field(view) is None:
         return
-    editor = getattr(view, "search", None) or view
-    selected = editor.anchor is not None and editor.anchor != editor.cursor
-    if key == "Ctrl+v":
+
+    def copy(text):
+        try:
+            subprocess.run(["wl-copy", "--type", "text/plain;charset=utf-8"],
+                           input=text.encode(), timeout=1, check=True)
+        except FileNotFoundError:
+            return True  # Sem wl-clipboard, o Editor usa a área interna.
+        except (OSError, subprocess.SubprocessError):
+            if key == "Ctrl+c":
+                Editor.clipboard = text
+            return False
+        return True
+
+    def paste():
         try:
             result = subprocess.run(["wl-paste", "--no-newline", "--type", "text"],
                                     capture_output=True, timeout=1, check=True)
         except FileNotFoundError:
-            pass  # Sem wl-clipboard, mantém a área interna.
+            return Editor.clipboard
         except (OSError, subprocess.SubprocessError):
-            return
-        else:
-            Editor.clipboard = result.stdout.decode("utf8", "replace")
-        if not Editor.clipboard:
-            return
-    view.key(key, shift)
-    if selected and key in ("Ctrl+c", "Ctrl+x"):
-        try:
-            subprocess.run(["wl-copy", "--type", "text/plain;charset=utf-8"],
-                           input=Editor.clipboard.encode(), timeout=1, check=True)
-        except (OSError, subprocess.SubprocessError):
-            pass
+            return None
+        Editor.clipboard = result.stdout.decode("utf8", "replace")
+        return Editor.clipboard
+
+    return clipboard_key(view, key, shift, copy, paste)
 
 
 def surrounding(value, cursor, anchor):
@@ -61,7 +67,7 @@ def surrounding(value, cursor, anchor):
     if anchor is None:
         anchor = cursor
     a, b = sorted((cursor, anchor))
-    if b-a > 4000 or "\0" in value:
+    if a < 0 or b > len(value) or b-a > 4000 or "\0" in value:
         return "", 0, 0
     selected = value[a:b].encode()
     room = 4000 - len(selected)
@@ -344,7 +350,11 @@ class Keyboard:
         return min(timeout, self.deadline - now)
 
     def event(self, view, opcode, args):
+        if opcode == 1:  # wl_keyboard.enter
+            view.keyboard_focused = True
+            return
         if opcode == 2:
+            view.keyboard_focused = False
             self.held = None
             if self.compose:
                 self.api.xkb_compose_state_reset(self.compose)
@@ -363,7 +373,7 @@ class Keyboard:
         api = self.api
         if opcode == 4:
             api.xkb_state_update_mask(self.state, *args[1:4], 0, 0, args[4])
-        elif opcode == 3 and args[3]:
+        elif opcode == 3 and args[3] and getattr(view, "keyboard_focused", True):
             symbol = api.xkb_state_key_get_one_sym(self.state, args[2]+8)
             keys = {0xff08: "BackSpace", 0xffff: "Delete", 0xff09: "Tab", 0xfe20: "Tab",
                     0xff0d: "Return", 0xff1b: "Escape", 0xff50: "Home", 0xff57: "End",
@@ -376,12 +386,12 @@ class Keyboard:
                 composed = self.compose_key(symbol)
                 if composed is not None:
                     field = text_field(view)
-                    if composed and field is not None:
-                        if getattr(view, "search", None):
-                            for char in composed:
-                                view.key(char)
-                        else:
-                            view.edit(field, "Drop", False, isinstance(field, TextArea), composed)
+                    if composed and (getattr(view, "palette", None) is not None or
+                                     (field is not None and getattr(view, "search", None))):
+                        for char in composed:
+                            view.key(char)
+                    elif composed and field is not None:
+                        view.edit(field, "Drop", False, isinstance(field, TextArea), composed)
                         view.refresh()
                     return
             if key.isprintable():
@@ -569,6 +579,7 @@ def show(view, *, once=False):
     libs = (None, *render_bindings())
     with ExitStack() as resources:
         from .atspi import attach
+        view.keyboard_focused = False
         accessibility = attach(view, resources)
         sock = resources.enter_context(socket.socket(socket.AF_UNIX))
         sock.connect(path)
@@ -713,6 +724,11 @@ def show(view, *, once=False):
                 elif target in buffers:
                     send(target, 0)
                     buffers.remove(target)
+                # Uma única leitura pode conter saída e retorno ao mesmo campo
+                # antes do próximo done do IME. Invalide o lote na primeira troca.
+                if (ime and ime.entered and target in (keys, pointer, touch_id)
+                        and text_field(view) is not ime.field):
+                    ime.sync(view)
                 command, view.window_command = view.window_command, None
                 if command == "close":
                     return

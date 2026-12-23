@@ -1,7 +1,7 @@
 import unittest
 from xml.etree import ElementTree
 
-from exemplo_fontes import app
+from exemplos.interface.exemplo_fontes import app
 from pymtiger.native_ui import Window
 from pymtiger.ui import App, Column, DisplayText, Label, Page
 from pymtiger.web import render

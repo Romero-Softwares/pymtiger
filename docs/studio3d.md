@@ -36,7 +36,7 @@ agachar e reduzir a velocidade, C para trocar a câmera, F3 para
 ver colisões e Esc para sair. No chão, a cápsula passa de 1,32 m para
 0,82 m. Ao soltar Ctrl sob um teto baixo, o jogador permanece agachado
 até ter espaço para levantar.
-Sem dispositivo de som use `python exemplo_play3d.py cena.json --silent`.
+Sem dispositivo de som use `python -m exemplos.cenas.exemplo_play3d cena.json --silent`.
 
 No runtime, `resources.unload_texture(path)` remove a entrada do cache
 para o mesmo caminho usado em `request(path, True)`. A próxima solicitação

@@ -2,7 +2,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from exemplo_primeira_pessoa import Game, MAP, _minimap_background
+from exemplos.cenas.exemplo_primeira_pessoa import Game, MAP, _minimap_background
 from pymtiger.drawing import Drawing
 from tools.benchmark_aurora import Measurement, Run, measure_renderer, route
 
@@ -18,7 +18,7 @@ class AuroraRouteTests(unittest.TestCase):
 
     def test_default_and_optional_frame_rate(self):
         from argparse import ArgumentParser
-        from exemplo_primeira_pessoa import add_render_lead_argument
+        from exemplos.cenas.exemplo_primeira_pessoa import add_render_lead_argument
 
         parser = ArgumentParser()
         add_render_lead_argument(parser)

@@ -7,7 +7,7 @@ from contextlib import contextmanager
 from math import ceil, cos, pi, sin
 from time import perf_counter, process_time
 
-from exemplo_primeira_pessoa import Game, add_render_lead_argument
+from exemplos.cenas.exemplo_primeira_pessoa import Game, add_render_lead_argument
 from pymtiger.game import FrameMonitor
 
 

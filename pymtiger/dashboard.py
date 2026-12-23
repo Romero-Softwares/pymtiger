@@ -110,6 +110,12 @@ class Dashboard:
                 tile = Drawing(360, 250)
                 tile.append(widget.svg(t, key=i))
             frame.group(x, y, tile)
+            if hasattr(tile, "cpu_probe_start"):
+                if not hasattr(frame, "cpu_probes"):
+                    frame.cpu_probes = {}
+                    frame.cpu_intervals = []
+                frame.cpu_intervals.append(getattr(tile, "cpu_interval", None))
+                frame.cpu_probes[len(frame.commands) - 1] = (tile.cpu_curve_start, tile.cpu_probe_start)
             if hasattr(tile, "probe_start"):
                 if not hasattr(frame, "probe_lengths"):
                     frame.probe_lengths = []

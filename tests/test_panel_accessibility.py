@@ -2,7 +2,7 @@ import sys
 import unittest
 from unittest.mock import patch
 
-from exemplo_sinais import demo
+from exemplos.dados.exemplo_sinais import demo
 from pymtiger.qt import Window
 from pymtiger.accessibility import announcement
 

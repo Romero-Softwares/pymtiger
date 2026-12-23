@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import patch
 from xml.etree import ElementTree
 
-from exemplo_solar import criar_painel
+from exemplos.cenas.exemplo_solar import criar_painel
 from pymtiger import Dashboard
 from pymtiger.desktop import Desktop
 
@@ -47,7 +47,7 @@ class DesktopTest(unittest.TestCase):
     @unittest.skipUnless(os.getenv("PYMTIGER_TEST_X11") == "1", "Requer sessão X11")
     def test_form_partial_pixels(self):
         import ctypes as c
-        from exemplo_layout import app
+        from exemplos.interface.exemplo_layout import app
         from pymtiger import x11
         from pymtiger.native_ui import Window
         from pymtiger.repaint import damage, interpolate

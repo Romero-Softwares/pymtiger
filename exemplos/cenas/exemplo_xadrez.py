@@ -4,7 +4,7 @@ from math import cos, sin, tau
 
 from pymtiger import Card, Column, Grid, Mesh, Scene3D, Screen
 from pymtiger import Gradient
-from exemplo_acabamento import PAPEL, acabamento, polir
+from exemplos.graficos.exemplo_acabamento import PAPEL, acabamento, polir
 
 
 def criar_tela():

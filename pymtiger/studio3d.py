@@ -6,7 +6,8 @@ import sys
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
-from .level import Item, ordered, read, save, export, preview, player_script
+from .level import (Item, SceneDocument, drag_position, read, save,
+                    export, preview, player_script, replace_item)
 
 
 def demo():
@@ -31,8 +32,7 @@ class Editor:
     def __init__(self, window):
         self.window = window
         self.path = None
-        self.items = demo()
-        self.history = []
+        self.document = SceneDocument(demo())
         window.title("PyMTiger Studio  •  Cena 3D")
         bar = ttk.Frame(window)
         bar.pack(fill="x", pady=8)
@@ -63,7 +63,6 @@ class Editor:
         self.canvas.pack(fill="both", expand=True)
         self.canvas.bind("<Button-1>", self.pick)
         self.canvas.bind("<ButtonRelease-1>", self.drop)
-        self.drag = None
         self.refresh("Jogador")
 
     def guard(self, fn):
@@ -73,12 +72,15 @@ class Editor:
             messagebox.showerror("Studio", str(error))
 
     def refresh(self, name=""):
+        self.drag = None
         self.tree.delete(*self.tree.get_children())
         self.canvas.delete("all")
+        self.shapes = {}
+        self.highlight = None
         for i in range(-10, 11):
             self.canvas.create_line(290+i*26, 0, 290+i*26, 530, fill="#263748")
             self.canvas.create_line(0, 265+i*26, 580, 265+i*26, fill="#263748")
-        for obj in ordered(self.items):
+        for obj in self.items:
             self.tree.insert(obj.parent, "end", iid=obj.name, text=obj.name, open=True)
             if obj.parent:
                 continue
@@ -86,28 +88,40 @@ class Editor:
             x, y = 290+x*26, 265-y*26
             w, h = obj.size[0]*13, obj.size[1]*13
             draw = self.canvas.create_rectangle if obj.kind == "box" else self.canvas.create_oval
-            draw(x-w, y-h, x+w, y+h, fill=obj.color, outline="white" if obj.name == name else "#172636",
-                 width=2, tags=(obj.name,))
+            self.shapes[obj.name] = draw(x-w, y-h, x+w, y+h, fill=obj.color,
+                                         outline="#172636", width=2, tags=(obj.name,))
             self.canvas.create_text(x, y, text=obj.name, fill="white", tags=(obj.name,))
-        if name:
+        if self.items:
+            if not name or not self.tree.exists(name):
+                name = self.items[0].name
             self.tree.selection_set(name)
+            self.tree.see(name)
+        self.inspect()
 
     def current(self):
-        return next(o for o in self.items if o.name in self.tree.selection())
+        selection = self.tree.selection()
+        return next((o for o in self.items if o.name in selection), None)
 
     def inspect(self, event=None):
-        if self.tree.selection():
-            obj = self.current()
-            for key, entry in self.entries.items():
-                entry.delete(0, "end")
+        obj = self.current()
+        if self.highlight is not None:
+            self.canvas.itemconfigure(self.highlight, outline="#172636")
+        self.highlight = self.shapes.get(obj.name) if obj else None
+        if self.highlight is not None:
+            self.canvas.itemconfigure(self.highlight, outline="white")
+        for key, entry in self.entries.items():
+            entry.delete(0, "end")
+            if obj:
                 value = getattr(obj, key)
                 entry.insert(0, " ".join(map(str, value)) if isinstance(value, tuple) else str(value))
 
     def commit(self, items, name=""):
-        updated = list(ordered(items))
-        self.history.append(self.items)
-        self.items = updated
+        self.document.commit(items)
         self.refresh(name)
+
+    @property
+    def items(self):
+        return self.document.items
 
     def add(self):
         i = 1
@@ -118,46 +132,51 @@ class Editor:
 
     def apply(self):
         old = self.current()
+        if old is None:
+            return
         data = {key: entry.get().strip() for key, entry in self.entries.items()}
         for key in ("position", "rotation", "size"):
             data[key] = tuple(map(float, data[key].split()))
         for key in ("mass", "friction", "bounce"):
             data[key] = float(data[key])
         new = Item(**data)
-        self.commit([new if o == old else replace(o, parent=new.name) if o.parent == old.name
-                     else o for o in self.items], new.name)
+        self.commit(replace_item(self.items, old, new), new.name)
 
     def pick(self, event):
         tags = self.canvas.gettags("current")
+        self.drag = None
         if tags:
             self.tree.selection_set(tags[0])
-            self.drag = event.x, event.y
+            self.drag = tags[0], (event.x, event.y)
 
     def drop(self, event):
         if self.drag:
             obj = self.current()
-            x, y, z = obj.position
-            pos = x+(event.x-self.drag[0])/26, y-(event.y-self.drag[1])/26, z
+            name, start = self.drag
             self.drag = None
+            if obj is None or obj.name != name:
+                return
+            pos = drag_position(obj.position, start, (event.x, event.y))
             if pos != obj.position:
                 self.commit([replace(o, position=pos) if o == obj else o for o in self.items], obj.name)
 
     def delete(self):
         old = self.current()
+        if old is None:
+            return
         self.commit([replace(o, parent="") if o.parent == old.name else o
-                     for o in self.items if o != old])
+                     for o in self.items if o != old], old.parent)
 
     def undo(self):
-        if self.history:
-            self.items = self.history.pop()
-            self.refresh()
+        selected = self.current()
+        if self.document.undo():
+            self.refresh(selected.name if selected else "")
 
     def open(self):
         path = filedialog.askopenfilename(filetypes=[("Cena", "*.json")])
         if path:
-            self.items = read(path)
+            self.document.load(read(path))
             self.path = Path(path)
-            self.history.clear()
             self.refresh()
 
     def save(self):

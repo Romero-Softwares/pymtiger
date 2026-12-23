@@ -22,7 +22,11 @@ class Window(CanvasWindow):
             self.frame_ms = frame_ms
         self.panel = Desktop(board, curves=curves)
         self._plot_pixels = {}
+        self._plot_board = board
+        self._plot_backend = None
         self._last_tiles = ()
+        self._last_cpu_curves = ()
+        self._moving_probes = None
         self.tick = tick
         self.deadline = monotonic() + 1
         self.offset = 0
@@ -39,13 +43,29 @@ class Window(CanvasWindow):
         self.offset = min(max(0, panel.height - self.height), max(0, self.offset))
         base = panel.base
         background = getattr(base, "_background", None)
+        lengths = getattr(base, "probe_lengths", None)
+        probes = getattr(base, "cpu_probes", None)
+        backend = None
+        if background is None and not panel.board.border and not panel.board.effects:
+            if lengths:
+                backend = "gl"
+            elif probes:
+                backend = "cpu"
+        if panel.board is not self._plot_board or backend != self._plot_backend:
+            # A chave do bitmap também guarda comandos do quadro anterior.
+            self._plot_pixels.clear()
+            self._last_tiles = ()
+            self._last_cpu_curves = ()
+            self._moving_probes = None
+            self._plot_board = panel.board
+            self._plot_backend = backend
         if background is None:
-            self.frame.commands.extend(panel.frame.flattened(0, -self.offset))
-            lengths = getattr(base, "probe_lengths", None)
-            if lengths and not panel.board.border and not panel.board.effects:
-                self._cache_plots(lengths)
+            if backend == "cpu":
+                self._cpu_plots(panel, probes)
             else:
-                self._plot_pixels.clear()
+                self.frame.commands.extend(panel.frame.flattened(0, -self.offset))
+                if backend == "gl":
+                    self._cache_plots(lengths)
         else:
             from .effects import Shimmer
             frame = self.frame
@@ -80,6 +100,74 @@ class Window(CanvasWindow):
                 self.frame.shimmer_strip(*cmd.args)
         self.shimmer = self.shimmer or bool(self.tick)
 
+    def _cpu_plots(self, panel, probes):
+        # Os cartões são disjuntos. Separe o cursor antes da expansão dos
+        # grupos, pois um comando pode gerar várias primitivas nativas.
+        frame = self.frame
+        dy = -self.offset
+        dynamic = []
+        frame.cpu_curves = set()
+        parts = []
+        spans = []
+        vertices = 0
+        for cmd in panel.frame.commands[:panel.controls_start]:
+            if cmd.operation != "group":
+                frame.commands.extend(frame.flattened(0, dy, (cmd,)))
+                continue
+            dx, top, children = cmd.args
+            for index, child in enumerate(children):
+                cut = probes.get(index)
+                if cut is None:
+                    frame.commands.extend(frame.flattened(dx, dy + top, (child,)))
+                    continue
+                x, y, tile = child.args
+                start, cut = cut
+                frame.commands.extend(frame.flattened(dx + x, dy + top + y, tile[:start]))
+                # Mantenha o traço e os pontos no mesmo lote em todo zoom.
+                begin = len(frame.commands)
+                for part in frame.flattened(dx + x, dy + top + y, tile[start:cut]):
+                    frame.commands.append(part)
+                    parts.append(part)
+                    if part.operation == "line" and not part.args[-1]:
+                        vertices += len(part.args[0])
+                        frame.cpu_curves.add(id(part))
+                    elif part.operation == "circle":
+                        vertices += 1
+                        frame.cpu_curves.add(id(part))
+                spans.append((begin, len(frame.commands)))
+                dynamic.extend(frame.flattened(dx + x, dy + top + y, tile[cut:]))
+        frame.commands.extend(frame.flattened(0, dy, panel.frame.commands[panel.controls_start:]))
+        # Durante o movimento, mantenha a grade e os controles no bitmap.
+        # Ao avançar um período, a curva pode ser idêntica. Só um novo
+        # cursor no mesmo intervalo deve encerrar o movimento nesse caso.
+        curves = tuple(parts)
+        intervals = getattr(panel.base, "cpu_intervals", None)
+        moving = self._moving_probes
+        continuing = moving is not None and (intervals != moving[0] or dynamic == moving[1])
+        # O limite só inicia a camada. Durante o zoom ela pode passar
+        # por um único ponto ou por uma faixa sem nenhuma leitura.
+        if continuing or (vertices >= 16 and self._last_cpu_curves
+                          and curves != self._last_cpu_curves):
+            # Cada cartão já tem um intervalo contíguo de curvas. Copie
+            # somente as fatias fixas, sem procurar cada ponto por id.
+            fixed = []
+            previous = 0
+            for begin, end in spans:
+                fixed.extend(frame.commands[previous:begin])
+                previous = end
+            fixed.extend(frame.commands[previous:])
+            self._moving_probes = intervals, dynamic
+            frame.dynamic_start = len(fixed)
+            fixed.extend(curves)
+            frame.commands = fixed
+        else:
+            self._moving_probes = None
+            frame.dynamic_start = len(frame.commands)
+        self._last_cpu_curves = curves
+        frame.static_pixels = self._plot_pixels
+        frame.reuse_bitmap = True
+        frame.commands.extend(dynamic)
+
     def _cache_plots(self, lengths):
         # Os cartões da grade não se sobrepõem. Durante o deslocamento,
         # preserve o fundo e componha as curvas junto com os cursores.
@@ -90,9 +178,11 @@ class Window(CanvasWindow):
                 starts.append(i + 1)
             elif cmd.operation not in ("rect", "text", "line", "segment"):
                 self._plot_pixels.clear()
+                self._last_tiles = ()
                 return
         if len(starts) != len(lengths):
             self._plot_pixels.clear()
+            self._last_tiles = ()
             return
         static, probes = [], []
         tiles = tuple(frame.commands[i - 1].args[-1] for i in starts)

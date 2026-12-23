@@ -105,19 +105,25 @@ class DataStream:
                 count -= excess
                 batch = batch[:count]
             elif excess:
-                self._take(excess, discarded)
+                self._take(excess, discarded, discard=True)
             if count:
                 self._queue.append((now, batch, 0))
                 self._pending += count
                 self._peak = max(self._peak, self._pending)
             return count
 
-    def _take(self, count, output):
+    def _take(self, count, output, *, discard=False):
         self._pending -= count
         while count:
             timestamp, batch, pos = self._queue.popleft()
             end = min(len(batch), pos + count)
-            output.extend(batch[pos:end])
+            if pos == 0 and end == len(batch):
+                if discard:
+                    output.append(batch)
+                else:
+                    output.extend(batch)
+            else:
+                output.extend(batch[pos:end])
             count -= end - pos
             if end < len(batch):
                 batch[pos:end] = [None] * (end - pos)
@@ -141,8 +147,18 @@ class DataStream:
             if paced:
                 self._due = now + self._interval
             self._latency = (now - self._queue[0][0]) * 1000
-            result = []
-            self._take(min(self._pending, self._limit), result)
+            count = min(self._pending, self._limit)
+            _, batch, pos = self._queue[0]
+            if pos == 0 and len(batch) <= count:
+                # O lote interno pertence exclusivamente à fila até esta retirada.
+                self._queue.popleft()
+                self._pending -= len(batch)
+                result = batch
+                if len(batch) < count:
+                    self._take(count - len(batch), result)
+            else:
+                result = []
+                self._take(count, result)
             self._delivered += len(result)
             return result
 

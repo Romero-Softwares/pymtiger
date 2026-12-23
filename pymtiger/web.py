@@ -8,7 +8,6 @@ from secrets import token_urlsafe
 from threading import RLock
 from time import monotonic
 from urllib.parse import parse_qs, quote
-from itertools import islice
 from .ui import (Grid, Label, Field, TextArea, Slider, ProgressBar, DatePicker,
                  Switch, RadioButton, ColorPicker, Tabs)
 from .drawing import Drawing
@@ -28,6 +27,12 @@ def caption(item, label):
 
 def esc(value):
     return escape(str(value))
+
+
+def _app_path(env):
+    # No WSGI, cada caractere de SCRIPT_NAME representa um byte do caminho.
+    prefix = env.get("SCRIPT_NAME", "").strip("/")
+    return "/" + quote(prefix, encoding="latin-1") + "/" if prefix else "/"
 
 
 COMMAND_JS = """
@@ -104,7 +109,7 @@ def script_policy():
 
 def attributes(session, item):
     disabled = "" if session.is_enabled(item) else " disabled"
-    tip = f' title="{esc(item.tooltip)}"' if item.tooltip else ""
+    tip = f' title="{esc(session.translate(item.tooltip))}"' if item.tooltip else ""
     if getattr(item, "shortcut", None):
         tip += f' data-key="{esc(item.shortcut)}" aria-keyshortcuts="Control+{esc(item.shortcut[-1])}"'
     return f'{disabled}{tip} style="cursor:{session.cursor_for(item)}"'
@@ -124,7 +129,7 @@ def control(field, value, session):
 
 def _control(field, value, session):
     name = f'name="{esc(field.key)}"' + attributes(session, field)
-    label = esc(field.label)
+    label = esc(session.translate(field.label))
     if isinstance(field, ProgressRing):
         size = field.size
         ring = Drawing(size, size)
@@ -169,14 +174,14 @@ def _control(field, value, session):
         name += ' role="switch"'
     if field.checkbox:
         checked = " checked" if value else ""
-        return f'<label><input type="checkbox" {name}{checked}> {esc(field.label)}</label>'
+        return f'<label><input type="checkbox" {name}{checked}> {label}</label>'
     if field.options:
         options = "".join(f'<option{" selected" if item == value else ""}>{esc(item)}</option>'
                           for item in field.options)
-        widget = f'<select {name}><option value="">Selecione</option>{options}</select>'
+        widget = f'<select {name}><option value="">{esc(session.translate("Selecione"))}</option>{options}</select>'
     else:
         widget = f'<input {name} value="{esc(value)}">'
-    return f'<label>{esc(field.label)}{" *" if field.required else ""}{widget}</label>'
+    return f'<label>{label}{" *" if field.required else ""}{widget}</label>'
 
 
 STYLE = """
@@ -227,7 +232,7 @@ def layout_html(session):
             return (f'<div class="grid" style="display:grid;gap:{item.gap}px;grid-template-columns:{tracks}">'
                     + ''.join(map(visit, item.children)) + '</div>')
         if isinstance(item, Label):
-            text = item.text(session.state) if callable(item.text) else item.text
+            text = item.text(session.state) if callable(item.text) else session.translate(item.text)
             if isinstance(item, DisplayText):
                 family, fallback, weight = item.font
                 layers = list(item.layers(session.theme))
@@ -243,7 +248,7 @@ def layout_html(session):
             return control(item, fields[item.key], session)
         i = indices[id(item)]
         from .effects import button_style
-        return f'<button name="_cmd" value="a{i}"{attributes(session, item)}{button_style(item.effects)}>{caption(item, item.label)}</button>'
+        return f'<button name="_cmd" value="a{i}"{attributes(session, item)}{button_style(item.effects)}>{caption(item, session.translate(item.label))}</button>'
 
     return visit(session.page.layout)
 
@@ -273,6 +278,7 @@ section,input,select,button{{background:{t.surface};border-color:{t.line}}}
 button[aria-current],button[value=a0]{{background:{t.accent};color:white;border-color:{t.accent}}}
 button[value]:disabled{{background:{t.disabled};color:{t.muted};border-color:{t.line}}}
 :enabled:hover,:focus-visible{{box-shadow:0 0 0 2px {t.accent}}}
+#mt-range:focus{{outline:2px solid {t.accent};outline-offset:2px;box-shadow:none}}
 button[value^="a"]:enabled{{box-shadow:0 2px 2px #0000001a}}
 button[value^="a"]:enabled:hover{{box-shadow:0 4px 4px #0000002e}}
 button[value^="a"]:enabled:active{{box-shadow:0 2px 2px #0000001a}}
@@ -313,10 +319,10 @@ def dialog_html(session, token):
         return ""
     color = dialog.color(session.theme)
     buttons = "".join(
-        f'<button name="_cmd" value="d{i}"{" autofocus" if not i else ""}>{esc(label)}</button>'
+        f'<button name="_cmd" value="d{i}"{" autofocus" if not i else ""}>{esc(session.translate(label))}</button>'
         for i, label in enumerate(dialog.buttons))
     return (f'<div class="veil"><section role="dialog" aria-modal="true" aria-labelledby="subject">'
-            f'<h2 id="subject" style="color:{color}">{caption(dialog, dialog.title)}</h2>'
+            f'<h2 id="subject" style="color:{color}">{caption(dialog, session.translate(dialog.title))}</h2>'
             f'<div style="white-space:pre-wrap">{esc(dialog.message)}</div>'
             f'<form method="post"><input type="hidden" name="_token" value="{token}">'
             f'{buttons}</form></section></div>')
@@ -329,6 +335,49 @@ def bar_style(bar, theme):
     light, start, end, shade = bar.relief(theme)
     return (style + f"--shine:{light};background:linear-gradient({start},{end});"
             f"border:0;box-shadow:inset 0 1px {light},inset 0 -1px {shade}")
+
+
+def table_html(session):
+    page, tr = session.page, session.translate
+    table = page.table
+    rows = table.rows(session.state)
+    start, size = session.offset, table.page_size
+    total = len(rows) if hasattr(rows, "__len__") else None
+    if total is not None and start:
+        last = max(0, total - 1) // size * size
+        session.offset = start = min(start, last)
+    batch = list(table.read_range(rows, start, start + size + 1))
+    more = len(batch) > size
+    end = start + min(size, len(batch))
+    if total is None and not more and (batch or not start):
+        total = end
+
+    if not batch:
+        description = tr("Nenhuma linha nesta página")
+    else:
+        template = ("Linhas {first} a {last}" if total is None
+                    else "Linhas {first} a {last} de {total}")
+        description = tr(template).replace("{first}", str(start + 1)).replace("{last}", str(end))
+        if total is not None:
+            description = description.replace("{total}", str(total))
+
+    # ARIA inclui o cabeçalho na contagem e na numeração das linhas.
+    count = -1 if total is None else total + 1
+    parts = [f'<div id="mt-range" role="heading" aria-level="3" tabindex="-1">{esc(description)}</div>',
+             f'<div><table id="mt-table" aria-label="{esc(tr(page.title))}" '
+             f'aria-describedby="mt-range" aria-rowcount="{count}">',
+             '<thead><tr aria-rowindex="1">']
+    parts.extend(f'<th>{esc(tr(c))}</th>' for c in table.columns)
+    parts.append('</tr></thead><tbody>')
+    for index, row in enumerate(batch[:size], start + 2):
+        cells = ''.join(f'<td>{esc(v)}</td>' for v in row)
+        parts.append(f'<tr aria-rowindex="{index}">{cells}</tr>')
+    parts.append('</tbody></table></div>')
+    for visible, command, label in ((start, "prev", "Anterior"), (more, "next", "Próxima")):
+        if visible:
+            parts.append(f'<button aria-controls="mt-table" aria-describedby="mt-range" '
+                         f'name="_cmd" value="{command}">{esc(tr(label))}</button>')
+    return ''.join(parts)
 
 
 def render(session, token):
@@ -372,38 +421,42 @@ def render(session, token):
         sections = ''.join(f'<span>{esc(v)}</span>' for v in session.app.statusbar.texts(session.state))
         style = bar_style(session.app.statusbar, session.theme)
         footer = f'<footer class="segments" role="status" style="{style}">{sections}</footer>'
-    parts = [f'<!doctype html><html lang="pt-BR"><meta charset="utf-8">'
+    tr = session.translate
+    # O próximo envio não deve herdar o fragmento de foco da paginação.
+    target = ' action="./"' if page.table else ""
+    form = f'<form method="post"{target}><input type="hidden" name="_token" value="{token}">'
+    parts = [f'<!doctype html><html lang="{esc(session.language)}"><meta charset="utf-8">'
              f'<link rel="icon" href="data:image/svg+xml,{quote(favicon)}">'
              f'<meta name="viewport" content="width=device-width,initial-scale=1">'
              f'<link rel="icon" href="data:image/svg+xml,{quote(icon)}">'
              f'<title>{title}</title><style>{STYLE}{theme_css(session.theme, session.app.hover_ms, session.app.hover_curve)}{border_css}</style>'
              f'<body{button_style(session.app.effects)}>{container}{header}',
-             f'<form method="post"><input type="hidden" name="_token" value="{token}">']
+             form]
     if len(session.app.pages) > 1:
-        navigation = ['<nav aria-label="Páginas">']
+        navigation = [f'<nav aria-label="{esc(tr("Páginas"))}">']
         for i, item in enumerate(session.app.pages):
             current = ' aria-current="page"' if i == session.index else ''
-            navigation.append(f'<button name="_cmd" value="p{i}"{current}{attributes(session, item)}>{caption(item, item.title)}</button>')
+            navigation.append(f'<button name="_cmd" value="p{i}"{current}{attributes(session, item)}>{caption(item, tr(item.title))}</button>')
         nav = ''.join(navigation) + '</nav>'
         parts.append(nav)
         if sidebar:
-            parts.append('<button type="button" popovertarget="pages">Menu</button>'
+            parts.append(f'<button type="button" popovertarget="pages">{esc(tr("Menu"))}</button>'
                          f'<div id="pages" popover>{nav}</div>')
-        parts.append(f'</form><form method="post"><input type="hidden" name="_token" value="{token}">')
+        parts.append('</form>' + form)
     groups = [(f"m{i}_", title, entries) for i, (title, entries) in enumerate(page.menus)]
     if page.context:
         groups.append(("c", "Mais opções", page.context))
     for prefix, title, entries in groups:
-        parts.append(f'<details><summary>{esc(title)}</summary>')
+        parts.append(f'<details><summary>{esc(tr(title))}</summary>')
         for i, action in enumerate(entries):
             parts.append(f'<button name="_cmd" value="{prefix}{i}"{attributes(session, action)}{button_style(action.effects)}>'
-                         f'{caption(action, action.label)}</button>')
+                         f'{caption(action, tr(action.label))}</button>')
         parts.append('</details>')
     if any(a.shortcut for a in page.actions) or session.notifications:
-        parts.append('<button type="button" id="mt-launch">Comandos e avisos · Ctrl+K</button>')
+        parts.append(f'<button type="button" id="mt-launch">{esc(tr("Comandos e avisos"))} · Ctrl+K</button>')
     if session.toast:
         parts.append(f'<aside class="toast" role="status" style="animation-delay:{session.toast_seconds}s">{esc(session.toast)} <button type="button" aria-label="Dispensar">×</button></aside>')
-    parts.append(f'<section><h2>{esc(page.title)}</h2>')
+    parts.append(f'<section><h2>{esc(tr(page.title))}</h2>')
     if page.summary:
         parts.append(f'<strong>{esc(page.summary(session.state))}</strong>')
     if page.layout:
@@ -415,32 +468,18 @@ def render(session, token):
         for i in session.toolbar:
             action = page.actions[i]
             parts.append(f'<button name="_cmd" value="a{i}"{attributes(session, action)}'
-                         f'{button_style(action.effects)}>{caption(action, action.label)}</button>')
+                         f'{button_style(action.effects)}>{caption(action, tr(action.label))}</button>')
         parts.append('</div>')
     role = "alert" if session.error else "status"
     parts.append(f'<p role="{role}" aria-live="polite">{esc(session.message)}</p>')
     if page.table:
-        parts.append('<div><table><thead><tr>')
-        parts.extend(f'<th>{esc(c)}</th>' for c in page.table.columns)
-        parts.append('</tr></thead><tbody>')
-        rows = page.table.rows(session.state)
-        start, size = session.offset, page.table.page_size
-        if hasattr(rows, "__len__") and hasattr(rows, "__getitem__"):
-            batch = [rows[i] for i in range(start, min(len(rows), start + size + 1))]
-        else:
-            batch = list(islice(rows, start, start + size + 1))
-        for row in batch[:size]:
-            parts.append('<tr>' + ''.join(f'<td>{esc(v)}</td>' for v in row) + '</tr>')
-        parts.append('</tbody></table></div>')
-        if start:
-            parts.append('<button name="_cmd" value="prev">Anterior</button>')
-        if len(batch) > size:
-            parts.append('<button name="_cmd" value="next">Próxima</button>')
+        parts.append(table_html(session))
     history = ''.join(f'<li>{esc(text)}</li>' for text in reversed(session.notifications))
+    search = esc(tr("Buscar comando"))
     extras = ('<aside id="mt-hint" hidden role="tooltip" style="position:fixed;bottom:8px;left:8px;'
               'background:#242429;color:white;padding:10px"></aside>'
-              '<dialog id="mt-palette" aria-label="Comandos"><input aria-label="Buscar comando" '
-              'placeholder="Buscar comando"><div></div><details><summary>Avisos</summary>'
+              f'<dialog id="mt-palette" aria-label="{esc(tr("Comandos"))}"><input aria-label="{search}" '
+              f'placeholder="{search}"><div></div><details><summary>{esc(tr("Avisos"))}</summary>'
               f'<ol>{history}</ol></details></dialog><script>{COMMAND_JS}</script>')
     return ''.join(parts) + '</section></form></main>' + footer + dialog_html(session, token) + extras + '</html>'
 
@@ -498,7 +537,11 @@ class Web:
                            *headers])
             return [body.encode("utf-8")]
 
-        if env["PATH_INFO"] != "/":
+        path = env.get("PATH_INFO", "")
+        if not path and env.get("SCRIPT_NAME") and env["REQUEST_METHOD"] == "GET":
+            # action="./" precisa da barra final para manter o prefixo.
+            return reply("302 Found", headers=[("Location", _app_path(env))])
+        if path != "/":
             return reply("404 Not Found")
         user = env.get("REMOTE_USER") if self.require_user else None
         if self.accounts is not None:
@@ -528,7 +571,7 @@ class Web:
                 return reply("403 Forbidden")
             user = self.accounts.login(data.get("_name", [""])[0], data.get("_password", [""])[0])
             if not user:
-                return reply("403 Forbidden", 'Acesso negado. <a href="/">Voltar</a>')
+                return reply("403 Forbidden", 'Acesso negado. <a href="./">Voltar</a>')
 
         # Publicar os cabeçalhos somente após o commit da sessão.
         with self._sessions(sid) as (sessions, now):
@@ -538,6 +581,9 @@ class Web:
     def _dispatch(self, sessions, now, sid, user, login, method, data, env):
         def reply(status, body="", headers=()):
             return status, body, headers
+
+        def redirect(*headers, fragment=""):
+            return reply("303 See Other", headers=[("Location", _app_path(env) + fragment), *headers])
 
         if self.accounts is not None and not login:
             if sid in sessions:
@@ -565,8 +611,7 @@ class Web:
                        if self.user_state else self.app.session())
             sessions[sid] = now, session, token_urlsafe(), user, now
             if login:
-                return reply("303 See Other", headers=[("Location", "/"),
-                             ("Set-Cookie", f"{self.cookie}={sid}; Path=/; Secure; HttpOnly; SameSite=Strict")])
+                return redirect(("Set-Cookie", f"{self.cookie}={sid}; Path=/; Secure; HttpOnly; SameSite=Strict"))
         _, session, token, _, issued = sessions[sid]
         if method == "POST" and data.get("_token") != [token]:
             return reply("403 Forbidden", "Formulário antigo. Reabra a página.")
@@ -576,12 +621,13 @@ class Web:
         if method == "POST":
             if self.accounts is not None and data.get("_logout") == ["1"]:
                 del sessions[sid]
-                return reply("303 See Other", headers=[("Location", "/"),
-                             ("Set-Cookie", f"{self.cookie}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict")])
+                return redirect(("Set-Cookie", f"{self.cookie}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict"))
             values = {f.key: (f.key in data if f.checkbox else data.get(f.key, [""])[0])
                       for f in session.page.fields}
+            command = data.get("_cmd", [""])[0]
+            language = session.language
             try:
-                session.submit(data.get("_cmd", [""])[0], values)
+                session.submit(command, values)
             except ValueError:
                 return reply("400 Bad Request")
             if self.user_state and session.save_error:
@@ -589,7 +635,10 @@ class Web:
                 return reply("409 Conflict", "Não foi possível salvar. Reabra a página.")
             sessions[sid] = now, session, token_urlsafe(), user, issued
             sessions.move_to_end(sid)
-            return reply("303 See Other", headers=[("Location", "/")])
+            # A recarga cria outro documento. Direcione o foco ao novo intervalo.
+            show_range = (session.page.table and not session.dialog and not session.error
+                          and (command in ("prev", "next") or language != session.language))
+            return redirect(fragment="#mt-range" if show_range else "")
         if now - issued >= self.rotate_after:
             del sessions[sid]
             sid = ("session-" if self.accounts is not None else "") + token_urlsafe()

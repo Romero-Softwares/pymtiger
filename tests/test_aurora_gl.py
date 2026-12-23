@@ -4,7 +4,7 @@ import unittest
 from math import pi
 from unittest.mock import Mock, patch
 
-from exemplo_primeira_pessoa import Game, MAP, MATERIALS, SILLS, WINDOW_MASKS, station_faces
+from exemplos.cenas.exemplo_primeira_pessoa import Game, MAP, MATERIALS, SILLS, WINDOW_MASKS, station_faces
 from pymtiger.game import FrameMonitor
 from pymtiger.game_gl import mesh_session
 from pymtiger.native_gl import Renderer

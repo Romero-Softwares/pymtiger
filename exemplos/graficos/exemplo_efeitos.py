@@ -1,4 +1,4 @@
-"""Execute python exemplo_efeitos.py para abrir a janela local."""
+"""Execute python -m exemplos.graficos.exemplo_efeitos para abrir a janela local."""
 from pathlib import Path
 from pymtiger import (DARK, Drawing, Glass, Gloss, Glow, Gradient, InnerShadow,
                      Material3D, Mesh, Metal, Reflection, Scene3D, Shimmer)

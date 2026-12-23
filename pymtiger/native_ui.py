@@ -101,6 +101,7 @@ class Window(Editor):
         self.dialog_buttons = (Widget(), Widget())
         self.dialog_scroll = 0
         self.active_dialog = None
+        self._search_return = None
         self.titlebar = self.maximized = False
         self.window_buttons = [Widget() for _ in range(3)]
         self.window_command = None
@@ -275,7 +276,7 @@ class Window(Editor):
             if item.icon:
                 d.icon(x + 10, y + 9, item.icon, color)
                 offset = 38
-            d.text(x + offset, y + 24, fit(item.title, w - offset - 10, 15), color, 15)
+            d.text(x + offset, y + 24, fit(s.translate(item.title), w - offset - 10, 15), color, 15)
 
     def text_position(self, key, x, y):
         from unicodedata import normalize
@@ -356,7 +357,8 @@ class Window(Editor):
         border = getattr(self.control(key), "border", None)
         if border:
             return border.resolve(disabled=not self.enabled(key), pressed=self.pressed == key,
-                                  focus=self.focus == key, hover=self.hover == key)
+                                  focus=self.search is None and self.focus == key,
+                                  hover=self.search is None and self.hover == key)
 
     def refresh(self, *, reuse=False):
         fit = self.fit
@@ -368,12 +370,22 @@ class Window(Editor):
         if not reuse:
             self._table_cache = None
         if self.active_dialog is not s.dialog:
+            if s.dialog and self.search:
+                # A busca se fecha, mas o documento pode receber o foco
+                # quando o último diálogo da sequência for dispensado.
+                self._search_return = page, self.search.target
             self.palette = None
             self.active_dialog = s.dialog
             self.dialog_scroll = 0
             self.menu = False
             self.open = self.pressed = None
             self.focus = ("d", 0) if s.dialog else None
+            if not s.dialog and self._search_return:
+                original, target = self._search_return
+                self._search_return = None
+                if page is original:
+                    self.focus = next((("f", i) for i, field in enumerate(page.fields)
+                                       if field is target), None)
         if self.focus and not self.enabled(self.focus):
             self.focus = None
         if self.open is not None and not self.enabled(("f", self.open)):
@@ -402,7 +414,7 @@ class Window(Editor):
 
         def box(key, left, width, fill=WHITE):
             self.boxes[key] = left, y, width, 38
-            active = key in (self.focus, self.hover)
+            active = self.search is None and key in (self.focus, self.hover)
             enabled = self.enabled(key)
             if not enabled:
                 fill, active = t.disabled, False
@@ -425,6 +437,7 @@ class Window(Editor):
             d.border(left, y, width, 38, border)
 
         def caption(key, label, left, width, color):
+            label = s.translate(label)
             if key[0] == "a" and self.enabled(key) and self.control(key).style:
                 color = self.control(key).style.ink
             icon = self.control(key).icon
@@ -471,9 +484,9 @@ class Window(Editor):
             for i, (title, _) in enumerate(page.menus):
                 left = x+i*width
                 box(("bar", i), left, width-3)
-                d.text(left+10, y+24, fit(title, width-20, 14), INK)
+                d.text(left+10, y+24, fit(s.translate(title), width-20, 14), INK)
             y += 62
-        d.text(x, y, fit(page.title, w, 19), INK, 19)
+        d.text(x, y, fit(s.translate(page.title), w, 19), INK, 19)
         y += 25
         if page.summary:
             d.text(x, y, fit(page.summary(s.state), w, 15), MUTED, 15, weight=400)
@@ -483,7 +496,7 @@ class Window(Editor):
             y = top
             key = ("f", i)
             value = s.values[field.key]
-            label = field.label + (" *" if field.required else "")
+            label = s.translate(field.label) + (" *" if field.required else "")
             if isinstance(field, (Switch, RadioButton, TextArea, Slider, DatePicker, ImageView)):
                 return panels.paint(self, key, field, label, x, y, w, fit)
             if field.checkbox:
@@ -497,7 +510,7 @@ class Window(Editor):
                 y += 20
                 box(key, x, w)
                 if field.options:
-                    value = value or "Selecione"
+                    value = value or s.translate("Selecione")
                     d.icon(x + w - 30, y + 10, "down", INK, 18)
                 elif self.focus == key:
                     value = self.visible_editor(value, w-46, 16)
@@ -513,7 +526,7 @@ class Window(Editor):
                 if isinstance(item, Field):
                     draw_field(indices[item.key], item, left, y, width)
                 elif isinstance(item, Label):
-                    text = item.text(s.state) if callable(item.text) else item.text
+                    text = item.text(s.state) if callable(item.text) else s.translate(item.text)
                     if isinstance(item, DisplayText):
                         draw_title(d, item, text, t, left, y, width)
                     else:
@@ -535,23 +548,26 @@ class Window(Editor):
             d.text(x, y + 12, fit(s.message, w, 15), t.error if s.error else t.success, 15)
             y += 29
         if page.table and page.table.columns:
-            signature = (id(page), id(s.state), x, y, w, self.height, t)
+            columns = tuple(map(s.translate, page.table.columns))
+            signature = (id(page), id(s.state), x, y, w, self.height, t, columns)
             if self._table_cache and self._table_cache[0] == signature:
                 _, y, commands = self._table_cache
                 d.commands.extend(commands)
             else:
                 start = len(d.commands)
-                columns = page.table.columns
                 cell = w // len(columns)
                 rows = page.table.rows(s.state)
-                if not hasattr(rows, "__len__") or not hasattr(rows, "__getitem__"):
+                if not hasattr(rows, "__len__"):
                     rows = tuple(rows)
                 total = len(rows) + 1
                 first = max(0, -y // 40)
                 stop = min(total, (self.height - y + 39) // 40)
+                visible = page.table.read_range(rows, max(0, first - 1), stop - 1)
                 for n in range(first, stop):
                     top = y + n * 40
-                    row = rows[n - 1] if n else columns
+                    row = columns
+                    if n:
+                        row = next(visible, ())
                     d.rect(x, top, w, 40, WHITE if n else t.disabled, 0, LINE)
                     for j, item in zip(range(len(columns)), row):
                         d.text(x + j * cell + 10, top + 25, fit(item, cell - 20, 14),
@@ -594,7 +610,7 @@ class Window(Editor):
                 box(("o", j), x, w, t.disabled if j == selected else WHITE)
                 if j == selected:
                     d.rect(x + 2, y + 3, 4, 32, t.accent, 2)
-                d.text(x + 12, y + 24, fit(label or "Selecione", w-24, 15), INK, 15)
+                d.text(x + 12, y + 24, fit(label or s.translate("Selecione"), w-24, 15), INK, 15)
                 y += 38
         if self.popup:
             _, entries, left, top = self.popup
@@ -615,6 +631,7 @@ class Window(Editor):
         elif not s.dialog and self.open is None and not self.menu:
             target = self.hover if self.hover in self.boxes else self.focus
             if target in self.boxes and target != self.hidden_tip and (tip := self.control(target).tooltip):
+                tip = s.translate(tip)
                 x, y, _, h = self.boxes[target]
                 px, py = self.mouse_position if target == self.hover and self.mouse_position else (x, y+h-20)
                 limit = min(300, self.width-8)
@@ -639,7 +656,7 @@ class Window(Editor):
             width = min(500, self.width-24)
             left = (self.width-width)//2
             d.rect(left, 24, width, 54+32*count, WHITE, 12, BLUE)
-            heading = "Avisos" if self.notice_mode else "Comandos"
+            heading = s.translate("Avisos" if self.notice_mode else "Comandos")
             d.text(left+12, 52, fit(f"{heading} · Tab   {self.palette}│", width-24, 15), INK, 15)
             for i, (_, label) in enumerate(rows[start:start+count], start):
                 top = 66+(i-start)*32
@@ -647,7 +664,7 @@ class Window(Editor):
                     d.rect(left+6, top, width-12, 30, t.highlight, 6)
                 d.text(left+12, top+20, fit(label, width-24, 14), INK, 14)
             if not rows:
-                d.text(left+12, 86, "Nenhum resultado", MUTED, 14)
+                d.text(left+12, 86, fit(s.translate("Nenhum resultado"), width-24, 14), MUTED, 14)
         self.update_effects()
         hit = self.hit_test(*self.mouse_position) if self.mouse_position else None
         if hit != self.hover:
@@ -687,6 +704,7 @@ class Window(Editor):
 
     def draw_dialog(self, dialog):
         fit = self.fit
+        tr = self.session.translate
         d, t = self.frame, self.session.theme
         width = max(100, min(420, self.width - 24))
         lines = list(dialog_lines(dialog.message, width-32, fit))
@@ -703,7 +721,7 @@ class Window(Editor):
         color = dialog.color(t)
         d.circle(x+32, y+30, 17, color)
         d.icon(x+21, y+19, dialog.icon, "#ffffff", 22)
-        d.text(x+60, y+36, fit(dialog.title, width-76, 18), t.ink, 18)
+        d.text(x+60, y+36, fit(tr(dialog.title), width-76, 18), t.ink, 18)
         start = self.dialog_scroll
         for i, line in enumerate(lines[start:start+visible]):
             d.text(x+16, y+67+i*21, fit(line, width-32, 15), t.ink, 15)
@@ -721,7 +739,7 @@ class Window(Editor):
             fill = color if primary else t.background
             d.rect(a, b, w, 36, t.highlight if self.pressed == key else fill, 9)
             ink = "#ffffff" if primary and self.pressed != key else t.ink
-            d.text(a+w//2, b+24, fit(label, w-12, 15), ink, 15, "middle")
+            d.text(a+w//2, b+24, fit(tr(label), w-12, 15), ink, 15, "middle")
 
     def wheel(self, delta):
         if self.session.dialog:
@@ -739,6 +757,21 @@ class Window(Editor):
         self.scroll = min(self.limit, max(0, self.scroll + delta))
         self.open = None
         self.refresh()
+
+    def _reveal_focus(self):
+        if self.focus not in self.boxes or (self.header and self.focus[0] in ("p", "menu", "window")):
+            return self.refresh()
+        _, y, _, height = self.boxes[self.focus]
+        if self.focus[0] == "f":
+            field = self.control(self.focus)
+            if isinstance(field, TreeView):
+                nodes = field.visible(self.collapsed.get(id(field), ()))
+                value = self.session.values[field.key]
+                height = 32
+                if value in nodes:
+                    y += nodes.index(value) * height
+        visible = min(height, max(1, self.bottom-self.header-16))
+        self.wheel(min(0, y-8-self.header) + max(0, y+visible+8-self.bottom))
 
     def set_focus(self, key):
         if self.focus == key:
@@ -991,7 +1024,7 @@ class Window(Editor):
         if self.notice_mode:
             return [(None, text) for text in reversed(self.session.notifications)
                     if self.palette.casefold() in text.casefold()]
-        return [(cmd, a.label + ("   " + a.shortcut if a.shortcut else ""))
+        return [(cmd, self.session.translate(a.label) + ("   " + a.shortcut if a.shortcut else ""))
                 for cmd, a in self.session.commands(self.palette)]
 
     def palette_key(self, name):
@@ -1083,12 +1116,7 @@ class Window(Editor):
             self.open = None
             if self.focus[0] == "f":
                 self.cursor = len(str(s.values[s.page.fields[self.focus[1]].key]))
-            _, y, _, height = self.boxes[self.focus]
-            if self.header and self.focus[0] in ("p", "menu", "window"):
-                return self.refresh()
-            visible = min(height, max(1, self.bottom-self.header-16))
-            self.wheel(min(0, y-8-self.header) + max(0, y+visible+8-self.bottom))
-            return
+            return self._reveal_focus()
         elif name in ("Prior", "Next"):
             self.wheel((-1 if name == "Prior" else 1) * self.height//2)
             return
@@ -1107,6 +1135,15 @@ class Window(Editor):
                     if limit != v:
                         s.values[f.key] = limit
                         s.emit(f, "change", limit)
+                elif isinstance(f, TreeView):
+                    if name not in ("Left", "Up", "Right", "Down", "Home", "End"):
+                        return
+                    closed = self.collapsed.setdefault(id(f), set())
+                    selected = panels.tree_step(f, v, name, closed)
+                    if selected != v:
+                        s.values[f.key] = selected
+                        s.emit(f, "change", selected)
+                    return self._reveal_focus()
                 elif isinstance(f, (Slider, RadioButton, DatePicker)):
                     if name not in ("Left", "Up", "Right", "Down"):
                         return
@@ -1117,12 +1154,6 @@ class Window(Editor):
                         v = panels.date_step(v, name)
                     else:
                         options = f.options
-                        if isinstance(f, TreeView):
-                            closed = self.collapsed.setdefault(id(f), set())
-                            if v in f.branches and name in ("Left", "Right"):
-                                (closed.add if name == "Left" else closed.discard)(v)
-                                return self.refresh()
-                            options = f.visible(closed)
                         pos = options.index(v) if v in options else (-1 if step > 0 else 0)
                         v = options[(pos+step) % len(options)]
                     s.values[f.key] = v

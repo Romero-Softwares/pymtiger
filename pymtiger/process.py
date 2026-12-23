@@ -1,6 +1,66 @@
-"""Símbolos de processo e seleção de modo."""
+"""Símbolos de processo, seleção de modo e simulação de enchimento."""
 from .core import DARK
 from .drawing import Drawing
+from .telemetry import Telemetry
+
+
+class FillController:
+    """Simula uma bomba de enchimento com histerese e bloqueio até o rearme.
+
+    Entregue cada amostra a update e chame update sem amostra nos ciclos
+    sem leitura. A saída é lógica e não envia comandos a equipamentos.
+    """
+
+    def __init__(self, level, *, start, stop):
+        if not isinstance(level, Telemetry):
+            raise TypeError("Use Telemetry para o nível")
+        if not level.low <= start < stop <= level.high:
+            raise ValueError("Limites de enchimento inválidos")
+        if level.alarm is not None and stop >= level.alarm:
+            raise ValueError("A parada deve ficar abaixo do alarme")
+        self.level = level
+        self.start, self.stop = start, stop
+        self._running = False
+        self._fault = None
+
+    @property
+    def running(self):
+        return self._running
+
+    @property
+    def fault(self):
+        """Primeira causa do bloqueio, preservada até o rearme."""
+        return self._fault
+
+    def _level_fault(self):
+        return None if self.level.state in ("Normal", "Atenção") else self.level.state
+
+    def update(self, sample=None):
+        """Atualiza a leitura e devolve o estado lógico da bomba."""
+        # Uma leitura nova não deve ocultar a expiração da anterior.
+        self.level.expire()
+        if sample is not None:
+            if self.level.latest is not None:
+                self._fault = self._fault or self._level_fault()
+            self.level.accept(sample)
+        self._fault = self._fault or self._level_fault()
+        return self._drive()
+
+    def _drive(self):
+        if self._fault is not None or self.level.value >= self.stop:
+            self._running = False
+        elif self.level.value <= self.start:
+            self._running = True
+        return self._running
+
+    def reset(self):
+        """Rearma somente com leitura atual, dentro da escala e sem alarme."""
+        self.update()
+        if self._fault is None or self._level_fault() is not None:
+            return False
+        self._fault = None
+        self._drive()
+        return True
 
 
 class Selector:

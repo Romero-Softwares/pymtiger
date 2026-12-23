@@ -3,7 +3,7 @@ import argparse
 
 from pymtiger import Card, Column, Mesh, Row, Scene3D, Screen, Table
 from pymtiger import Metal
-from exemplo_acabamento import PRATA, acabamento, polir
+from exemplos.graficos.exemplo_acabamento import PRATA, acabamento, polir
 
 
 def criar_tela():

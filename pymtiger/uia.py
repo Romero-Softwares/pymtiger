@@ -182,7 +182,8 @@ def items(view):
     for path, (name, role, state) in snapshot(view).items():
         _, kind, index = path.rsplit("_", 2)
         key = kind, int(index)
-        yield path, name, role[1], state, view.boxes[key], key
+        box = view.search.boxes[key[1]] if kind == "search" else view.boxes[key]
+        yield path, name, role[1], state, box, key
 
 
 class Tree:
@@ -212,6 +213,7 @@ class Tree:
             if path not in self.providers:
                 self.providers[path] = Provider(self, path, len(self.providers)+1)
         self.nodes = nodes
+        self._dialog = getattr(view.session, "dialog", None)
         if announce and current and current != previous and uia.UiaClientsAreListening():
             uia.UiaRaiseAutomationEvent(self.providers[current].interfaces[SIMPLE], FOCUS_CHANGED)
 
@@ -225,6 +227,17 @@ class Tree:
                 continue
             if hasattr(view, "focus_item"):
                 view.focus_item(node[4])
+                return
+            kind, index = node[4]
+            # Um pedido pode chegar entre o fechamento do diálogo e update().
+            if self._dialog is not view.session.dialog:
+                return
+            if kind == "search":
+                if view.search and view.search.index != index:
+                    view.search.select(index)
+                    view.refresh()
+                return
+            if getattr(view, "search", None):
                 return
             if view.enabled(node[4]):
                 view.set_focus(node[4])

@@ -4,15 +4,15 @@ from unittest.mock import patch
 from dataclasses import replace
 import os
 
-from exemplo_optica import studio
+from exemplos.graficos.exemplo_optica import studio
 from pymtiger.optics import configuration
 from pymtiger.pc import show, View
 
 
 class CanvasTests(unittest.TestCase):
     def test_native_effects(self):
-        from exemplo_efeitos import desenho
-        from exemplo_optica import glass_drawing
+        from exemplos.graficos.exemplo_efeitos import desenho
+        from exemplos.graficos.exemplo_optica import glass_drawing
         from pymtiger.native_ui import CanvasWindow
         from pymtiger.effects import PointerGloss
         view = CanvasWindow(desenho(), "Teste")
@@ -29,8 +29,8 @@ class CanvasTests(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "win32", "GDI")
     def test_gdi(self):
-        from exemplo_efeitos import desenho
-        from exemplo_optica import glass_drawing
+        from exemplos.graficos.exemplo_efeitos import desenho
+        from exemplos.graficos.exemplo_optica import glass_drawing
         from pymtiger.native_ui import CanvasWindow
         from pymtiger.win32_ui import gdi, draw_region
         dc = gdi.CreateCompatibleDC(None)

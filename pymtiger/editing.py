@@ -83,6 +83,19 @@ class _History:
     redo: list = field(default_factory=list)
 
 
+def clipboard_key(view, key, shift, copy, paste):
+    """Use o sistema da janela apenas durante a edição do campo ativo."""
+    editor = getattr(view, "search", None) or view
+    if key not in ("Ctrl+c", "Ctrl+x", "Ctrl+v") or not isinstance(editor, Editor):
+        return view.key(key, shift)
+    previous = editor.system_copy, editor.system_paste
+    try:
+        editor.system_copy, editor.system_paste = copy, paste
+        return view.key(key, shift)
+    finally:
+        editor.system_copy, editor.system_paste = previous
+
+
 class Editor:
     clipboard = ""
     system_copy = None
@@ -133,6 +146,10 @@ class Editor:
     def marked(self, value, offset=0):
         cursor = self.cursor - offset
         if self.anchor is None or self.anchor == self.cursor:
+            # Mantenha a linha do documento à vista durante a busca.
+            # Somente o editor da consulta recebe o cursor e a composição.
+            if getattr(self, "search", None) is not None:
+                return value
             return value[:cursor] + getattr(self, "preedit", "") + "│" + value[cursor:]
         a, b = sorted((self.anchor - offset, cursor))
         if a < 0:
@@ -211,6 +228,10 @@ class Editor:
             self.edit(field, "Drop", False, multiline, text, replace_range=(0, len(value)))
         return len(chunks)
 
+    def _clipboard_error(self, message):
+        self.session.message = self.session.translate(message)
+        self.session.error = True
+
     def edit(self, field, key, shift, multiline, dropped=None, *, replace_range=None):
         value = self.session.values[field.key]
         p = _snap(value, self.cursor)
@@ -255,8 +276,7 @@ class Editor:
                 return
             selected = value[a:b]
             if self.system_copy and self.system_copy(selected) is False:
-                self.session.message = "Falha ao copiar para a área de transferência"
-                self.session.error = True
+                self._clipboard_error("Falha ao copiar para a área de transferência")
                 return
             Editor.clipboard = selected
             if key == "Ctrl+c":
@@ -292,8 +312,7 @@ class Editor:
                 if key == "Ctrl+v" and dropped is None and self.system_paste:
                     text = self.system_paste()
                     if text is None:
-                        self.session.message = "Falha ao ler a área de transferência"
-                        self.session.error = True
+                        self._clipboard_error("Falha ao ler a área de transferência")
                         return
                     if not text:
                         return

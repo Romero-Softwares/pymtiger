@@ -2,7 +2,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from xml.etree import ElementTree
-from exemplo_galeria import app
+from exemplos.interface.exemplo_galeria import app
 from pymtiger.native_ui import Window
 from pymtiger.ui import (Action, App, DatePicker, FilePicker, ImageView, Page,
                          Slider, TextArea, Toast)

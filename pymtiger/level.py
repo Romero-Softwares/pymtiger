@@ -1,6 +1,6 @@
 """Formato portátil do Studio 3D. Coordenadas em metros, Z para cima."""
 from collections import deque
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 import json
 from math import isfinite
 from pathlib import Path
@@ -53,6 +53,49 @@ def ordered(items):
             raise ValueError("Hierarquia circular ou pai inexistente")
 
 
+class SceneDocument:
+    """Estado validado de cena com commits e desfazer, sem interface gráfica."""
+
+    def __init__(self, items=()):
+        self.items = list(ordered(items))
+        self._history = []
+
+    def commit(self, items):
+        updated = list(ordered(items))
+        self._history.append(self.items.copy())
+        self.items = updated
+        return self.items
+
+    def load(self, items):
+        updated = list(ordered(items))
+        self.items = updated
+        self._history.clear()
+        return self.items
+
+    def undo(self):
+        if not self._history:
+            return False
+        self.items = self._history.pop()
+        return True
+
+
+def replace_item(items, current, updated):
+    """Substitui um item e acompanha filhos diretos após renomear o pai."""
+    if not any(obj.name == current.name for obj in items):
+        raise ValueError("Item não pertence à cena")
+    return [updated if obj.name == current.name
+            else replace(obj, parent=updated.name) if obj.parent == current.name
+            else obj for obj in items]
+
+
+def drag_position(position, start, end):
+    """Converte o deslocamento da planta em metros, preservando a altura."""
+    x, y, z = position
+    start_x, start_y = start
+    end_x, end_y = end
+    return x + (end_x - start_x) / 26, y - (end_y - start_y) / 26, z
+
+
 def read(path):
     data = json.loads(Path(path).read_text(encoding="utf8"))
     items = []
@@ -71,6 +114,8 @@ def save(path, items):
 
 def route(start, goal, blocked, limit=4096):
     """Busca em largura limitada. Retorna células sem incluir a origem."""
+    if type(limit) is not int or limit < 1:
+        raise ValueError("O limite da busca deve ser um inteiro positivo")
     queue = deque([start])
     previous = {start: None}
     while queue and len(previous) <= limit:
@@ -112,7 +157,7 @@ def preview(items):
 
 
 def player_script():
-    path = Path(__file__).resolve().parent.parent / "exemplo_play3d.py"
+    path = Path(__file__).resolve().parent.parent / "exemplos" / "cenas" / "exemplo_play3d.py"
     if not path.is_file():
         raise FileNotFoundError("Abra o Studio pela pasta do código-fonte com exemplo_play3d.py")
     return path
@@ -149,7 +194,7 @@ def export(scene, destination):
             archive.write(path, "game/" + path.relative_to(root).as_posix())
         archive.writestr("requirements.txt", "panda3d-gltf==1.3.0\n")
         archive.write(script, "exemplo_play3d.py")
-        archive.write(script.parent / "LICENSE", "LICENSE")
+        archive.write(Path(__file__).resolve().parent.parent / "LICENSE", "LICENSE")
         archive.writestr("pymtiger/__init__.py", "")
         archive.write(__file__, "pymtiger/level.py")
         archive.writestr("play.py", "from pathlib import Path\nfrom exemplo_play3d import play\n"

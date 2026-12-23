@@ -3,7 +3,7 @@ import unittest
 from io import BytesIO
 from urllib.parse import urlencode
 
-from exemplo_universal import app
+from exemplos.interface.exemplo_universal import app
 from pymtiger.ui import App, Page, Action, Field
 
 

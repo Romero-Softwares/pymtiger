@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from exemplo_comandos import app
+from exemplos.interface.exemplo_comandos import app
 from pymtiger.editing import Editor
 from pymtiger.native_ui import Window
 from pymtiger.ui import Action, App, Page, TextArea, Toast
@@ -16,6 +16,42 @@ from pymtiger.x11 import xclip
 
 
 class Commands(unittest.TestCase):
+    def test_invalid_order_keeps_previous_toolbar_and_command_names(self):
+        session = App("Teste", Page("A", actions=(Action("A", print), Action("B", print)))).session()
+        for indices in [(False, True), (0, 1.0), (0, "1"), (1, 1), (1,), (1, -1)]:
+            with self.subTest(indices=indices):
+                session.reorder(1, 0)
+                with self.assertRaises(ValueError):
+                    session.reorder(*indices)
+                self.assertEqual(session.toolbar, (1, 0))
+                self.assertEqual([name for name, _ in session.commands()], ["a1", "a0"])
+
+    def test_toolbar_order_and_disabled_commands_match_after_page_change(self):
+        calls = []
+        actions = tuple(Action(label, lambda s, v, name=label: calls.append(name))
+                        for label in ("Abrir", "Salvar", "Fechar"))
+        view = Window(App("Teste", Page("A", actions=actions), Page("B", actions=actions)))
+        session = view.session
+        session.reorder(2, 0, 1)
+        view.set_enabled(actions[0], False)
+        for width in (320, 840):
+            view.resize(width, 500)
+            keys = [key for key in view.boxes if key[0] == "a"]
+            self.assertEqual(keys, [("a", 2), ("a", 0), ("a", 1)])
+            for key in keys:
+                x, y, w, h = view.boxes[key]
+                view.activate(*view.hit_test(x + w // 2, y + h // 2))
+        self.assertEqual(calls, ["Fechar", "Salvar"] * 2)
+        self.assertEqual([name for name, _ in session.commands()], ["a2", "a1"])
+        html = render(session, "teste")
+        self.assertLess(html.index('value="a2"'), html.index('value="a0"'))
+        self.assertLess(html.index('value="a0"'), html.index('value="a1"'))
+        self.assertRegex(html, r'value="a0"[^>]*disabled')
+        session.submit("p1", {})
+        self.assertEqual(session.toolbar, (0, 1, 2))
+        session.submit("p0", {})
+        self.assertEqual(session.toolbar, (2, 0, 1))
+
     def test_commands(self):
         v = Window(app)
         s = v.session
@@ -133,7 +169,7 @@ class Commands(unittest.TestCase):
             db = UserState(path)
             stale = app.session(user_state=db, user="u")
             script = """
-from exemplo_comandos import app
+from exemplos.interface.exemplo_comandos import app
 from pymtiger.user_state import UserState
 import sys
 s = app.session(user_state=UserState(sys.argv[1]), user='u')

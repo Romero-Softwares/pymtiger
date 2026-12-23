@@ -1,7 +1,7 @@
 from unittest import TestCase
 from xml.etree import ElementTree as ET
 
-from exemplo_studio import criar_tela
+from exemplos.cenas.exemplo_studio import criar_tela
 from pymtiger import Card, Dashboard, Mesh, Row, Scene3D, Screen, Table, Tank, Signal
 from pymtiger.desktop import Desktop
 

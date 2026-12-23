@@ -22,5 +22,5 @@ def gallery():
 
 
 if __name__ == "__main__":
-    path = Path(__file__).parent / "docs" / "icones-3d.svg"
+    path = Path(__file__).resolve().parents[2] / "docs" / "icones-3d.svg"
     path.write_text(render(gallery(), font="Segoe UI"), encoding="utf-8")

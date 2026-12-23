@@ -19,7 +19,7 @@ class MotionTests(unittest.TestCase):
 @unittest.skipUnless(sys.platform == "win32", "Requer GDI")
 class RepaintTests(unittest.TestCase):
     def setUp(self):
-        from exemplo_layout import app
+        from exemplos.interface.exemplo_layout import app
         self.view = Window(app)
         self.before = self.view.frame
         x, y, _, _ = self.view.boxes["f", 1]

@@ -4,7 +4,7 @@ from threading import Thread
 from unittest import TestCase
 from unittest.mock import Mock
 
-from exemplo_controles import criar_painel
+from exemplos.interface.exemplo_controles import criar_painel
 from pymtiger import Dashboard, Toggle
 from pymtiger.desktop import Desktop
 

@@ -2,8 +2,8 @@
 from pathlib import Path
 from pymtiger.png import png
 
-from exemplo_efeitos import desenho
-from exemplo_optica import glass_drawing, studio
+from exemplos.graficos.exemplo_efeitos import desenho
+from exemplos.graficos.exemplo_optica import glass_drawing, studio
 from pymtiger.native_ui import CanvasWindow
 from pymtiger.pc import show
 from pymtiger.win32_ui import I, P, c, draw_region, gdi
@@ -38,21 +38,23 @@ def estudio():
 
 def exemplos():
     from app import Demo
-    from exemplo_acabamento import PRATA, PAPEL, acabamento
-    import exemplo_orbita
-    import exemplo_studio
-    import exemplo_xadrez
+    from exemplos.graficos.exemplo_acabamento import PRATA, PAPEL, acabamento
+    from exemplos.cenas import exemplo_orbita
+    from exemplos.cenas import exemplo_studio
+    from exemplos.cenas import exemplo_xadrez
 
     board = Demo().board
     acabamento(board, PRATA, "#006d58", "#253639")
     for widget in board.widgets:
         widget.effects = PAPEL
-    board.save("preview.svg")
-    Path("preview.png").write_bytes(painel(board.drawing()))
+    gallery = Path("docs/galeria")
+    gallery.mkdir(parents=True, exist_ok=True)
+    board.save(str(gallery / "preview.svg"))
+    (gallery / "preview.png").write_bytes(painel(board.drawing()))
     folder = Path("docs/3d")
     folder.mkdir(parents=True, exist_ok=True)
     for module in (exemplo_orbita, exemplo_studio, exemplo_xadrez):
-        name = module.__name__.removeprefix("exemplo_")
+        name = module.__name__.split(".")[-1].removeprefix("exemplo_")
         (folder / f"{name}.png").write_bytes(painel(module.criar_tela().drawing()))
 
 

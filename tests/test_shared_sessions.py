@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 from urllib.parse import urlencode
 
-from exemplo_comandos import app
+from exemplos.interface.exemplo_comandos import app
 from pymtiger.accounts import Accounts
 
 

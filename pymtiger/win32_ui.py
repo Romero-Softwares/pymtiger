@@ -1,10 +1,13 @@
 """Janela Win32 e superfície GDI sem controles do sistema."""
 import ctypes as c
+from array import array
+from itertools import chain, groupby, islice
 from ctypes import wintypes as w
 from functools import lru_cache
 from pathlib import Path
+from struct import pack
 from time import monotonic, sleep
-from .repaint import BOXES, damage, interpolate, padding
+from .repaint import BOXES, damage as _damage, interpolate, padding
 from .shadow import pixels
 from .gradient import strip
 from .compositor import blend
@@ -267,9 +270,192 @@ bind(gdi, "PolyPolyline", w.BOOL, w.HDC, c.POINTER(w.POINT), c.POINTER(w.DWORD),
 bind(gdi, "CreatePen", w.HANDLE, w.INT, w.INT, w.DWORD)
 
 
-@lru_cache(maxsize=2048)
-def vertices_gdi(points):
-    return (w.POINT * len(points))(*((round(x), round(y)) for x, y in points))
+def _vertices(points):
+    # POINT contém dois LONG consecutivos. A vista mantém o buffer vivo.
+    coords = array("l", map(round, chain.from_iterable(points)))
+    return (w.POINT * len(points)).from_buffer(coords)
+
+
+vertices_gdi = lru_cache(maxsize=2048)(_vertices)
+
+
+@lru_cache(maxsize=1)
+def _plot_gdiplus():
+    """Inicialização sob demanda, com Polyline como alternativa ao GDI+."""
+    import atexit
+
+    class Startup(c.Structure):
+        _fields_ = [("version", w.DWORD), ("callback", P),
+                    ("no_thread", I), ("no_codecs", I)]
+
+    try:
+        lib = c.WinDLL("gdiplus")
+        bind(lib, "GdiplusStartup", I, P, P, P)
+        bind(lib, "GdiplusShutdown", None, P)
+        bind(lib, "GdipCreateBitmapFromScan0", I, I, I, I, I, P, P)
+        bind(lib, "GdipDisposeImage", I, P)
+        bind(lib, "GdipGetImageGraphicsContext", I, P, P)
+        bind(lib, "GdipDeleteGraphics", I, P)
+        bind(lib, "GdipSetSmoothingMode", I, P, I)
+        bind(lib, "GdipSetPixelOffsetMode", I, P, I)
+        bind(lib, "GdipCreatePen1", I, w.DWORD, c.c_float, I, P)
+        bind(lib, "GdipDeletePen", I, P)
+        bind(lib, "GdipSetPenLineJoin", I, P, I)
+        bind(lib, "GdipDrawLines", I, P, P, P, I)
+        bind(lib, "GdipCreateSolidFill", I, w.DWORD, P)
+        bind(lib, "GdipDeleteBrush", I, P)
+        bind(lib, "GdipFillEllipse", I, P, P, *([c.c_float] * 4))
+    except (OSError, AttributeError):
+        return None
+    token = P()
+    if lib.GdiplusStartup(c.byref(token), c.byref(Startup(1)), None):
+        return None
+    atexit.register(lib.GdiplusShutdown, token)
+    return lib
+
+
+def damage(before, after):
+    """Limite a faixa ao conteúdo móvel quando o fundo CPU for idêntico."""
+    if before is after:
+        return None
+    if (not hasattr(after, "cpu_curves")
+            or not hasattr(before, "cpu_curves")
+            or not getattr(after, "reuse_bitmap", False)
+            or not getattr(before, "reuse_bitmap", False)
+            or (before.width, before.height) != (after.width, after.height)):
+        return _damage(before, after)
+    split = after.dynamic_start
+    if (before.dynamic_start != split or before.commands[:split] != after.commands[:split]
+            or any(cmd.operation == "effect" for cmd in islice(after.commands, split))):
+        return _damage(before, after)
+    from math import ceil, floor
+    from operator import itemgetter
+
+    # Inclua também os traços antigos que sumiram ou se dividiram numa lacuna.
+    # A largura inteira cobre os rótulos, mesmo com substituição de fonte.
+    top, bottom = after.height, 0
+    if before.commands[split:] == after.commands[split:]:
+        return None
+    # O zoom central mantém as leituras mesmo quando uma lacuna divide
+    # o traço. Compare os textos em ordem, sem depender do número de linhas.
+    def labels(frame):
+        return [cmd for cmd in islice(frame.commands, split, None) if cmd.operation == "text"]
+
+    same_labels = labels(before) == labels(after)
+    for frame in (before, after):
+        for cmd in frame.commands[split:]:
+            args = cmd.args
+            if cmd.operation == "line" and id(cmd) in frame.cpu_curves and args[0]:
+                bounds = getattr(args[0], "y_bounds", None)
+                if bounds is None:
+                    ys = list(map(itemgetter(1), args[0]))
+                    low, high = min(ys), max(ys)
+                else:
+                    low, high = bounds
+                pad = args[2] + 2
+            elif cmd.operation == "circle":
+                low = high = args[1]
+                pad = args[2] + 2
+            elif cmd.operation == "segment":
+                low, high, pad = min(args[1], args[3]), max(args[1], args[3]), abs(args[5]) + 2
+            elif cmd.operation == "text":
+                if same_labels:
+                    continue
+                low = high = args[1]
+                pad = args[4] * 3
+            else:
+                return _damage(before, after)
+            top, bottom = min(top, low - pad), max(bottom, high + pad)
+    top, bottom = max(0, floor(top)), min(after.height, ceil(bottom))
+    if top < bottom:
+        return 0, top, after.width, bottom
+
+
+def _curve_visible(cmd, clip):
+    """Descarte apenas traços inteiros fora do recorte, incluindo a suavização."""
+    left, top, right, bottom = clip
+    if cmd.operation == "circle":
+        x, y, radius, _ = cmd.args
+        pad = radius + 2
+        return left - pad <= x <= right + pad and top - pad <= y <= bottom + pad
+    points, _, thickness, _ = cmd.args
+    pad = thickness + 2
+    bounds = getattr(points, "y_bounds", None)
+    if bounds and (bounds[1] < top - pad or bounds[0] > bottom + pad):
+        return False
+    # Um segmento pode cruzar a região mesmo sem vértices internos.
+    return not (all(x < left - pad for x, y in points)
+                or all(x > right + pad for x, y in points)
+                or (bounds is None and (all(y < top - pad for x, y in points)
+                                        or all(y > bottom + pad for x, y in points))))
+
+
+def _gdiplus_vertices(points, scale, left, top):
+    """Pares PointF no espaço do DIB, sem tupla temporária por vértice."""
+    coords = []
+    if left or top:
+        for x, y in points:
+            coords.append(x * scale - left)
+            coords.append(y * scale - top)
+    else:
+        for x, y in points:
+            coords.append(x * scale)
+            coords.append(y * scale)
+    # GdipDrawLines recebe o endereço e a contagem de pares. O buffer
+    # binário permanece vivo até o fim da chamada síncrona.
+    return pack(f"{len(coords)}f", *coords)
+
+
+def _smooth_curves(surface, commands, color, left, top):
+    """Quantidade de traços ou pontos concluídos antes de uma falha do GDI+."""
+    lib = _plot_gdiplus()
+    if lib is None or not gdi.GdiFlush():
+        return 0
+    width, height = surface.size
+    image, graphics, pen, brush = P(), P(), P(), P()
+    # PixelFormat32bppRGB lê o DIB opaco sem interpretar o byte reservado.
+    if lib.GdipCreateBitmapFromScan0(width, height, 4 * width, 0x22009,
+                                     surface.bits, c.byref(image)):
+        return 0
+    try:
+        scale = surface.scale
+        argb = 0xff000000 | int(color[1:], 16)
+        if (lib.GdipGetImageGraphicsContext(image, c.byref(graphics)) or
+                lib.GdipSetSmoothingMode(graphics, 4) or  # AntiAlias
+                lib.GdipSetPixelOffsetMode(graphics, 4)):  # Half
+            return 0
+        pen_width = None
+        for index, cmd in enumerate(commands):
+            if cmd.operation == "circle":
+                if not brush and lib.GdipCreateSolidFill(argb, c.byref(brush)):
+                    return index
+                x, y, radius, _ = cmd.args
+                diameter = 2 * radius * scale
+                if lib.GdipFillEllipse(graphics, brush, (x - radius) * scale - left,
+                                       (y - radius) * scale - top, diameter, diameter):
+                    return index
+                continue
+            points, _, thickness, _ = cmd.args
+            if thickness != pen_width:
+                if pen:
+                    lib.GdipDeletePen(pen)
+                    pen = P()
+                if (lib.GdipCreatePen1(argb, thickness * scale, 2, c.byref(pen)) or
+                        lib.GdipSetPenLineJoin(pen, 2)):  # Round
+                    return index
+                pen_width = thickness
+            data = _gdiplus_vertices(points, scale, left, top)
+            if lib.GdipDrawLines(graphics, pen, data, len(points)):
+                return index
+        return len(commands)
+    finally:
+        if brush:
+            lib.GdipDeleteBrush(brush)
+        if pen:
+            lib.GdipDeletePen(pen)
+        if graphics:
+            lib.GdipDeleteGraphics(graphics)
+        lib.GdipDisposeImage(image)
 
 
 class FastSurface(Surface):
@@ -283,8 +469,8 @@ class FastSurface(Surface):
             return super().line(points, color, thickness, dashed)
         self._stroke(points, color, thickness, gdi.Polyline, len(points))
 
-    def _stroke(self, points, color, thickness, draw, *args):
-        vertices = vertices_gdi(tuple(map(tuple, points)))
+    def _stroke(self, points, color, thickness, draw, *args, cache=True):
+        vertices = vertices_gdi(tuple(map(tuple, points))) if cache else _vertices(points)
         pen = gdi.CreatePen(0, max(1, round(thickness)), rgb(color))
         if not pen:
             raise c.WinError()
@@ -314,7 +500,6 @@ class FastSurface(Surface):
 
 
 def batches(commands, start, stop):
-    from itertools import groupby, islice
     from .drawing import Command
 
     def style(cmd):
@@ -376,6 +561,23 @@ def draw_region(target, frame, bounds, dpi=96, surface_factory=Surface, *, timin
         return
     cache = getattr(frame, "static_pixels", None)
     reusable = getattr(frame, "reuse_bitmap", False) and cache is not None
+    dest_x, dest_y, copy_w, copy_h = left, top, width, height
+    clip = None
+    if (reusable and hasattr(frame, "cpu_curves") and surface_factory is Surface
+            and left >= 0 and top >= 0):
+        # Transladar as curvas densas para um DIB menor altera o arredondamento
+        # do GDI+. Reutilize o DIB inteiro e recorte apenas a cópia ao destino.
+        key = cache.get("key")
+        if (key and key[1:4] == (dpi, frame.width, frame.height)
+                and key[0][:2] == (0, 0) and right <= key[0][2] and bottom <= key[0][3]):
+            bounds = key[0]
+        elif (left or top) and left * 96 < frame.width * dpi and top * 96 < frame.height * dpi:
+            # Primeiro recorte ou troca de DPI, ainda sem bitmap compatível.
+            bounds = (0, 0, right, bottom)
+        if bounds != (left, top, right, bottom):
+            clip = scale_bounds((left, top, right, bottom), dpi, 96)
+        left, top, right, bottom = bounds
+        width, height = right - left, bottom - top
     # O framebuffer cobre a região inteira. Reutilize só o DIB, nunca os pixels do HUD.
     presentation = getattr(frame, "presentation_bitmap", None) if cache is None else None
     storage = cache if reusable else presentation
@@ -394,9 +596,6 @@ def draw_region(target, frame, bounds, dpi=96, surface_factory=Surface, *, timin
     surface = None
     try:
         surface = surface_factory(dc, bits, (width, height), dpi)
-        if presentation is not None and saved:
-            surface.fonts.update(saved.fonts)
-            saved.fonts.clear()
         if not old or not bits.value:
             raise c.WinError()
         if dpi != 96:
@@ -442,22 +641,69 @@ def draw_region(target, frame, bounds, dpi=96, surface_factory=Surface, *, timin
             split = frame.dynamic_start
             key = (bounds, dpi, frame.width, frame.height, surface_factory, commands[:split])
             if cache.get("key") == key:
-                c.memmove(bits, cache["pixels"], width*height*4)
+                if clip and copy_h < height:
+                    # O destino só recebe esta faixa. Em cada repintura as
+                    # linhas solicitadas partem novamente do fundo intacto.
+                    stride = width * 4
+                    offset = (dest_y - top) * stride
+                    source = c.cast(cache["pixels"], P).value
+                    c.memmove(bits.value + offset, source + offset, copy_h * stride)
+                else:
+                    c.memmove(bits, cache["pixels"], width*height*4)
                 start = split
             else:
                 cache.clear()
                 if saved:
                     c.memset(bits, 0, width*height*4)
 
+        # Apenas ao reaproveitar o fundo do painel CPU, quando só os
+        # cursores precisam de texto. As fontes da grade ficam de fora.
+        keep_fonts = presentation is not None or (
+            reusable and start > 0 and surface_factory is Surface and hasattr(frame, "cpu_curves"))
+        if saved and saved.fonts:
+            surface.fonts.update(saved.fonts)
+            saved.fonts.clear()
+
+        curves = getattr(frame, "cpu_curves", ()) if surface_factory is Surface else ()
+
+        def render(begin, end):
+            if isinstance(surface, FastSurface):
+                yield from batches(commands, begin, end)
+            elif not curves:
+                yield from islice(commands, begin, end)
+            else:
+                def curve_color(cmd):
+                    if id(cmd) in curves:
+                        return cmd.args[3] if cmd.operation == "circle" else cmd.args[1]
+
+                # Não atravesse a divisão do cache nem mude a ordem de composição.
+                for color, group in groupby(islice(commands, begin, end), curve_color):
+                    if color is None:
+                        yield from group
+                        continue
+                    # A camada fixa pode ser usada por um recorte futuro.
+                    if clip and begin >= split:
+                        batch = tuple(cmd for cmd in group if _curve_visible(cmd, clip))
+                        if not batch:
+                            continue
+                    else:
+                        batch = tuple(group)
+                    done = _smooth_curves(surface, batch, color, left, top)
+                    for part in batch[done:]:
+                        if part.operation == "circle":
+                            yield part
+                            continue
+                        points = part.args[0]
+                        FastSurface._stroke(surface, points, color, part.args[2], gdi.Polyline,
+                                            len(points), cache=False)
+
         def operations():
             cut = split if commands and cache is not None else len(commands)
-            from itertools import islice
-            render = batches if isinstance(surface, FastSurface) else islice
-            yield from render(commands, start, cut)
+            yield from render(start, cut)
             if commands and cache is not None and not cache:
                 gdi.GdiFlush()
                 cache.update(key=key, pixels=c.string_at(bits, width*height*4))
-            yield from render(commands, cut, len(commands))
+            yield from render(cut, len(commands))
 
         for cmd in operations():
             args = cmd.args
@@ -482,7 +728,8 @@ def draw_region(target, frame, bounds, dpi=96, surface_factory=Surface, *, timin
             _wait_for_copy(present_at)
         if timings:
             copy_start = monotonic()
-        if not gdi.BitBlt(target, left, top, width, height, dc, 0, 0, 0xCC0020):
+        if not gdi.BitBlt(target, dest_x, dest_y, copy_w, copy_h,
+                          dc, dest_x - left, dest_y - top, 0xCC0020):
             raise c.WinError()
         if timings:
             timings(frame, hud_start - scale_start, hud_end - hud_start, monotonic() - copy_start)
@@ -490,8 +737,7 @@ def draw_region(target, frame, bounds, dpi=96, surface_factory=Surface, *, timin
             presentation["key"] = (bounds, dpi)
         if storage is not None and "key" in storage:
             saved = saved or _PanelBitmap(bitmap, bits)
-            # Só retenha o conjunto pequeno e estável de fontes do HUD.
-            if presentation is not None and len(surface.fonts) <= 16 and all(surface.fonts.values()):
+            if keep_fonts and len(surface.fonts) <= 16 and all(surface.fonts.values()):
                 saved.fonts.update(surface.fonts)
                 surface.fonts.clear()
             storage["bitmap"] = saved
@@ -566,6 +812,9 @@ bind(user, "SetClipboardData", P, w.UINT, P)
 
 
 def clipboard_text(hwnd, text=None):
+    if text is not None and "\0" in text:
+        # CF_UNICODETEXT terminaria antes do fim da seleção.
+        return None
     if not user.OpenClipboard(hwnd):
         return None
     try:
@@ -592,6 +841,14 @@ def clipboard_text(hwnd, text=None):
             kernel.GlobalFree(handle)
     finally:
         user.CloseClipboard()
+
+
+def _control_key(view, hwnd, key):
+    from .editing import clipboard_key
+
+    # Editor só remove a seleção depois da confirmação de SetClipboardData.
+    return clipboard_key(view, key, False, lambda text: clipboard_text(hwnd, text) is not None,
+                         lambda: clipboard_text(hwnd))
 
 
 def show(view, *, surface_factory=None):
@@ -858,20 +1115,7 @@ def _show(view, surface_factory):
             elif msg == 258 and hasattr(view, "control_keys") and chr(wp).lower() in view.control_keys:
                 return 0
             elif msg == 256 and 65 <= wp <= 90 and user.GetKeyState(17) & 0x8000:
-                from .editing import Editor
-                from .ui import Field, TextArea
-                field = view.control(view.focus) if view.focus else None
-                editing = (type(field) in (Field, TextArea) and not field.checkbox and
-                           not field.options and not view.session.dialog and not view.popup)
-                if editing and wp == 86:
-                    Editor.clipboard = clipboard_text(hwnd) or ""
-                    if not Editor.clipboard:
-                        return 0
-                editor = getattr(view, "search", None) or view
-                selected = editing and editor.anchor is not None and editor.anchor != editor.cursor
-                view.key("Ctrl+" + chr(wp).lower())
-                if selected and wp in (67, 88):
-                    clipboard_text(hwnd, Editor.clipboard)
+                _control_key(view, hwnd, "Ctrl+" + chr(wp).lower())
             elif msg == 256 and wp in KEYS:
                 view.key(KEYS[wp], bool(user.GetKeyState(16) & 0x8000))
             elif msg == 258 and wp >= 32:

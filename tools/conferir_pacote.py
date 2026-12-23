@@ -2,20 +2,24 @@
 
 from importlib.metadata import distribution
 from pathlib import Path
-import tomllib
+from runpy import run_path
+import sysconfig
 
 import pymtiger
 
 
 def main():
     root = Path(__file__).resolve().parents[1]
-    project = tomllib.loads((root / "pyproject.toml").read_text("utf-8"))["project"]
+    # O backend também lê o manifesto no Python 3.10, sem alterar sys.path.
+    project = run_path(str(root / "backend.py"))["config"]()
     dist = distribution(project["name"])
     assert dist.version == project["version"], dist.version
     assert not dist.requires, dist.requires
     assert not dist.metadata.get_all("Provides-Extra")
     package = Path(pymtiger.__file__).resolve().parent
     assert package != root / "pymtiger", "Importação feita a partir do código local"
+    assert package == Path(sysconfig.get_path("purelib")).resolve() / "pymtiger", package
+    assert package == Path(dist.locate_file("pymtiger")).resolve(), package
     for source in (root / "pymtiger").rglob("*.py"):
         relative = source.relative_to(root / "pymtiger")
         assert (package / relative).read_bytes() == source.read_bytes(), relative

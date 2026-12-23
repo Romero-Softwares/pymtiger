@@ -7,7 +7,7 @@ from pymtiger.web import render
 
 class InteractionTests(unittest.TestCase):
     def test_queue(self):
-        from exemplo_universal import app
+        from exemplos.interface.exemplo_universal import app
         s = app.session()
         finish = s.page.actions[1]
         for _ in range(2):

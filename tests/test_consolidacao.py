@@ -3,7 +3,7 @@ import statistics
 import unittest
 from xml.etree import ElementTree
 
-from exemplo_analytics import painel
+from exemplos.dados.exemplo_analytics import painel
 from pymtiger import (BloomFilter, Drawing, Histogram, MovingAverage, RunningStats,
                       Signal, raster)
 from pymtiger.repaint import damage
@@ -57,6 +57,40 @@ class AnalyticsTests(unittest.TestCase):
         tile = Histogram(s, bins=2).drawing()
         bars = [c.args[3] for c in tile.commands if c.operation == "rect" and c.args[2] == 158]
         self.assertEqual(bars, [64, 128])
+
+    def test_histogram_csv(self):
+        import csv
+        s = Signal("A", "V", -2, 4)
+        histogram = Histogram(s, bins=3)
+        self.assertEqual(histogram.counts(), (0, 0, 0))
+        for value in (None, -3, -2, 2, 4, 5):
+            s.push(value)
+        rows = csv.reader(histogram.csv().splitlines())
+        self.assertEqual(next(rows), ["low", "high", "count"])
+        self.assertEqual([tuple(map(float, row)) for row in rows],
+                         [(-2, 0, 1), (0, 2, 0), (2, 4, 2)])
+
+    def test_histogram_live_bars_match_csv(self):
+        import csv
+        signal = Signal("A", "V", 0, 3)
+        histogram = Histogram(signal, bins=3)
+        for value in (0, 3, None, 1, 2, 1):
+            signal.push(value)
+            counts = [int(row["count"]) for row in csv.DictReader(histogram.csv().splitlines())]
+            bars = [c.args[:4] for c in histogram.drawing().commands
+                    if c.operation == "rect" and c.args[2] in (104, 105)]
+            expected = []
+            for i, count in enumerate(counts):
+                if count:
+                    height = round(128 * count / max(counts))
+                    expected.append(((20, 127, 233)[i], 202-height, (105, 104, 105)[i], height))
+            self.assertEqual(bars, expected)
+
+    def test_histogram_fractional_cut(self):
+        s = Signal("A", "V", 0, 1)
+        histogram = Histogram(s, bins=50)
+        s.push(0.58)
+        self.assertEqual(histogram.counts()[29], 1)
 
     def test_example(self):
         board = painel()

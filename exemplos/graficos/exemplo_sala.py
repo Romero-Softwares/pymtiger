@@ -1,4 +1,4 @@
-"""Sala ao entardecer. Execute python exemplo_sala.py --png sala.png."""
+"""Sala ao entardecer. Execute python -m exemplos.graficos.exemplo_sala --png sala.png."""
 import argparse
 from pathlib import Path
 

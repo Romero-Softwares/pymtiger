@@ -6,6 +6,34 @@ from pymtiger.drawing import Drawing
 
 
 class RasterTests(unittest.TestCase):
+    def test_zoom_cursor_reuses_dash_rows_at_fractional_dpi(self):
+        size = (64, 420)
+        raster._vertical_rows.cache_clear()
+        raster._axis_mask.cache_clear()
+        for dpi in (96, 120, 144, 168, 192):
+            scale = dpi / 96
+            for width in (8192, 16384, 32768, 65536):
+                x = (20 + 160/(width-1))*scale
+                points = [(x, 60*scale), (x, 196*scale)]
+                actual = bytearray(bytes(range(256))*420)
+                expected = actual.copy()
+                raster.line(actual, size, points, "#4087cc", scale, 5*scale)
+                raster.line(expected, size, points + points[-1:], "#4087cc", scale, 5*scale)
+                self.assertEqual(actual, expected, (dpi, width))
+        info = raster._vertical_rows.cache_info()
+        self.assertEqual((info.misses, info.hits), (5, 15))
+
+    def test_bgra_coverage_preserves_neighbor_pixels_and_rounding(self):
+        src = bytes((3, 217, 164, 255))
+        original = bytes(range(12))
+        for alpha in range(256):
+            buf = memoryview(bytearray(original))
+            raster._cover(buf, 4, src, alpha)
+            expected = bytes(round((s*alpha + d*(255-alpha))/255)
+                             for s, d in zip(src, original[4:7]))
+            self.assertEqual(bytes(buf), original[:4] + expected +
+                             bytes([255 if alpha else original[7]]) + original[8:])
+
     def test_vertical_mask_matches_general_path(self):
         for x in (4, 4.125, 4.5, 4.999):
             for thickness in (0.5, 1.25, 4):

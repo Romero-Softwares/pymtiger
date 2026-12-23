@@ -1,4 +1,4 @@
-"""Execute com python exemplo_analytics.py ou use --svg para exportar."""
+"""Execute com python -m exemplos.dados.exemplo_analytics ou use --svg para exportar."""
 import argparse
 from math import sin
 from pathlib import Path

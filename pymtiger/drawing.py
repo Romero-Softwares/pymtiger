@@ -16,6 +16,23 @@ class Command:
 class _Polyline(tuple):
     """Pares imutáveis da curva atual, reutilizados entre quadros."""
 
+    y_bounds = None
+
+    def translated(self, dx, dy):
+        """Calcule a faixa nativa enquanto aplica o deslocamento do cartão."""
+        low = high = self[0][1] + dy
+        points = []
+        for x, y in self:
+            y += dy
+            if y < low:
+                low = y
+            elif y > high:
+                high = y
+            points.append((x + dx, y))
+        line = _Polyline(points)
+        line.y_bounds = low, high
+        return line
+
     @cached_property
     def svg_points(self):
         return " ".join("%g,%g" % pair for pair in self)
@@ -100,7 +117,11 @@ class Drawing:
             elif not dx and not dy:
                 yield cmd
             elif op in ("line", "bezier", "polygon"):
-                points = tuple((x+dx, y+dy) for x, y in args[0])
+                # Evite metadados para os muitos trechos curtos entre lacunas.
+                if isinstance(args[0], _Polyline) and len(args[0]) >= 16:
+                    points = args[0].translated(dx, dy)
+                else:
+                    points = tuple((x+dx, y+dy) for x, y in args[0])
                 yield Command(op, (points, *args[1:]))
             elif op == "segment":
                 x, y, u, v = args[:4]

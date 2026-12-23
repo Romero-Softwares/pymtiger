@@ -1,7 +1,7 @@
 """Gere a página de verificação com python -m tools.check_optics e abra .test-env/probe.html."""
 from pathlib import Path
 
-from exemplo_optica import studio
+from exemplos.graficos.exemplo_optica import studio
 
 
 PROBE = """

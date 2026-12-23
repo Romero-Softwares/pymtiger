@@ -2,7 +2,7 @@ from collections import Counter
 from unittest import TestCase
 from xml.etree import ElementTree as ET
 
-from exemplo_orbita import criar_tela
+from exemplos.cenas.exemplo_orbita import criar_tela
 from pymtiger import Mesh, Progress, Scene3D, Screen
 
 

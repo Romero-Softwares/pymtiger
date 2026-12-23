@@ -34,8 +34,14 @@ class Transition:
 class Telemetry(Signal):
     """Um fluxo ordenado por sinal. Chame expire no ciclo de atualização."""
 
-    def __init__(self, name, unit, low, high, *, ttl=5, hysteresis=0, clock=time, **options):
+    def __init__(self, name, unit, low, high, *, ttl=5, hysteresis=0, clock=time,
+                 plot=None, **options):
         super().__init__(name, unit, low, high, **options)
+        if plot is not None:
+            from .plot import LivePlot
+            if not isinstance(plot, LivePlot):
+                raise TypeError("O destino de telemetria deve ser um LivePlot")
+        self._plot = plot
         if not isfinite(ttl) or ttl <= 0 or not isfinite(hysteresis) or hysteresis < 0:
             raise ValueError("Expiração ou histerese inválida")
         self.ttl, self.hysteresis, self.clock = ttl, hysteresis, clock
@@ -76,6 +82,9 @@ class Telemetry(Signal):
 
     def _push_reading(self, value):
         super().push(value)
+        # Espelhe a leitura efetiva, inclusive na expiração sem nova chegada.
+        if self._plot is not None:
+            self._plot.push(self.value)
 
     def accept(self, sample):
         now = self.clock()

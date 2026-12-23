@@ -2,13 +2,53 @@ from math import isfinite, radians
 from re import fullmatch
 
 from .effects import Material3D
-from .scene import Light3D, _rotate, _scale, _vector
+from .scene import Light3D, _normal, _rotate, _scale, _vector
 
 
 def _rgb(color):
     if not fullmatch("#[0-9a-fA-F]{6}", color):
         raise ValueError("Cor exige #RRGGBB")
     return [(c/255)**2.2 for c in bytes.fromhex(color[1:])]
+
+
+def _triangulate(vertices, face):
+    """Triangula uma face plana simples, preservando o sentido da normal."""
+    if len(face) == 3:
+        yield face
+        return
+
+    # Projete no plano de maior área antes das transformações do modelo.
+    normal = _normal([vertices[i] for i in face])
+    axis = max(range(3), key=lambda k: abs(normal[k]))
+    u, v = (axis + 1) % 3, (axis + 2) % 3
+    sign = 1 if normal[axis] >= 0 else -1
+
+    def turn(a, b, c):
+        p, q, r = vertices[a], vertices[b], vertices[c]
+        return sign * ((q[u]-p[u]) * (r[v]-p[v]) - (q[v]-p[v]) * (r[u]-p[u]))
+
+    # Mantenha a ordem original do leque para faces convexas.
+    if all(turn(face[i-2], face[i-1], c) >= 0 for i, c in enumerate(face)):
+        for i in range(2, len(face)):
+            yield face[0], face[i-1], face[i]
+        return
+
+    ring = [k for i, k in enumerate(face) if vertices[k] != vertices[face[i-1]]]
+    while len(ring) > 3:
+        for i, b in enumerate(ring):
+            a, c = ring[i-1], ring[(i+1) % len(ring)]
+            if turn(a, b, c) <= 0:
+                continue
+            # Uma orelha não pode conter outro vértice, nem na diagonal.
+            if any(turn(a, b, p) >= 0 and turn(b, c, p) >= 0 and turn(c, a, p) >= 0
+                   for p in ring if p not in (a, b, c)):
+                continue
+            yield a, b, c
+            del ring[i]
+            break
+        else:
+            raise ValueError("Não foi possível triangular a face. Use um polígono plano simples.")
+    yield tuple(ring)
 
 
 def _geometry(scene):
@@ -28,10 +68,28 @@ def _geometry(scene):
             for point in model.mesh.vertices:
                 offset = rotate(tuple(a*b for a, b in zip(point, scale)))
                 points.append([a+b for a, b in zip(origin, offset)])
+            # Faces podem duplicar vértices. Use igualdade exata no espaço
+            # local para preservar frestas reais, mesmo após a transformação.
+            vertex_ids = {}
+            ids = [vertex_ids.setdefault(tuple(point), index)
+                   for index, point in enumerate(model.mesh.vertices)]
+            edges = {}
             for face in model.mesh.faces:
-                for j in range(1, len(face)-1):
-                    a, b, c = (points[k] for k in (face[0], face[j], face[j+1]))
-                    triangles.append([*a, 0, *b, 0, *c, 0, 0, 0, 0, 0])
+                for i, j, k in _triangulate(model.mesh.vertices, face):
+                    a, b, c = points[i], points[j], points[k]
+                    triangle = [*a, 0, *b, 0, *c, 0, 0, 0, 0, 0]
+                    triangles.append(triangle)
+                    # O último componente marca arestas compartilhadas, onde
+                    # u, v ou 1-u-v se anulam.
+                    for x, y, bit in ((i, k, 1), (i, j, 2), (j, k, 4)):
+                        x, y = ids[x], ids[y]
+                        key = (x, y) if x < y else (y, x)
+                        if key in edges:
+                            other, other_bit = edges[key]
+                            other[15] |= other_bit
+                            triangle[15] |= bit
+                        else:
+                            edges[key] = triangle, bit
             # Store the mesh box in unused components of its first triangle.
             if start < len(triangles):
                 first = triangles[start]
@@ -81,6 +139,9 @@ uniform bool preview;
 out vec4 pixel;
 const int objects=${cfg.models}, lights=${cfg.lights};
 const float eps=.0003;
+// Uma unidade de precisão de float32 em 1 para as coordenadas baricêntricas.
+// Na aresta comum, o arredondamento pode excluir o raio dos dois triângulos.
+const float edgeEps=1.1920929e-7;
 vec4 row(int i,int j){return texelFetch(scene,ivec2(j,i),0);}
 mat2 rot(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
 
@@ -117,11 +178,16 @@ int hit(vec3 o,vec3 d,inout float limit,out vec3 normal){
                 float det=dot(e,p);
                 if(abs(det)<1e-8) continue;
                 float u=dot(q,p)/det,v=dot(d,r)/det,t=dot(f,r)/det;
-                if(u>=0. && v>=0. && u+v<=1. && t>eps && t<limit){
-                    limit=t;
-                    normal=normalize(cross(e,f));
-                    id=i;
+                if(!(u>=-edgeEps && v>=-edgeEps && u+v<=1.+edgeEps && t>eps && t<limit)) continue;
+                // Na borda livre, preserve frestas menores que a tolerância.
+                if(u<0. || v<0. || u+v>1.){
+                    int edges=int(row(j,3).w);
+                    if((u<0. && (edges & 1)==0) || (v<0. && (edges & 2)==0) ||
+                       (u+v>1. && (edges & 4)==0)) continue;
                 }
+                limit=t;
+                normal=normalize(cross(e,f));
+                id=i;
             }
         }
     }

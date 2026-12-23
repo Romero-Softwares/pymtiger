@@ -3,7 +3,7 @@ import sys
 import unittest
 from unittest.mock import patch
 
-from exemplo_primeira_pessoa import Game, MAP
+from exemplos.cenas.exemplo_primeira_pessoa import Game, MAP
 from pymtiger.first_person import Camera
 
 

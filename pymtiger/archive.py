@@ -1,6 +1,9 @@
 """Histórico local de telemetria por origem e horário."""
-from contextlib import closing
+from contextlib import ExitStack, closing
+from heapq import merge
+from itertools import groupby
 from math import isfinite
+from operator import attrgetter
 
 from .telemetry import Inbox, Sample
 
@@ -12,6 +15,7 @@ class SampleArchive:
         import sqlite3
 
         self._db = sqlite3.connect(path)
+        self._readers = set()
         try:
             self._db.execute("""
                 CREATE TABLE IF NOT EXISTS pymtiger_samples (
@@ -27,6 +31,11 @@ class SampleArchive:
             raise
 
     def close(self):
+        # Um gerador suspenso pode sobreviver ao bloco with do arquivo.
+        # Libere as consultas antes de fechar a conexão SQLite.
+        for cursor in self._readers:
+            cursor.close()
+        self._readers.clear()
         self._db.close()
 
     def __enter__(self):
@@ -86,6 +95,34 @@ class SampleArchive:
         if end is not None:
             sql += " AND timestamp < ?"
             params.append(end)
-        with closing(self._db.execute(sql + " ORDER BY timestamp", params)) as cursor:
+        cursor = self._db.execute(sql + " ORDER BY timestamp", params)
+        self._readers.add(cursor)
+        try:
             for row in cursor:
                 yield Sample(*row)
+        finally:
+            if cursor in self._readers:
+                self._readers.remove(cursor)
+                cursor.close()
+
+    def read_aligned(self, sources, *, start=None, end=None):
+        """Agrupa por horário exato em [start, end), com None nas origens ausentes.
+
+        Cada par (horário, amostras) contém um dicionário na ordem solicitada.
+        Preserva a qualidade e o valor original de cada Sample presente.
+        """
+        names = (sources,) if isinstance(sources, str) else tuple(sources)
+        if (not names or any(not isinstance(name, str) for name in names)
+                or len(set(names)) != len(names)):
+            raise ValueError("Informe origens de texto distintas")
+        # A chave primária já ordena cada origem. Mantenha somente uma
+        # linha adiantada por consulta, inclusive em históricos extensos.
+        timestamp = attrgetter("timestamp")
+        with ExitStack() as stack:
+            streams = [stack.enter_context(closing(self.read(name, start=start, end=end)))
+                       for name in names]
+            for stamp, group in groupby(merge(*streams, key=timestamp), timestamp):
+                row = dict.fromkeys(names)
+                for sample in group:
+                    row[sample.source] = sample
+                yield stamp, row

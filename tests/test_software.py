@@ -3,7 +3,7 @@ import sys
 import unittest
 from unittest.mock import patch
 
-from exemplo_optica import studio
+from exemplos.graficos.exemplo_optica import studio
 from pymtiger.software_window import region
 
 

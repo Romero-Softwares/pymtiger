@@ -1,6 +1,6 @@
 from collections import deque
 from dataclasses import dataclass, replace
-from math import isfinite
+from math import inf, isfinite
 from re import fullmatch
 
 
@@ -44,6 +44,15 @@ def gradient(start, end, steps):
                         for a, b in pairs).hex() for i in range(steps)]
 
 
+def _scale_fraction(value, low, high):
+    """Posição relativa entre limites finitos distintos."""
+    span = high - low
+    if span == inf:
+        # Extremos de sinais opostos podem exceder a faixa de um double.
+        return (value / 2 - low / 2) / (high / 2 - low / 2)
+    return (value - low) / span
+
+
 class Signal:
     """Série de amostras equidistantes. None representa perda de leitura."""
 
@@ -79,4 +88,4 @@ class Signal:
         return "Normal"
 
     def ratio(self, value):
-        return min(1, max(0, (value - self.low) / (self.high - self.low)))
+        return min(1, max(0, _scale_fraction(value, self.low, self.high)))

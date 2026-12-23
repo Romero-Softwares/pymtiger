@@ -1,0 +1,75 @@
+# Retomada local do PyMTiger
+
+A tarefa do Windows `PyMTiger-Roteiro` chama `tools/roteiro-local.ps1`
+de hora em hora enquanto o usuário estiver conectado. Ela usa o Codex
+do aplicativo instalado pelo Windows, com a autenticação do próprio usuário.
+O computador precisa estar ligado e ter conexão. A tarefa aceita início
+atrasado e ignora disparos durante uma execução. O limite de duração
+da tarefa está desativado (PT0S). O disparo horário serve para recuperar
+uma execução encerrada.
+
+## Uma passagem pelo roteiro
+
+O PowerShell mantém a trava `run.lock` e chama `tools/roteiro_ciclo.py`
+com o Python da `.venv`. No primeiro disparo, o executor registra em
+`.test-env/roteiro/ciclo.json` as caixas abertas da seção “Execução
+contínua 1.7 a 3.0”, na ordem do arquivo. Cada questão tem uma chave
+estável, como `<!-- roteiro:1.7-wayland -->`. Preserve a chave ao editar
+o texto ou marcar a caixa. A opção `adiar`, usada em
+`<!-- roteiro:1.7-zoom-cpu adiar -->`, exclui a questão da passagem e
+mantém sua caixa aberta. A fila de 22/12 começa por Linux e Wayland.
+
+Cada chamada recebe uma questão e dura até 15 minutos. O executor salva
+o número da tentativa antes da chamada. Uma interrupção, uma nova anotação
+ou o reinício do computador preservam a contagem. Há até três tentativas
+por questão, incluindo erros e chamadas interrompidas.
+
+- Uma caixa marcada como concluída libera a próxima questão.
+- A resposta final com `BLOQUEADA` na última linha também libera a próxima
+  questão e mantém a pendência aberta.
+- Uma caixa ainda aberta após a terceira tentativa fica como `esgotada`.
+  Uma chave removida fica como `ausente`. Ambas ficam fora das próximas
+  chamadas deste ciclo.
+- Em caso de erro do CLI, a espera antes da segunda e da terceira chamada
+  é de 30 e 60 segundos. Se o CLI indicar falta de cota, a execução termina
+  e o próximo disparo horário retoma a fila salva.
+
+O estado do trabalho fica em `ROTEIRO.md` e nas alterações locais.
+Em `.test-env/roteiro/`, `acesso.txt` registra a questão e a tentativa,
+os arquivos de extensão log guardam a execução e os arquivos txt com
+data e hora guardam a resposta final. Consulte o horário de cada registro.
+Os logs podem conter trechos do projeto e devem permanecer locais.
+
+Para consultar, suspender ou reativar a tarefa no PowerShell, use
+respectivamente os comandos abaixo. Desabilitar impede novos disparos.
+Para encerrar o ciclo ativo ao fim da rodada, crie um arquivo vazio
+`.test-env/roteiro/pausa`. Para retomar, remova o arquivo e inicie a tarefa.
+
+```powershell
+Get-ScheduledTaskInfo -TaskName PyMTiger-Roteiro
+Disable-ScheduledTask -TaskName PyMTiger-Roteiro
+Enable-ScheduledTask -TaskName PyMTiger-Roteiro
+```
+
+Ao terminar a fila, o executor grava as pendências em `pausa` e no log
+final. Remover apenas `pausa` preserva as contagens e o fim do ciclo.
+Para iniciar outra passagem deliberadamente, com o executor parado,
+arquive `ciclo.json`, revise as marcações `adiar` e retome pelo terminal.
+O registro da tarefa pertence a este computador.
+
+## Acompanhar no terminal da IDE
+
+Para reconectar o terminal a uma execução existente, use na raiz do projeto
+
+```powershell
+powershell.exe -NoProfile -File tools/roteiro-terminal.ps1 -SomenteMonitor
+```
+
+O monitor mostra as últimas 40 linhas e acompanha novas linhas e rodadas
+a cada meio segundo. Ele preserva o marcador `pausa` e, se o executor
+estiver parado, aguarda novos logs. Ctrl+C fecha apenas o monitor.
+Para uma consulta única, use `-UmaVez` no lugar de `-SomenteMonitor`.
+
+Sem essas opções, o comando remove o marcador `pausa` e inicia
+`tools/roteiro-local.ps1` em segundo plano se não houver um executor ativo.
+

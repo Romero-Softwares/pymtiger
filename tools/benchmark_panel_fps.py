@@ -6,7 +6,7 @@ from statistics import median
 import sys
 from time import perf_counter
 
-from exemplo_sinais import demo
+from exemplos.dados.exemplo_sinais import demo
 from pymtiger.native_ui import show_window
 from pymtiger.plot_gl import PanelCurves, plot_session
 from pymtiger.qt import Window

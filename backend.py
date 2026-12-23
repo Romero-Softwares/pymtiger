@@ -95,15 +95,32 @@ def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
     return filename
 
 
+def sdist_files():
+    """Lê o subconjunto include/exclude usado pelo MANIFEST.in do projeto."""
+    files = set(sources())
+    manifest = ROOT / "MANIFEST.in"
+    files.add(manifest)
+    for line in manifest.read_text("utf-8").splitlines():
+        fields = line.partition("#")[0].split()
+        if not fields:
+            continue
+        action, *patterns = fields
+        if action not in ("include", "exclude") or not patterns:
+            raise ValueError(f"Diretiva inválida em MANIFEST.in: {line}")
+        for pattern in patterns:
+            paths = ROOT.glob(pattern)
+            if action == "include":
+                files.update(path for path in paths if path.is_file())
+            else:
+                files.difference_update(paths)
+    return sorted(files)
+
+
 def build_sdist(sdist_directory, config_settings=None):
     project = config()
-    files = sources()
+    files = sdist_files()
     prefix = "pymtiger-" + project["version"]
     filename = prefix + ".tar.gz"
-    for pattern in ("backend.py", "pyproject.toml", "README.md", "ROTEIRO.md", "LICENSE", "app.py",
-                    "exemplo_*.py", "docs/*.md", "docs/3d/*.png", "docs/pc/*.png", "tools/*.py",
-                    "tests/*.py", "preview.png", "preview.svg"):
-        files.extend(sorted(ROOT.glob(pattern)))
     with tarfile.open(Path(sdist_directory) / filename, "w:gz") as archive:
         for path in files:
             archive.add(path, prefix + "/" + path.relative_to(ROOT).as_posix())

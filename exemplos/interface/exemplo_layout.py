@@ -1,4 +1,4 @@
-"""Execute com python exemplo_layout.py ou python exemplo_layout.py web."""
+"""Execute com python -m exemplos.interface.exemplo_layout ou python -m exemplos.interface.exemplo_layout web."""
 import sys
 
 from pymtiger.ui import Action, App, Column, DARK, DataTable, Field, Label, Page, Row

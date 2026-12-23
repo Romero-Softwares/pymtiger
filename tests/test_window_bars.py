@@ -1,6 +1,6 @@
 import unittest
 
-from exemplo_janela import app
+from exemplos.interface.exemplo_janela import app
 from pymtiger.native_ui import Window
 from pymtiger.ui import App, Bar, ButtonStyle, Column, Label, Page, Row
 from pymtiger.web import render

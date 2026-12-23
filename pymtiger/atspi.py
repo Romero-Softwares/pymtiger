@@ -1,7 +1,8 @@
 """Ponte opcional AT-SPI2 sobre o barramento de acessibilidade da sessão."""
 import os
 
-from .ui import Slider, ProgressBar, Tabs, TreeView, FilePicker
+from .accessibility import calendar_name, tree_name, window_button_name
+from .ui import DatePicker, Slider, ProgressBar, Tabs, TreeView, FilePicker
 
 BASE = "/org/a11y/atspi/accessible"
 ROOT = BASE + "/root"
@@ -12,9 +13,30 @@ ACTION = "org.a11y.atspi.Action"
 PROPS = "org.freedesktop.DBus.Properties"
 
 
+def _state(view, box, enabled, focused):
+    state = 1 << 30
+    x, y, width, height = box
+    if x < view.width and y < view.height and x+width > 0 and y+height > 0:
+        state |= 1 << 25
+    if enabled:
+        state |= (1 << 8) | (1 << 11) | (1 << 24)
+    # O controle permanece selecionado para quando a janela recuperar o foco.
+    if focused and getattr(view, "keyboard_focused", True):
+        state |= 1 << 12
+    return state
+
+
 def snapshot(view):
     session = view.session
     nodes = {}
+    search = getattr(view, "search", None)
+    if search and not session.dialog:
+        for index, box in enumerate(search.boxes):
+            role = (79, "entry") if index < len(search.fields) else (43, "push button")
+            state = _state(view, box, True, index == search.index)
+            path = f"{BASE}/p{session.index}_search_{index}"
+            nodes[path] = search.accessible_label(index), role, state
+        return nodes
     for key in view.boxes:
         kind, index = key
         if session.dialog and kind != "d":
@@ -24,40 +46,42 @@ def snapshot(view):
         control = view.control(key)
         role, name = (43, "push button"), getattr(control, "label", "")
         checked = False
-        if kind == "p":
-            name, role = control.title, (37, "page tab")
+        if kind in ("a", "entry"):
+            name = session.translate(name)
+        elif kind == "p":
+            name, role = session.translate(control.title), (37, "page tab")
         elif kind == "d":
-            name = session.dialog.buttons[index]
+            name = session.translate(session.dialog.buttons[index])
         elif kind == "menu":
-            name = "Páginas"
+            name = session.translate("Páginas")
         elif kind == "window":
-            name = ("Minimizar", "Restaurar" if view.maximized else "Maximizar", "Fechar")[index]
+            name = window_button_name(view, index)
         elif kind == "bar":
-            name = session.page.menus[index][0]
+            name = session.translate(session.page.menus[index][0])
         elif kind == "o":
             options = (control.entries(view.folder) if isinstance(control, FilePicker)
                        and control.recursive else ("", *control.options))
-            name = options[index] or "Selecione"
+            name = options[index] or session.translate("Selecione")
         elif kind == "f":
+            name = session.translate(name)
             value = session.values[control.key]
-            if control.checkbox:
+            if isinstance(control, DatePicker):
+                name = calendar_name(session, name, value)
+                role = (5, "calendar")
+            elif isinstance(control, TreeView):
+                name = tree_name(view, control, name, value)
+                role = (65, "tree")
+            elif control.checkbox:
                 role, checked = (7, "check box"), bool(value)
-            elif isinstance(control, (ProgressBar, Slider, Tabs, TreeView)) or control.options:
+            elif isinstance(control, (ProgressBar, Slider, Tabs)) or control.options:
                 role = next((item for cls, item in (
                     (ProgressBar, (42, "progress bar")), (Slider, (51, "slider")),
-                    (Tabs, (38, "page tab list")), (TreeView, (65, "tree")))
+                    (Tabs, (38, "page tab list")))
                     if isinstance(control, cls)), (11, "combo box"))
                 name += " " + str(value)
             else:
                 role = (79, "entry")
-        state = 1 << 30
-        x, y, width, height = view.boxes[key]
-        if x < view.width and y < view.height and x+width > 0 and y+height > 0:
-            state |= 1 << 25
-        if view.enabled(key):
-            state |= (1 << 8) | (1 << 11) | (1 << 24)
-        if key == view.focus:
-            state |= 1 << 12
+        state = _state(view, view.boxes[key], view.enabled(key), key == view.focus)
         if checked:
             state |= 1 << 4
         path = f"{BASE}/p{session.index}_{kind}_{index}"
@@ -82,7 +106,8 @@ def attach(view, resources):
         root = path == ROOT
         if root:
             dialog = view.session.dialog
-            name = dialog.title + " " + dialog.message if dialog else view.session.app.title
+            name = (view.session.translate(dialog.title) + " " + dialog.message
+                    if dialog else view.session.app.title)
             role, state = (75, "application"), 1 << 30
         else:
             name, role, state = nodes[path]
@@ -97,6 +122,10 @@ def attach(view, resources):
                     return "b", False
                 _, kind, index = path.rsplit("_", 2)
                 key = kind, int(index)
+                if kind == "search":
+                    view.search.select(key[1])
+                    view.key("Return")
+                    return "b", True
                 view.set_focus(key)
                 view.activate(*key)
                 view.refresh()
@@ -113,7 +142,7 @@ def attach(view, resources):
             elif target == ACCESS:
                 props = dict(Name=("s", name), Description=("s", ""),
                              Parent=("(so)", parent if root else (owner, ROOT)),
-                             ChildCount=("i", len(nodes) if root else 0), Locale=("s", ""),
+                             ChildCount=("i", len(nodes) if root else 0), Locale=("s", view.session.language),
                              AccessibleId=("s", path.rsplit("/", 1)[-1]))
             else:
                 raise KeyError(target)
@@ -142,17 +171,28 @@ def attach(view, resources):
             "GetRelationSet": ("a(ua(so))", []),
         }[method]
 
+    def state_changed(path, label, value):
+        conn.send(4, {1: ("o", path), 2: ("s", "org.a11y.atspi.Event.Object"),
+                      3: ("s", "StateChanged")}, "siiva{sv}", label,
+                  int(value), 0, ("s", ""), [])
+
     def update():
         nonlocal nodes
         import struct
         current = snapshot(view)
-        for path, (_, _, state) in current.items():
-            old = nodes.get(path, ("", (), 0))[2]
+        # A troca de camada remove o nó anterior da árvore por completo.
+        for path, (_, _, state) in nodes.items():
+            if state & (1 << 12) and path not in current:
+                state_changed(path, "focused", False)
+        for path, (name, role, state) in current.items():
+            old_name, old_role, old = nodes.get(path, ("", (), 0))
+            if role == old_role == (65, "tree") and name != old_name:
+                conn.send(4, {1: ("o", path), 2: ("s", "org.a11y.atspi.Event.Object"),
+                              3: ("s", "PropertyChange")}, "siiva{sv}", "accessible-name",
+                          0, 0, ("s", name), [])
             for bit, label in ((12, "focused"), (4, "checked")):
                 if (old ^ state) & (1 << bit):
-                    conn.send(4, {1: ("o", path), 2: ("s", "org.a11y.atspi.Event.Object"),
-                                  3: ("s", "StateChanged")}, "siiva{sv}", label,
-                              int(bool(state & (1 << bit))), 0, ("s", ""), [])
+                    state_changed(path, label, bool(state & (1 << bit)))
         nodes = current
         for _ in range(32):
             message = conn.receive()

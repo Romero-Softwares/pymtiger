@@ -8,6 +8,93 @@ from pymtiger.plot_gl import _pack, plot_session, PanelCurves
 
 
 class PlotGLTests(unittest.TestCase):
+    def test_replacing_board_releases_layer_before_next_paint(self):
+        import weakref
+        from pymtiger.qt import Window
+
+        def panel(value):
+            plot = LivePlot("A", "V", -1, 1, capacity=32)
+            plot.extend([0, value] * 16)
+            return Dashboard("Mesmo título", plot)
+
+        for curves in (None, PanelCurves(Mock(size=(320, 136)))):
+            with self.subTest(gl=curves is not None):
+                window = Window(panel(1), curves=curves)
+                initial_split = window.frame.dynamic_start
+                cache = window.frame.static_pixels
+                cache["bitmap"] = Mock()
+                previous = weakref.ref(cache["bitmap"])
+                window.invalidate()
+                self.assertIsNotNone(previous())
+                window.panel.board = panel(-1)
+                window.invalidate()
+                self.assertIsNone(previous())
+                self.assertFalse(cache)
+                self.assertIsNone(window._moving_probes)
+                self.assertEqual(window.frame.dynamic_start, initial_split)
+
+    def test_window_drops_previous_backend_data_and_removed_curves(self):
+        import weakref
+        from pymtiger.qt import Window
+
+        plot = LivePlot("A", "V", -1, 1, capacity=64)
+        plot.extend([0, 1, 0, -1] * 16)
+        board = Dashboard("Teste", plot)
+        window = Window(board)
+        plot.focus_samples(32)
+        window.invalidate()
+        curve = weakref.ref(window._last_cpu_curves[0])
+        self.assertIsNotNone(window._moving_probes)
+        window._plot_pixels["key"] = window._last_cpu_curves
+        window.panel.curves = PanelCurves(Mock(size=(320, 136)))
+        window.invalidate()
+        self.assertIsNone(curve())
+        self.assertIsNone(window._moving_probes)
+        self.assertEqual(len(window._last_tiles), 1)
+        window.panel.curves = None
+        window.invalidate()
+        self.assertFalse(window._last_tiles)
+        self.assertTrue(window._last_cpu_curves)
+        window._plot_pixels["pixels"] = b"old"
+        board.widgets.clear()
+        window.invalidate()
+        self.assertFalse(window._last_cpu_curves)
+        self.assertFalse(window._plot_pixels)
+
+    def test_cache_releases_removed_plot(self):
+        import gc
+        import weakref
+
+        renderer = Mock(size=(320, 136))
+        cache = PanelCurves(renderer)
+        plot = LivePlot("A", "V", -1, 1)
+        plot.extend([0, 1])
+        ref = weakref.ref(plot)
+        cache(plot, plot._curve(0, 2)[1], Dashboard("Teste", plot).theme)
+        self.assertEqual(len(cache.frames), 1)
+        renderer.reset_mock()
+        del plot
+        gc.collect()
+        self.assertIsNone(ref())
+        self.assertFalse(cache.frames)
+
+    def test_failed_read_retries_without_replacing_last_frame(self):
+        renderer = Mock(size=(320, 136))
+        renderer.read.side_effect = [b"old", RuntimeError("read"), b"new"]
+        cache = PanelCurves(renderer)
+        plot = LivePlot("A", "V", -1, 1)
+        theme = Dashboard("Teste", plot).theme
+        plot.extend([0, 1, 0])
+        old = plot._curve(0, 3)[1]
+        self.assertEqual(cache(plot, old, theme), b"old")
+        plot.view.select(0, 2)
+        new = plot._curve(0, 2)[1]
+        with self.assertRaises(RuntimeError):
+            cache(plot, new, theme)
+        self.assertEqual(cache(plot, old, theme), b"old")
+        self.assertEqual(cache(plot, new, theme), b"new")
+        self.assertEqual(renderer.read.call_count, 3)
+
     def test_panel_cache(self):
         from pymtiger.qt import Window
         a = LivePlot("A", "V", -1, 1)

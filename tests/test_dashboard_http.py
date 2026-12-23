@@ -3,7 +3,7 @@ from socket import create_connection
 from threading import Thread
 from unittest import TestCase
 
-from exemplo_analytics import painel
+from exemplos.dados.exemplo_analytics import painel
 
 
 class DashboardHTTPTests(TestCase):

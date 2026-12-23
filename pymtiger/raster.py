@@ -13,8 +13,11 @@ def _cover(buf, offset, pixel, alpha):
     if alpha >= 255:
         buf[offset:offset+4] = pixel
     elif alpha > 0:
-        for i in range(offset, offset+3):
-            buf[i] = (pixel[i-offset]*alpha + buf[i]*(255-alpha) + 127)//255
+        # Três canais BGRA sobre destino opaco, com arredondamento inteiro.
+        remaining = 255 - alpha
+        buf[offset] = (pixel[0]*alpha + buf[offset]*remaining + 127)//255
+        buf[offset+1] = (pixel[1]*alpha + buf[offset+1]*remaining + 127)//255
+        buf[offset+2] = (pixel[2]*alpha + buf[offset+2]*remaining + 127)//255
         buf[offset+3] = 255
 
 
@@ -202,6 +205,18 @@ def _axis_mask(width, x, y, u, v, thickness, dash):
     return tuple(_line_coverage((width, height), ((x, y), (u, v)), thickness, dash))
 
 
+@lru_cache(maxsize=32)
+def _vertical_rows(width, y, end, reach, dash):
+    # A fase e a distância às extremidades não mudam ao mover só o x.
+    rows = []
+    for j in range(floor(y-reach), ceil(end+reach)):
+        dy = j+.5-y
+        t = min(end-y, max(0, dy))
+        if not dash or t % (2*dash) < dash:
+            rows.append((j*width*4, dy-t))
+    return tuple(rows)
+
+
 def _vertical_mask(width, x, y, end, thickness, dash):
     # Dentro do segmento a cobertura depende apenas da coluna.
     reach = thickness/2 + .5
@@ -213,13 +228,8 @@ def _vertical_mask(width, x, y, end, thickness, dash):
                 yield i*4, alpha
 
     body = tuple(row(0))
-    for j in range(floor(y-reach), ceil(end+reach)):
-        dy = j+.5-y
-        t = min(end-y, max(0, dy))
-        if dash and t % (2*dash) >= dash:
-            continue
-        offset = j*width*4
-        for delta, alpha in body if dy == t else row(dy-t):
+    for offset, distance in _vertical_rows(width, y, end, reach, dash):
+        for delta, alpha in body if not distance else row(distance):
             yield offset+delta, alpha
 
 

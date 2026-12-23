@@ -4,16 +4,19 @@ from .ui import App, Field, Page, TextArea
 
 
 class SearchPanel(Editor):
-    fields = (Field("query", "Buscar"), Field("replacement", "Trocar por"))
     actions = ("Anterior", "Próxima", "Trocar", "Todas", "Fechar")
 
     def __init__(self, view, field, replace):
         self.init_editor()
         self.target = field
         self.fit = view.fit
+        # O IME identifica o destinatário pela instância do campo.
+        self.fields = (Field("query", "Buscar"), Field("replacement", "Trocar por"))
         self.session = App("Busca", Page("Busca", self.fields)).session()
         self.system_copy, self.system_paste = view.system_copy, view.system_paste
-        self.status = ""
+        self.translate = view.session.translate
+        self._message = ""
+        self._number = None
         self.pressed = None
         if view.anchor is not None:
             a, b = sorted((view.anchor, view.cursor))
@@ -22,6 +25,24 @@ class SearchPanel(Editor):
                 if "\n" not in selected:
                     self.session.values["query"] = selected
         self.select(int(replace and bool(self.session.values["query"])))
+
+    @property
+    def status(self):
+        text = self.translate(self._message)
+        if self._number is not None:
+            text = text.replace("{n}", str(self._number))
+        return text
+
+    def _set_status(self, message, number=None):
+        self._message, self._number = message, number
+
+    def _clipboard_error(self, message):
+        self._set_status(message)
+
+    def accessible_label(self, index):
+        if index < len(self.fields):
+            return self.translate(self.fields[index].label)
+        return self.translate(self.actions[index - len(self.fields)])
 
     def select(self, index):
         self.index = index
@@ -45,7 +66,7 @@ class SearchPanel(Editor):
                 action = 2 if shift else 3 + action
             self.run(view, action)
         elif self.index < 2:
-            self.status = ""
+            self._set_status("")
             self.edit(self.fields[self.index], name, shift, False)
 
     def run(self, view, action):
@@ -55,57 +76,68 @@ class SearchPanel(Editor):
         query = self.session.values["query"]
         replacement = self.session.values["replacement"]
         if not query:
-            self.status = "Informe o texto da busca"
+            self._set_status("Informe o texto da busca")
             self.select(0)
             return
         field = self.target
         multiline = isinstance(field, TextArea)
         if action == 5:
             count = view.replace_all(field, query, replacement, multiline=multiline)
-            self.status = f"Substituições realizadas: {count}"
+            self._set_status("Substituições realizadas: {n}", count)
             return
         value = view.session.values[field.key]
         a, b = sorted((view.cursor, view.cursor if view.anchor is None else view.anchor))
         if (action == 4 and b - a == len(query) and value[a:b] == query
                 and _boundary(value, a) and _boundary(value, b)):
             view.edit(field, "Drop", False, multiline, replacement)
-            self.status = "Ocorrência substituída"
+            self._set_status("Ocorrência substituída")
             if view.focus and view.control(view.focus) is field:
                 view.find_text(field, query)
             return
         if view.find_text(field, query, backwards=action == 2):
-            self.status = f"Posição {view.anchor + 1}"
+            self._set_status("Posição {n}", view.anchor + 1)
         else:
-            self.status = "Nenhuma ocorrência"
+            self._set_status("Nenhuma ocorrência")
 
     def draw(self, view):
         d, t = view.frame, view.session.theme
         width = min(500, view.width - 16)
         x = (view.width - width) // 2
         top = view.boxes.get(view.focus, (0, 0))[1]
-        y = 8 if top >= 164 else max(0, view.height - 164)
-        d.rect(x, y, width, 156, t.surface, 10, t.line)
+        narrow = width < 400 and view.height >= 216
+        height = 208 if narrow else 156
+        y = 8 if top >= height + 8 else max(0, view.height - height - 8)
+        d.rect(x, y, width, height, t.surface, 10, t.line)
         self.boxes = []
         for i, field in enumerate(self.fields):
             row = y + 8 + i * 36
-            d.text(x + 10, row + 20, field.label, t.ink, 14)
-            box = (x + 90, row, width - 100, 30)
+            d.text(x + 10, row + 20, self.fit(self.translate(field.label), 100, 14), t.ink, 14)
+            box = (x + 116, row, width - 126, 30)
             self.boxes.append(box)
             active = self.index == i
             d.rect(*box, t.background, 5, t.accent if active else t.line)
             text = self.session.values[field.key]
             if active:
-                text = self.visible_editor(text, width - 116, 14)
-            d.text(x + 98, row + 20, self.fit(text, width - 116, 14), t.ink, 14)
-        step = (width - 16) // 5
+                text = self.visible_editor(text, box[2] - 16, 14)
+            d.text(box[0] + 8, row + 20, self.fit(text, box[2] - 16, 14), t.ink, 14)
         for i, label in enumerate(self.actions):
-            box = (x + 8 + i * step, y + 82, step - 3, 30)
+            second = narrow and i >= 3
+            columns = (2 if second else 3) if narrow else 5
+            step = (width - 16) // columns
+            column = i - 3 if second else i
+            box = (x + 8 + column * step, y + (118 if second else 82), step - 3, 30)
             self.boxes.append(box)
             active = self.index == i + 2
             d.rect(*box, t.highlight if active else t.background, 5, t.accent if active else t.line)
-            d.text(box[0] + 4, y + 102, self.fit(label, step - 10, 13), t.ink, 13)
-        hint = self.status or "Enter busca ou troca · Shift+Enter volta · Esc fecha"
-        d.text(x + 10, y + 138, self.fit(hint, width - 20, 13), t.muted, 13)
+            d.text(box[0] + 4, box[1] + 20, self.fit(self.translate(label), step - 10, 13), t.ink, 13)
+        hint = self.status or self.translate("Enter busca ou troca · Shift+Enter volta · Esc fecha")
+        if narrow:
+            first = self.fit(hint, width - 20, 13)
+            split = first.rfind(" ")
+            if first != hint and split > 0:
+                d.text(x + 10, y + 170, hint[:split], t.muted, 13)
+                hint = hint[split + 1:]
+        d.text(x + 10, y + height - 18, self.fit(hint, width - 20, 13), t.muted, 13)
 
     def pointer(self, view, x, y, down):
         hit = next((i for i, (a, b, w, h) in enumerate(self.boxes)

@@ -9,7 +9,7 @@ from pymtiger.slide_window import SlideWindow
 class SlideTests(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "win32", "GDI exige Windows")
     def test_gdi(self):
-        from exemplo_slides import apresentacao
+        from exemplos.interface.exemplo_slides import apresentacao
         from pymtiger.win32_ui import I, P, c, draw_region, gdi
 
         slides = apresentacao()

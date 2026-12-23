@@ -1,5 +1,6 @@
 """Dois sensores simulados com coleta independente do navegador."""
 from math import sin
+from pathlib import Path
 from threading import Event, Thread
 from time import time
 
@@ -7,7 +8,9 @@ from pymtiger import AnalyzedTelemetry, Dashboard, Inbox, Sample, SampleArchive,
 
 
 def produzir(stop, filas):
-    with SampleArchive("coleta.sqlite3") as db:
+    folder = Path("dados")
+    folder.mkdir(exist_ok=True)
+    with SampleArchive(str(folder / "coleta.sqlite3")) as db:
         while not stop.is_set():
             now = time()
             db.collect([Sample(now, 25 + 8 * sin(now / 9), "temperatura"),

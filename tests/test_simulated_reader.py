@@ -3,7 +3,7 @@ import json
 import unittest
 from pathlib import Path
 
-from exemplo_sinais import demo
+from exemplos.dados.exemplo_sinais import demo
 from pymtiger.accessibility import announcement
 from pymtiger.qt import Window
 

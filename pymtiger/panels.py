@@ -25,6 +25,32 @@ def cells(field, value, width, collapsed=()):
             yield option, indent, 32*i, width-indent, 32, option.split("/")[-1] if indent else option
 
 
+def tree_step(field, value, key, collapsed):
+    """Navega pelos nós visíveis e mantém os ramos internos recolhidos."""
+    nodes = field.visible(collapsed)
+    if key == "Home":
+        return nodes[0]
+    if key == "End":
+        return nodes[-1]
+    if value not in nodes:
+        return nodes[-1] if key in ("Up", "Left") else nodes[0]
+    if key == "Left":
+        if value in field.branches and value not in collapsed:
+            collapsed.add(value)
+        elif "/" in value:
+            return value.rsplit("/", 1)[0]
+    elif key == "Right":
+        if value in collapsed:
+            collapsed.remove(value)
+        elif value in field.branches:
+            # A ordem hierárquica coloca o primeiro filho logo após o pai.
+            return nodes[nodes.index(value) + 1]
+    elif key in ("Up", "Down"):
+        step = 1 if key == "Down" else -1
+        return nodes[(nodes.index(value) + step) % len(nodes)]
+    return value
+
+
 def date_step(value, key):
     current = date.fromisoformat(value)
     try:
@@ -51,7 +77,7 @@ def choose(field, value, width, x, y, collapsed=()):
 def paint(view, key, field, label, x, y, w, fit):
     s, d = view.session, view.frame
     t, value = s.theme, s.values[field.key]
-    active = key in (view.focus, view.hover) and view.enabled(key)
+    active = view.search is None and key in (view.focus, view.hover) and view.enabled(key)
     if not field.checkbox:
         if isinstance(field, ProgressBar) and not isinstance(field, ProgressRing):
             label += f" · {field.percent(value)}%"
@@ -94,8 +120,10 @@ def paint(view, key, field, label, x, y, w, fit):
     else:
         if isinstance(field, DatePicker):
             d.text(x+w//2, y+21, value[:7], t.ink, 15, "middle")
-            for i, day in enumerate("STQQSSD"):
-                d.text(x+(2*i+1)*w//14, y+47, day, t.muted, 12, "middle")
+            weekdays = ("Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira",
+                        "Sexta-feira", "Sábado", "Domingo")
+            for i, day in enumerate(weekdays):
+                d.text(x+(2*i+1)*w//14, y+47, s.translate(day)[0], t.muted, 12, "middle")
         if isinstance(field, Tabs):
             for i, line in enumerate(field.content.get(value, "").splitlines()):
                 d.text(x+10, y+54+i*21, fit(line, w-20, 14), t.ink)

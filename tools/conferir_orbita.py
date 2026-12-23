@@ -5,7 +5,7 @@ from pathlib import Path
 from threading import Thread
 from urllib.request import ProxyHandler, build_opener
 
-from exemplo_orbita import criar_tela
+from exemplos.cenas.exemplo_orbita import criar_tela
 
 
 def conferir(url, root, app):

@@ -1,5 +1,6 @@
 """Shared application model for web and desktop views."""
 from collections import deque
+from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import dataclass, field as data_field
 from typing import Callable
@@ -15,9 +16,18 @@ CURSORS = ("auto", "default", "pointer", "text", "wait", "crosshair", "not-allow
 
 @dataclass(frozen=True, kw_only=True)
 class Widget:
-    enabled: bool | Callable = True
-    cursor: str = "auto"
-    tooltip: str = ""
+    enabled: bool | Callable = data_field(
+        default=True,
+        metadata={"pymtiger.editor": ("Habilitado", "boolean", ())},
+    )
+    cursor: str = data_field(
+        default="auto",
+        metadata={"pymtiger.editor": ("Cursor", "choice", CURSORS)},
+    )
+    tooltip: str = data_field(
+        default="",
+        metadata={"pymtiger.editor": ("Dica", "text", ())},
+    )
 
     def __post_init__(self):
         if self.cursor not in CURSORS:
@@ -109,13 +119,25 @@ DISPLAY_FONTS = {
 @dataclass(frozen=True, kw_only=True)
 class DisplayText(Label):
     """Título ou slogan com extrusão opcional em pixels."""
-    style: str = "poster"
+    style: str = data_field(
+        default="poster",
+        metadata={"pymtiger.editor": ("Estilo", "choice", tuple(DISPLAY_FONTS))},
+    )
     family: str | None = None
-    size: int = 42
-    depth: int = 0
+    size: int = data_field(
+        default=42,
+        metadata={"pymtiger.editor": ("Tamanho", "integer", ())},
+    )
+    depth: int = data_field(
+        default=0,
+        metadata={"pymtiger.editor": ("Extrusão", "integer", ())},
+    )
     color: str | None = None
     side: str | None = None
-    align: str = "center"
+    align: str = data_field(
+        default="center",
+        metadata={"pymtiger.editor": ("Alinhamento", "choice", ("left", "center", "right"))},
+    )
 
     def __post_init__(self):
         super().__post_init__()
@@ -151,9 +173,18 @@ class DisplayText(Label):
 @dataclass(frozen=True)
 class Grid(Widget):
     children: tuple
-    columns: int = 2
-    gap: int = 12
-    min_width: int = 160
+    columns: int = data_field(
+        default=2,
+        metadata={"pymtiger.editor": ("Colunas", "integer", ())},
+    )
+    gap: int = data_field(
+        default=12,
+        metadata={"pymtiger.editor": ("Intervalo", "integer", ())},
+    )
+    min_width: int = data_field(
+        default=160,
+        metadata={"pymtiger.editor": ("Largura mínima", "integer", ())},
+    )
     weights: tuple = data_field(default=(), kw_only=True)
 
     def __post_init__(self):
@@ -176,6 +207,10 @@ class Grid(Widget):
             else:
                 raise TypeError("Componente inválido no layout")
 
+    @staticmethod
+    def _item_height(item):
+        return item.height if isinstance(item, (Field, DisplayText)) else 38
+
     def arrange(self, x, y, width, boxes, values=None):
         count = min(self.columns, max(1, (width + self.gap) // (self.min_width + self.gap)))
         for start in range(0, len(self.children), count):
@@ -197,7 +232,7 @@ class Grid(Widget):
                     end = item.arrange(x + left, y, right - left, boxes, values)
                 else:
                     boxes.append((item, x + left, y, right - left))
-                    end = y + (item.height if isinstance(item, (Field, DisplayText)) else 38)
+                    end = y + self._item_height(item)
                     if isinstance(item, Tabs) and values is not None:
                         for child in item.children.get(values[item.key], ()):
                             end += self.gap
@@ -218,12 +253,28 @@ class Column(Grid):
         super().__init__(items, 1, gap)
 
 
+class _FieldError(ValueError):
+    """Só mensagens geradas pelos controles passam pelo catálogo."""
+
+    def __init__(self, template, label=""):
+        self.template, self.label = template, label
+        super().__init__(template.replace("{label}", label))
+
+    def translated(self, translate):
+        return translate(self.template).replace("{label}", translate(self.label))
+
+
 @dataclass(frozen=True)
 class Field(Control):
     key: str
-    label: str
+    label: str = data_field(
+        metadata={"pymtiger.editor": ("Rótulo", "text", ())},
+    )
     options: tuple[str, ...] = ()
-    required: bool = False
+    required: bool = data_field(
+        default=False,
+        metadata={"pymtiger.editor": ("Obrigatório", "boolean", ())},
+    )
     checkbox: bool = False
     default: str | bool = ""
     remember: bool = False
@@ -235,7 +286,7 @@ class Field(Control):
 
     def validate(self, value):
         if self.options and value and value not in self.options:
-            raise ValueError(f"Opção inválida em {self.label}.")
+            raise _FieldError("Opção inválida em {label}.", self.label)
 
     def __post_init__(self):
         super().__post_init__()
@@ -268,7 +319,7 @@ class Slider(Field):
         if not fullmatch(r"-?[0-9]{1,16}", value) or not (
                 self.minimum <= int(value) <= self.maximum and
                 (int(value)-self.minimum) % self.step == 0):
-            raise ValueError(f"Valor inválido em {self.label}.")
+            raise _FieldError("Valor inválido em {label}.", self.label)
 
 
 class ProgressBar(Slider):
@@ -444,8 +495,12 @@ class DatePicker(Field):
 
     def validate(self, value):
         from datetime import date
-        if date.fromisoformat(value).isoformat() != value:
-            raise ValueError("Data inválida")
+        try:
+            if date.fromisoformat(value).isoformat() == value:
+                return
+        except ValueError:
+            pass
+        raise _FieldError("Data inválida")
 
 
 Calendar = DatePicker
@@ -502,7 +557,9 @@ class Action(Control):
     shortcut: str | None = data_field(default=None, kw_only=True)
     reversible: bool = data_field(default=False, kw_only=True)
     style: ButtonStyle | None = data_field(default=None, kw_only=True)
-    label: str
+    label: str = data_field(
+        metadata={"pymtiger.editor": ("Rótulo", "text", ())},
+    )
     callback: Callable
     border: Border | None = data_field(default=None, kw_only=True)
     validate: bool = True
@@ -527,9 +584,25 @@ class Button(Action):
 
 @dataclass(frozen=True)
 class DataTable:
+    """Fontes com len podem oferecer rows_in_range(start, stop), fim exclusivo."""
+
     columns: tuple[str, ...]
     rows: Callable
     page_size: int = 100
+
+    @staticmethod
+    def read_range(rows, start, stop):
+        from itertools import islice
+        if hasattr(rows, "__len__"):
+            stop = min(stop, len(rows))
+            if start >= stop:
+                return iter(())
+            fetch = getattr(rows, "rows_in_range", None)
+            if callable(fetch):
+                return islice(fetch(start, stop), stop - start)
+            if hasattr(rows, "__getitem__"):
+                return (rows[i] for i in range(start, stop))
+        return islice(rows, start, stop)
 
     def __post_init__(self):
         if type(self.page_size) is not int or self.page_size < 1:
@@ -624,6 +697,8 @@ class Session:
         self._undo_states = deque(maxlen=30)
         self._redo_states = deque(maxlen=30)
         self._orders = {}
+        self._language = "pt-BR"
+        self._translations = {}
         self.state = deepcopy(app.initial)
         self._enabled = {}
         self._cursors = {}
@@ -638,6 +713,27 @@ class Session:
     @property
     def page(self):
         return self.app.pages[self.index]
+
+    @property
+    def language(self):
+        return self._language
+
+    def set_language(self, language, translations=None):
+        """Substitui o catálogo local da sessão sem modificar os componentes."""
+        if not isinstance(language, str) or not fullmatch(
+                r"[a-zA-Z]{2,8}(?:-[a-zA-Z0-9]{1,8})*", language):
+            raise ValueError("Informe o idioma, por exemplo pt-BR")
+        if translations is not None and not isinstance(translations, Mapping):
+            raise TypeError("Use um mapeamento de textos")
+        catalog = dict(translations) if translations is not None else {}
+        if any(not isinstance(text, str) or not text.strip()
+               for pair in catalog.items() for text in pair):
+            raise ValueError("Os textos do catálogo não podem ser vazios")
+        self._language, self._translations = language, catalog
+
+    def translate(self, text):
+        """Retorna a tradução exata ou o próprio texto quando não há entrada."""
+        return self._translations.get(text, text)
 
     def on(self, widget, event, callback):
         listeners = self._listeners.setdefault((id(widget), event), [])
@@ -704,14 +800,16 @@ class Session:
         return self._orders.get(self.index, tuple(range(len(self.page.actions))))
 
     def reorder(self, *indices):
-        if self.page.layout or sorted(indices) != list(range(len(self.page.actions))):
+        if (self.page.layout or any(type(i) is not int for i in indices)
+                or sorted(indices) != list(range(len(self.page.actions)))):
             raise ValueError("Informe uma permutação da barra sem layout")
         self._orders[self.index] = indices
 
     def commands(self, query=""):
+        query = query.casefold()
         return [(f"a{i}", self.page.actions[i]) for i in self.toolbar
                 if self.is_enabled(self.page.actions[i])
-                and query.casefold() in self.page.actions[i].label.casefold()]
+                and query in self.translate(self.page.actions[i].label).casefold()]
 
     def notify(self, toast):
         self.toast = toast.message
@@ -838,8 +936,17 @@ class Session:
                 parent = self.page.parents.get(field.key)
                 active = not parent or incoming[parent[0].key] == parent[1]
                 if action.validate and active and field.required and not value:
-                    raise ValueError(f"Preencha {field.label}.")
+                    raise _FieldError("Preencha {label}.", field.label)
                 field.validate(value)
+        except _FieldError as exc:
+            self.message = exc.translated(self.translate)
+            self.error = True
+            return
+        except ValueError as exc:
+            self.message = str(exc)
+            self.error = True
+            return
+        try:
             self.values = incoming
             state = deepcopy(self.state)
             message = action.callback(state, self.values.copy())

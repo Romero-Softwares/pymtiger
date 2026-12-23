@@ -1,9 +1,9 @@
-"""Execute python exemplo_primeira_pessoa.py e encontre o portal dourado."""
+"""Execute python -m exemplos.cenas.exemplo_primeira_pessoa e encontre o portal dourado."""
 from functools import lru_cache
 from itertools import groupby
 from math import cos, exp, hypot, pi, sin
 
-from exemplo_aurora_cenario import SILLS, station, station_faces
+from exemplos.cenas.exemplo_aurora_cenario import SILLS, station, station_faces
 from pymtiger.drawing import Command, Drawing
 from pymtiger.first_person import Camera
 from pymtiger.game import FrameMonitor, GameWindow

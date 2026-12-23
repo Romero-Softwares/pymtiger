@@ -3,7 +3,7 @@ from re import findall
 from threading import Thread
 from unittest import TestCase
 
-from exemplo_motor import criar_painel
+from exemplos.automacao.exemplo_motor import criar_painel
 
 
 class TestMotor(TestCase):

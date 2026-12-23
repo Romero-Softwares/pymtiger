@@ -201,7 +201,7 @@ class MeshBuffersTests(unittest.TestCase):
 
     @unittest.skipUnless(os.getenv("PYMTIGER_TEST_GL") == "1", "OpenGL")
     def test_culling_pixels(self):
-        from exemplo_primeira_pessoa import Game, MATERIALS, station_faces
+        from exemplos.cenas.exemplo_primeira_pessoa import Game, MATERIALS, station_faces
         camera = Game().camera
         faces = list(station_faces(camera))
 
@@ -244,7 +244,7 @@ class MeshBuffersTests(unittest.TestCase):
 
     @unittest.skipUnless(os.getenv("PYMTIGER_TEST_GL") == "1", "OpenGL")
     def test_identical_pixels(self):
-        from exemplo_primeira_pessoa import Game, MATERIALS, station_faces
+        from exemplos.cenas.exemplo_primeira_pessoa import Game, MATERIALS, station_faces
         camera = Game().camera
         faces = list(station_faces(camera))
 

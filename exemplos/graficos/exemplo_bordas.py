@@ -1,4 +1,6 @@
 ﻿"""Gera uma galeria SVG com todos os estilos de borda."""
+from pathlib import Path
+
 from pymtiger import Border, Card, Grid, Screen
 from pymtiger.borders import STYLES
 
@@ -15,4 +17,6 @@ def gallery():
 
 
 if __name__ == "__main__":
-    gallery().save("bordas.svg")
+    folder = Path("docs/galeria")
+    folder.mkdir(parents=True, exist_ok=True)
+    gallery().save(str(folder / "bordas.svg"))

@@ -1,0 +1,16 @@
+# Exemplos da PyMTiger
+
+Execute os comandos na raiz do repositório, com o ambiente do projeto ativo.
+O parâmetro `-m` permite carregar a biblioteca local e os módulos compartilhados.
+
+| Categoria | Exemplo para começar |
+| --- | --- |
+| [Interface](interface/) | `python -m exemplos.interface.exemplo_janela` |
+| [Gráficos](graficos/) | `python -m exemplos.graficos.exemplo_bordas` |
+| [Dados e sinais](dados/) | `python -m exemplos.dados.exemplo_analytics --svg` |
+| [Automação](automacao/) | `python -m exemplos.automacao.exemplo_motor` |
+| [Cenas e jogos](cenas/) | `python -m exemplos.cenas.exemplo_sinuca` |
+
+O exemplo de coleta grava em `dados/coleta.sqlite3`. A galeria de bordas
+e as prévias do painel ficam em `docs/galeria/`. Use `saidas/` para
+capturas e arquivos locais que devem ficar fora do Git.

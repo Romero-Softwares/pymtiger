@@ -4,7 +4,7 @@ import threading
 import unittest
 from urllib.request import urlopen
 
-from exemplo_sinais import demo
+from exemplos.dados.exemplo_sinais import demo
 from pymtiger import LivePlot
 
 

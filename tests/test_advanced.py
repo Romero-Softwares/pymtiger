@@ -281,7 +281,7 @@ class Integration(unittest.TestCase):
         keyboard.api.xkb_compose_state_reset.assert_called_once_with(1)
 
     def test_demo(self):
-        from exemplo_sinais import demo
+        from exemplos.dados.exemplo_sinais import demo
         board = demo()
         for action, width in zip(("Ampliar", "Próximo", "Anterior", "Reduzir", "Tudo"),
                                  (4096, 4096, 4096, 8192, 65536)):

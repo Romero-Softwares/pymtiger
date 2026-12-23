@@ -10,7 +10,7 @@ from pymtiger.web import render
 
 class FormPainterTests(unittest.TestCase):
     def setUp(self):
-        from exemplo_layout import app
+        from exemplos.interface.exemplo_layout import app
         self.view = Window(app)
         self.painter = x11.FormPainter(self.view)
         self.x, self.y, self.w, self.h = self.view.boxes["f", 1]

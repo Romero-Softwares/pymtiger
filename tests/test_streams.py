@@ -2,7 +2,7 @@ import unittest
 from io import StringIO
 from xml.etree import ElementTree
 
-from exemplo_analytics import amostras, painel
+from exemplos.dados.exemplo_analytics import amostras, painel
 from pymtiger import AnalyzedTelemetry, Inbox, Sample, read_samples, write_samples
 
 

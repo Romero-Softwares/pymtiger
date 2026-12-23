@@ -1,7 +1,7 @@
 import unittest
 from xml.etree import ElementTree as ET
 
-from exemplo_efeitos import desenho
+from exemplos.graficos.exemplo_efeitos import desenho
 from pymtiger import (Card, Dashboard, Drawing, Glass, Gloss, Glow, Gradient, InnerShadow,
                      Material3D, Mesh, Metal, Progress, Reflection, Scene3D, Screen,
                      Shimmer, Signal, Trend)

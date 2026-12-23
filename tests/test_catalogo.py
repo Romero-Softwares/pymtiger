@@ -2,7 +2,7 @@ from collections import Counter
 from unittest import TestCase
 from xml.etree import ElementTree as ET
 
-from exemplo_xadrez import criar_tela
+from exemplos.cenas.exemplo_xadrez import criar_tela
 from pymtiger import Card, Grid, Mesh, Screen
 
 

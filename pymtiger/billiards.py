@@ -16,6 +16,13 @@ class Ball:
     vx: float = 0
     vy: float = 0
 
+    def __post_init__(self):
+        if type(self.number) is not int or self.number < 0:
+            raise ValueError("Número de bola inválido")
+        if any(type(value) not in (int, float) or not isfinite(value)
+               for value in (self.x, self.y, self.vx, self.vy)):
+            raise ValueError("Estado da bola deve conter valores finitos")
+
 
 def collide(a, b):
     dx, dy = b.x - a.x, b.y - a.y
@@ -56,6 +63,8 @@ class Table:
         return not self.moving and not any(b.number for b in self.balls)
 
     def shoot(self, vx, vy):
+        if type(vx) not in (int, float) or type(vy) not in (int, float):
+            return False
         speed = hypot(vx, vy)
         if self.moving or self.won or not isfinite(speed) or speed <= 0:
             return False
@@ -67,8 +76,12 @@ class Table:
 
     def advance(self, seconds):
         """Limita a recuperação após pausas da janela a 250 ms."""
-        if not isfinite(seconds) or seconds < 0:
+        if (type(seconds) not in (int, float)
+                or not isfinite(seconds) or seconds < 0):
             raise ValueError("Intervalo inválido")
+        if not self.moving:
+            self._remaining = 0.0
+            return
         self._remaining += min(seconds, .25)
         while self._remaining + 1e-12 >= STEP:
             if not self.moving:
@@ -76,6 +89,8 @@ class Table:
                 break
             self._remaining -= STEP
             self._step()
+        if not self.moving:
+            self._remaining = 0.0
 
     def _step(self):
         for b in self.balls.copy():

@@ -3,7 +3,7 @@ from functools import partial
 from unittest.mock import patch
 from xml.etree import ElementTree
 
-from exemplo_processos import criar_painel
+from exemplos.automacao.exemplo_processos import criar_painel
 from pymtiger import Dashboard, Equipment, Inbox, InboxStats, Sample, Telemetry, Selector
 from pymtiger.desktop import Desktop
 
@@ -108,7 +108,7 @@ class ProcessTests(unittest.TestCase):
 
     def test_symbols(self):
         telemetry = partial(Telemetry, clock=lambda: self.now)
-        with patch("exemplo_processos.Telemetry", telemetry):
+        with patch("exemplos.automacao.exemplo_processos.Telemetry", telemetry):
             board, tick = criar_painel()
         for _ in range(3):
             for mode in Equipment.modes:

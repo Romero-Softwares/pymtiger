@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from exemplo_sinuca import Game
+from exemplos.cenas.exemplo_sinuca import Game
 
 
 class GameWindowTests(unittest.TestCase):

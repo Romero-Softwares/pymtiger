@@ -1,7 +1,10 @@
-include app.py exemplo_*.py
-exclude ROTEIRO.md
+include backend.py pyproject.toml README.md LICENSE
+include app.py exemplos/**/*.py exemplos/README.md
+include docs/*.md
 include docs/3d/*.png
 include docs/pc/*.png
 include tools/*.py
 include tests/*.py
-include preview.png preview.svg
+include docs/galeria/*.png docs/galeria/*.svg
+exclude ROTEIRO.md docs/roteiro-local.md
+exclude tools/roteiro_ciclo.py tests/test_roteiro_ciclo.py

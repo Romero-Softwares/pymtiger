@@ -1,14 +1,16 @@
 # PyMTiger
 
+Consulte os [exemplos por categoria](exemplos/README.md).
+
 **PyMTiger 1.6.3** — inclui DataStream, serial, Modbus, USB e FTDI.
 Para gerar os dois pacotes na raiz de `dist/`, execute `python -S backend.py`.
 Use `python -m pip install dist/pymtiger-1.6.3-py3-none-any.whl`.
 O LivePlot acelera lotes grandes quando o NumPy já está carregado.
-Consulte a [API local](docs/api.md) e o [roteiro](ROTEIRO.md).
+Consulte a [API local](docs/api.md) e o [roteiro](https://github.com/Romero-Softwares/pymtiger/blob/main/ROTEIRO.md).
 
 ### Comandos e avisos
 
-Execute `python exemplo_comandos.py` ou acrescente `--web`. Ctrl+K abre a
+Execute `python -m exemplos.interface.exemplo_comandos` ou acrescente `--web`. Ctrl+K abre a
 busca por ações da página. Use setas, Enter e Esc. No desktop, Tab alterna
 entre comandos e avisos. Na Web, abra Avisos na paleta. O botão de comandos
 também funciona quando o navegador intercepta o atalho.
@@ -41,7 +43,7 @@ Instale pelo [PyPI](https://pypi.org/project/pymtiger/) com
 `python -m pip install --upgrade pymtiger`. O pacote base usa apenas a biblioteca padrão.
 Para explorar gráficos de sinais, zoom e cursores sincronizados, baixe o
 [código-fonte](https://github.com/Romero-Softwares/pymtiger/releases/tag/v1.6.3)
-e execute `python exemplo_sinais.py`.
+e execute `python -m exemplos.dados.exemplo_sinais`.
 
 ### Studio 3D
 
@@ -54,18 +56,18 @@ Consulte o [guia de cenas e distribuição](https://github.com/Romero-Softwares/
 
 ### Primeira pessoa — Estação Aurora
 
-Execute `python exemplo_primeira_pessoa.py` na raiz do projeto. Use WASD para
+Execute `python -m exemplos.cenas.exemplo_primeira_pessoa` na raiz do projeto. Use WASD para
 andar com aceleração e frenagem suaves. No Windows, a janela captura o mouse
 ao receber foco e o libera ao perder foco. Mova o mouse sem clicar ou use as
 setas para olhar ao redor. R reinicia a partida e Esc fecha o jogo.
 Siga o minimapa até o portal dourado. O exemplo usa `GameWindow` e a câmera
 de `pymtiger.first_person` para projetar um mapa 2D em perspectiva. As janelas
 projetam faixas de sol e sombras no piso. Os reflexos são simulados com base
-na profundidade das paredes visíveis. A iluminação é estática. Use `python exemplo_primeira_pessoa.py --gl` para experimentar o cenário 3D em OpenGL.
+na profundidade das paredes visíveis. A iluminação é estática. Use `python -m exemplos.cenas.exemplo_primeira_pessoa --gl` para experimentar o cenário 3D em OpenGL.
 
 ### Sinuca
 
-Na raiz do repositório, execute `python exemplo_sinuca.py` no Windows ou Linux.
+Na raiz do repositório, execute `python -m exemplos.cenas.exemplo_sinuca` no Windows ou Linux.
 O exemplo usa `pymtiger.game.GameWindow` para janela, eventos e atualização
 da física, e `pymtiger.drawing.Drawing` para desenhar cada quadro.
 Encaçape as seis bolas coloridas com o menor número de tacadas. Arraste em
@@ -77,7 +79,7 @@ e a perda de energia nas colisões, sem rotação ou efeito lateral.
 
 ![Vidro fosco, prata, luz vermelha e um anel 3D em laranja metálico](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/pc/materiais.png)
 
-Execute `python exemplo_efeitos.py` para ver os efeitos em movimento.
+Execute `python -m exemplos.graficos.exemplo_efeitos` para ver os efeitos em movimento.
 
 ## Aquisição serial e Modbus
 
@@ -224,10 +226,10 @@ para coleta, alertas, relatórios, análise, extensões e renderização física
 
 ## Coleta e visualização
 
-Execute `python exemplo_coleta.py` para acompanhar temperatura e umidade simuladas.
-O processo grava em `coleta.sqlite3` a cada segundo, mesmo sem navegador aberto.
+Execute `python -m exemplos.dados.exemplo_coleta` para acompanhar temperatura e umidade simuladas.
+O processo grava em `dados/coleta.sqlite3` a cada segundo, mesmo sem navegador aberto.
 Encerre com Ctrl+C. Para rever o histórico, use
-`python exemplo_analytics.py --db coleta.sqlite3 --source temperatura`.
+`python -m exemplos.dados.exemplo_analytics --db dados/coleta.sqlite3 --source temperatura`.
 
 Use `archive.collect(lote, filas)` na thread que abriu o `SampleArchive`.
 Passe um lote finito em ordem de tempo e um dicionário de origem para `Inbox`.
@@ -236,11 +238,11 @@ o número de novas combinações de origem e horário e só enfileira essas leit
 após a gravação. Execute `drain()` em cada fila no ciclo do painel.
 Se a fila lotar, o histórico conserva as leituras descartadas da prévia.
 
-Explore as cenas com `python exemplo_sala.py` e `python exemplo_joia.py`.
+Explore as cenas com `python -m exemplos.graficos.exemplo_sala` e `python -m exemplos.graficos.exemplo_joia`.
 A prévia adaptativa mantém sombras e o primeiro reflexo durante a interação.
 
-Execute `python exemplo_fontes.py` para explorar títulos com profundidade e
-`python exemplo_janela.py` para experimentar barras personalizadas e indicadores de progresso.
+Execute `python -m exemplos.interface.exemplo_fontes` para explorar títulos com profundidade e
+`python -m exemplos.interface.exemplo_janela` para experimentar barras personalizadas e indicadores de progresso.
 
 Veja [medições e capturas](docs/bancada.md) e o [exemplo completo](AppTestPyMtiger/bancada.py).
 Para instalar a cópia deste repositório, execute o comando abaixo na raiz.
@@ -283,14 +285,14 @@ if __name__ == "__main__":
     App("Minha janela", Page("Início"), theme=LIGHT).run("desktop")
 ```
 
-Para experimentar uma janela completa, execute `python exemplo_janela.py`
-ou `python exemplo_janela.py web`. Clique em **Avançar** até completar as
+Para experimentar uma janela completa, execute `python -m exemplos.interface.exemplo_janela`
+ou `python -m exemplos.interface.exemplo_janela web`. Clique em **Avançar** até completar as
 cinco etapas e em **Reiniciar** para voltar a zero. Reduza a largura para
 empilhar as colunas e a altura para testar a rolagem.
 
 ![Janela da Oficina com 60% da carga simulada](docs/janela.png)
 
-O [exemplo completo](exemplo_janela.py) usa os componentes de `pymtiger.ui`.
+O [exemplo completo](exemplos/interface/exemplo_janela.py) usa os componentes de `pymtiger.ui`.
 
 - `titlebar=Bar("Importador", "Local")` acrescenta duas seções ao título.
   No Windows, substitui a barra do sistema mesmo sem menu lateral.
@@ -310,7 +312,7 @@ O [exemplo completo](exemplo_janela.py) usa os componentes de `pymtiger.ui`.
   O exemplo simula etapas. Uma ação bloqueante só atualiza a tela ao retornar.
 - `ProgressRing("carga", "Carregamento", remember=True, size=112, thickness=10,
   gradient=("#087FC1", "#00B48A"))` mostra a porcentagem no centro. Importe
-  de `pymtiger.ui` e use no lugar de `ProgressBar` em `exemplo_janela.py`.
+  de `pymtiger.ui` e use no lugar de `ProgressBar` em `exemplos/interface/exemplo_janela.py`.
   Aceita `minimum`, `maximum` e `step`. Sem gradiente, usa a cor de destaque
   do tema. Use `show_percent=False` para ocultar o texto.
   Para uma espera sem total conhecido, use
@@ -343,11 +345,11 @@ O efeito 3D usa camadas deslocadas. Ajuste `depth` de 0 (plano) a 24 pixels,
 `size` de 10 a 240 e `align` para `left`, `center` (padrão) ou `right`.
 O desktop abrevia textos longos em uma linha e a web permite quebra de linha.
 
-Execute `python exemplo_fontes.py` no desktop ou `python exemplo_fontes.py web` na web.
+Execute `python -m exemplos.interface.exemplo_fontes` no desktop ou `python -m exemplos.interface.exemplo_fontes web` na web.
 
 ## Slides, paralaxe e conteúdo dinâmico
 
-No código-fonte local, execute `python exemplo_slides.py` para abrir a apresentação
+No código-fonte local, execute `python -m exemplos.interface.exemplo_slides` para abrir a apresentação
 no PC. Use `--web` para gerar `slides.html` e `slides.svg`.
 As setas e os cliques nas metades da tela mudam de slide. Espaço pausa ou
 retoma o avanço automático. Na web, clique na apresentação para dar foco
@@ -388,18 +390,18 @@ Em visualizadores sem scripts, apenas o slide selecionado aparece.
 
 ## Exemplos de uso
 
-Os scripts citados a seguir estão no [repositório de exemplos](https://github.com/Romero-Softwares/pymtiger/tree/main). Baixe o projeto e execute os comandos na pasta que contém os arquivos `exemplo_*.py`.
+Os scripts citados a seguir estão no [repositório de exemplos](https://github.com/Romero-Softwares/pymtiger/tree/main/exemplos). Execute os comandos na raiz do projeto.
 
 Os exemplos da branch principal rodam diretamente na raiz do projeto com Python,
 sem instalar pacotes adicionais. O estúdio 3D tenta usar OpenGL 3.3 via
 `ctypes` no Windows (WGL) e no Linux (GLX com X11 ou XWayland).
 Se o OpenGL estiver indisponível, o modo padrão `driver="auto"` emite um
 aviso e usa o driver por software da PyMTiger. Use `driver="opengl"` para
-exigir aceleração via OpenGL ou `python exemplo_optica.py --cpu` para testar
+exigir aceleração via OpenGL ou `python -m exemplos.graficos.exemplo_optica --cpu` para testar
 diretamente o traçador de raios em Python.
 
 ~~~python
-from exemplo_optica import studio
+from exemplos.graficos.exemplo_optica import studio
 from pymtiger.png import png
 from pathlib import Path
 
@@ -443,14 +445,14 @@ d.text(250, 458, "Luz em movimento", "#ffffff", 19, "middle")
 d.show_pc("Materiais e luz")
 ```
 
-Execute `python exemplo_efeitos.py` para incluir o anel 3D e seu reflexo.
-Veja o [código do painel completo](https://github.com/Romero-Softwares/pymtiger/blob/main/exemplo_efeitos.py).
+Execute `python -m exemplos.graficos.exemplo_efeitos` para incluir o anel 3D e seu reflexo.
+Veja o [código do painel completo](https://github.com/Romero-Softwares/pymtiger/blob/main/exemplos/graficos/exemplo_efeitos.py).
 Continue com [vidro líquido](#vidro-líquido-e-brilho-interativo) e
 [iluminação 3D](#cena-3d-interativa-no-pc-e-na-web).
 
 ## Bordas personalizadas
 
-Execute `python exemplo_bordas.py` para gerar a galeria `bordas.svg`.
+Execute `python -m exemplos.graficos.exemplo_bordas` para gerar a galeria `docs/galeria/bordas.svg`.
 Veja os [135 ícones com os 15 estilos de borda](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/icones-bordas.png).
 
 ```python
@@ -495,7 +497,7 @@ gradientes usam `border-image` e podem aparecer com cantos retos.
 
 ## Ícones vetoriais próprios
 
-Execute `python exemplo_universal.py` no desktop ou acrescente `--web`.
+Execute `python -m exemplos.interface.exemplo_universal` no desktop ou acrescente `--web`.
 
 Use `App("Agenda", Page("Fila", icon="list"), Page("Feitas", icon="check"), sidebar=True)`
 para ativar o cabeçalho interno e a navegação lateral. Abaixo de 720 px, o botão de menu abre a lista de páginas
@@ -539,7 +541,7 @@ painel.icon(72, 8, Icon3D("home"), "#3584e4", 48)
 O relevo é vetorial, com luz e sombra simuladas. Use cores `#RRGGBB`.
 Na web, os tons derivados da cor do texto usam CSS `color-mix()`.
 Veja a [galeria 3D](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/icones-3d.png) ou gere o SVG com
-`python exemplo_icones_3d.py`.
+`python -m exemplos.graficos.exemplo_icones_3d`.
 
 ### Catálogo e imagens locais
 
@@ -609,8 +611,8 @@ Em sistemas sem essas APIs, a escala fica a cargo do Windows.
 
 ## Layouts, temas e eventos
 
-Execute `python exemplo_layout.py` para abrir o monitor de 100 mil estações
-ou `python exemplo_layout.py web` para servir em http://127.0.0.1:8000/.
+Execute `python -m exemplos.interface.exemplo_layout` para abrir o monitor de 100 mil estações
+ou `python -m exemplos.interface.exemplo_layout web` para servir em http://127.0.0.1:8000/.
 
 ```python
 from pymtiger.ui import Action, App, Column, DARK, Field, Label, Page, Row
@@ -654,8 +656,8 @@ Com Python 3.10 ou superior, execute na raiz do repositório
 
 ```sh
 python -m pip install .
-python exemplo_universal.py
-python exemplo_universal.py --web --port 8000
+python -m exemplos.interface.exemplo_universal
+python -m exemplos.interface.exemplo_universal --web --port 8000
 ```
 
 O primeiro modo usa controles desenhados pela PyMTiger com `Drawing`.
@@ -676,7 +678,7 @@ antes de executar o segundo comando de demonstração no mesmo terminal.
 Na agenda, o botão volta a ficar disponível quando há tarefas na fila.
 
 ```python
-from exemplo_universal import app
+from exemplos.interface.exemplo_universal import app
 
 sessao = app.session()
 botao = sessao.page.actions[1]
@@ -733,6 +735,12 @@ uma hora de inatividade, com limite de 256 por processo. Reiniciar perde os
 dados. Abas do mesmo navegador compartilham a sessão. Esta prévia é para
 uso local ou redes internas controladas. O login é opcional no WSGI com HTTPS.
 
+Para servir o aplicativo em `/painel/`, configure o servidor WSGI para
+enviar `SCRIPT_NAME=/painel` e `PATH_INFO=/`. Um GET em `/painel` com
+`PATH_INFO` vazio redireciona para `/painel/` antes de criar a sessão.
+Após um envio, a página volta a esse endereço. A paginação acrescenta
+`#mt-range` para levar o foco ao intervalo de linhas exibido.
+
 ### Contas locais com a biblioteca padrão
 
 Cadastre cada conta uma vez em um processo administrativo separado, com
@@ -757,10 +765,10 @@ próxima requisição. Sair encerra apenas a sessão atual.
 
 ### Gráficos sincronizados e edição
 
-Execute `python exemplo_sinais.py` para explorar duas séries ou
-`python -S exemplo_sinais.py --medir` para medir sem pacotes externos.
+Execute `python -m exemplos.dados.exemplo_sinais` para explorar duas séries ou
+`python -S -m exemplos.dados.exemplo_sinais --medir` para medir sem pacotes externos.
 Para manter um endereço previsível na IDE, execute
-`python exemplo_sinais.py --porta 51501 --sem-navegador` e abra
+`python -m exemplos.dados.exemplo_sinais --porta 51501 --sem-navegador` e abra
 `http://127.0.0.1:51501/` enquanto o processo estiver ativo.
 O botão **Pico FFT** usa `plot.spectral_peak(10000, interpolate=True)` na entrada simulada
 a 10 kHz. Remove a média e aplica a janela Hann. A resolução é de
@@ -772,7 +780,7 @@ a DC e Nyquist e não aumenta a resolução entre tons próximos.
 
 #### Inspeção offline
 
-Execute `python exemplo_sinais.py --exportar sinais.html` e abra o arquivo no
+Execute `python -m exemplos.dados.exemplo_sinais --exportar sinais.html` e abra o arquivo no
 navegador. Arraste sobre uma curva para ampliar todos os canais e clique para
 ler a mesma amostra em cada canal. Desfazer e Refazer percorrem as vistas.
 
@@ -785,7 +793,7 @@ o primeiro trecho visível entre as lacunas. Sem contexto WebGL, o navegador
 desenha via Canvas 2D, preservando os extremos por coluna e as lacunas.
 Se o navegador restaurar o contexto, o painel tenta recriar os recursos
 WebGL e redesenha o intervalo atual sem redefinir o cursor.
-Execute `python exemplo_sinais.py --exportar sinais.html` e abra o arquivo local.
+Execute `python -m exemplos.dados.exemplo_sinais --exportar sinais.html` e abra o arquivo local.
 Arraste para selecionar um intervalo, use a roda para ampliar junto ao ponteiro
 e as setas horizontais para deslocar a janela. Cada canal mostra a contagem
 válida, mínimo, máximo, média e RMS, ignorando lacunas. **Exportar CSV** salva
@@ -834,7 +842,7 @@ A largura define a resolução do envelope. Mover o cursor reutiliza o buffer
 de vértices da sessão. Execute `python -m tools.benchmark_plot_gl` para medir
 o tempo de atualização do cursor e leitura do quadro após aquecimento.
 
-No Windows com OpenGL 3.3, execute `python exemplo_sinais.py --pc-gl` ou use
+No Windows com OpenGL 3.3, execute `python -m exemplos.dados.exemplo_sinais --pc-gl` ou use
 `board.run(backend="pc-gl")`. Cada LivePlot usa uma área de 320 × 136 pixels.
 O painel mantém uma cópia BGRA por curva e desenha cursor, textos e controles
 com GDI. Mover o cursor reutiliza essa cópia. Alterar dados visíveis, escala
@@ -868,6 +876,25 @@ atualizações completas da janela.
 Para medir o zoom sincronizado, use `python -m tools.benchmark_panel_fps --zoom`.
 A janela percorre de 8.192 a 65.536 amostras e volta à escala inicial em 150 quadros.
 Use `--dwm` para aguardar o compositor.
+
+Para medir o painel CPU em memória no Windows, use
+`python -m tools.benchmark_panel_memory --paced zoom --dpi 120`.
+São seis séries de 150 quadros a 60 Hz. O relatório separa a geração
+do quadro, a pintura e os atrasos ao acordar. O p95 de trabalho exclui
+a espera. O intervalo entre quadros inclui a espera.
+Acrescente `--bands` a `--paced zoom` ou `--paced pan` para incluir o
+cálculo da faixa alterada e repintar só essa região depois do primeiro
+quadro de cada série. Por padrão, `--paced` repinta o painel inteiro.
+
+Com `--clips zoom` no lugar de `--paced zoom`, cada quadro já gerado é
+pintado três vezes, alternando a ordem entre área inteira, metade esquerda
+e metade direita. A medição inclui a cópia para um bitmap em memória.
+Com `--profile zoom`, o painel usa a faixa automática de repintura. O
+relatório mostra a mediana e o p95 por quadro da coleta do envelope,
+do cálculo da faixa, da conversão dos vértices e de `GdipDrawLines`.
+Esse perfil requer GDI+ e inclui o custo de coletar o envelope em tuplas.
+Use `pan` no lugar de `zoom` em qualquer um dos modos para medir o
+deslocamento. A apresentação na tela exige o teste em janela.
 
 Nos gráficos vinculados, `plot.focus_samples(8192, center=32768)` centraliza
 a faixa nos dados retidos pelo gráfico de referência e posiciona o cursor
@@ -919,7 +946,7 @@ voltas do buffer pelo índice absoluto. Retorna `count`, `missing`, `minimum`, `
 aplicar a janela Hann periódica com compensação de amplitude. A FFT exige
 um intervalo sem lacunas com tamanho potência de dois, a partir de dois pontos.
 Para gerar um mapa de calor offline com leitura pelo cursor, execute
-`python exemplo_sinais.py --espectrograma mapa.html`. A função
+`python -m exemplos.dados.exemplo_sinais --espectrograma mapa.html`. A função
 `pymtiger.scope.spectrogram_html(plot, 1000, size=256, hop=128)` retorna o HTML.
 A escala de cor usa dB relativos a uma unidade do canal, de −120 a +60 dB,
 com resolução aproximada de 0,71 dB. Cinza indica janelas com lacunas.
@@ -977,19 +1004,19 @@ restaurar a sessão e deve ser idempotente. Não use `storage` nesse modo.
 
 ![Controlador MIDI Pulse 16 modelado em 3D na PyMTiger](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/3d/studio.png)
 
-Execute `python exemplo_studio.py` para girar o controlador, separar as peças e trocar a paleta.
+Execute `python -m exemplos.cenas.exemplo_studio` para girar o controlador, separar as peças e trocar a paleta.
 
 ### Coleção de xadrez
 
 ![Peão, torre e dama em 3D na vista de perfil](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/3d/xadrez.png)
 
-Execute `python exemplo_xadrez.py` para comparar as peças de perfil, de cima ou em vista elevada. Ative **Malha** para ver as arestas de cada modelo.
+Execute `python -m exemplos.cenas.exemplo_xadrez` para comparar as peças de perfil, de cima ou em vista elevada. Ative **Malha** para ver as arestas de cada modelo.
 
 ### Órbita
 
 ![Três anéis em 3D mostram a ocupação dos volumes Projetos, Mídia e Backups](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/3d/orbita.png)
 
-Execute `python exemplo_orbita.py` para comparar dois períodos simulados.
+Execute `python -m exemplos.cenas.exemplo_orbita` para comparar dois períodos simulados.
 Alterne **Período** para atualizar anéis, barras e saldo. Em **Página**,
 abra **Arcos** para comparar os percentuais do anel externo ao interno
 (Projetos, Mídia e Backups) ou **Volumes** para consultar os valores em GB.
@@ -1032,7 +1059,7 @@ barra.position = (1, 1.5, 0)  # mantém a base em Y = 0
   cria uma fatia de anel sólida em XZ. Os ângulos em graus avançam de +X para +Z.
   Use `0 < inner < outer`, altura positiva, abertura até 360° e ao menos três segmentos.
   Para desenhar um quarto de anel, use `cena.add(Mesh.sector(sweep=90), color="#61eddb")`.
-  Em `python exemplo_orbita.py`, avance até **Distribuição** e alterne o período.
+  Em `python -m exemplos.cenas.exemplo_orbita`, avance até **Distribuição** e alterne o período.
   Cada fatia representa a participação no total usado. Três espaços de 3° separam as fatias.
 - `Mesh.torus(radius=1, tube=.2, segments=36, sides=12)` cria um anel em XZ.
   O raio do tubo deve ser positivo e menor que o raio central.
@@ -1044,7 +1071,7 @@ barra.position = (1, 1.5, 0)  # mantém a base em Y = 0
   necessário. Use `scene.distance = None` para voltar à projeção ortográfica.
   As duas projeções ajustam a escala ao painel.
 
-Execute `python exemplo_xadrez.py` para alternar entre três vistas do peão, da torre e da dama. O botão **Malha** exibe as arestas. O exemplo usa `Grid(*componentes, columns=3, gap=16)` para distribuir colunas de igual largura, mantendo vazias as células restantes na última linha.
+Execute `python -m exemplos.cenas.exemplo_xadrez` para alternar entre três vistas do peão, da torre e da dama. O botão **Malha** exibe as arestas. O exemplo usa `Grid(*componentes, columns=3, gap=16)` para distribuir colunas de igual largura, mantendo vazias as células restantes na última linha.
 
 ```python
 from pymtiger import Grid, Mesh, Scene3D, Screen
@@ -1058,7 +1085,7 @@ Screen("Catálogo", Grid(vaso, bola)).run()
 
 `Mesh.lathe` gira o perfil ao redor de Y e fecha as bases. Informe pares (raio, altura) com alturas estritamente crescentes. O raio pode ser zero nas pontas, com ao menos um raio positivo no perfil. Use no mínimo três segmentos por volta e, na esfera, duas faixas entre os polos.
 
-Execute `python exemplo_studio.py` para configurar um controlador MIDI virtual, separar as peças e consultar a composição. Use `--backend pc` para a janela nativa ou `--backend x11` no Linux com X11.
+Execute `python -m exemplos.cenas.exemplo_studio` para configurar um controlador MIDI virtual, separar as peças e consultar a composição. Use `--backend pc` para a janela nativa ou `--backend x11` no Linux com X11.
 
 ```python
 from pymtiger import Card, Mesh, Row, Scene3D, Screen, Table
@@ -1085,13 +1112,13 @@ O cálculo em Python usa iluminação por face e ordenação pela profundidade m
 
 ## Painéis e telemetria
 
-![Estação de bombeamento com instrumentos sobre painéis em gradiente](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/preview.png)
+![Estação de bombeamento com instrumentos sobre painéis em gradiente](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/galeria/preview.png)
 
 No Windows, execute `python -c "from tools.galeria_pc import exemplos; exemplos()"`
 na raiz do repositório para recriar o painel em PNG e SVG e as três imagens 3D.
-O gerador usa os dados simulados de `app.py` e os acabamentos de `exemplo_acabamento.py`.
+O gerador usa os dados simulados de `app.py` e os acabamentos de `exemplos/graficos/exemplo_acabamento.py`.
 
-Execute `python exemplo_motor.py` e selecione **Alarme** ou **Perder sinal** para observar as mudanças no medidor e no gráfico.
+Execute `python -m exemplos.automacao.exemplo_motor` e selecione **Alarme** ou **Perder sinal** para observar as mudanças no medidor e no gráfico.
 
 ### Componentes e telemetria
 
@@ -1113,6 +1140,34 @@ board.run(queue.drain)
 
 - Cada grupo começa em nova linha. Use `pump`, `valve`, `motor` ou `pipe`. O seletor percorre opções no navegador e nas janelas nativas. Registre as ações antes de abrir a janela.
 - Use uma fila por sinal. Produtores chamam `put`. A interface chama `drain` periodicamente mesmo sem dados. A fila descarta a chegada mais antiga quando cheia e contabiliza em `dropped`. Sem fila, chame `expire()` em cada ciclo. O navegador só executa o ciclo durante consultas.
+
+### Automação industrial com tanque simulado
+
+Execute `python -m exemplos.automacao.exemplo_automacao` e mantenha a página aberta. A cada
+atualização, o simulador calcula o novo nível conforme o consumo e o estado
+da bomba B01. O `FillController` liga a bomba em 30% e a desliga em 80%.
+Entre esses limites ela mantém o estado anterior.
+
+Para testar o bloqueio, desligue **Sensor** por três segundos. A bomba para
+quando a leitura expira. Religue o sensor, aguarde uma leitura e clique em
+**Rearmar**. Para testar o alarme, ative **Simular nível alto** e depois
+desative a opção. O rearme fica disponível quando o nível cai abaixo de 87%.
+Se o nível ainda estiver acima de 30%, a bomba aguarda a próxima partida.
+
+Para usar Modbus TCP local, execute `python -m exemplos.automacao.exemplo_automacao --modbus`.
+O simulador abre uma porta dinâmica em `127.0.0.1`. O cliente lê o nível
+percentual do LT01 na unidade 1, função 04, endereço 0. Desligue **Sensor**
+e aguarde a próxima atualização. A conexão cai e a B01 para nesse ciclo.
+Religue **Sensor** para reconectar. Mesmo a 30% ou menos, a bomba só volta
+a ligar após uma leitura válida sem alarme e um clique em **Rearmar**.
+
+Ative **ID de transação incorreto** para o LT01 responder com o ID anterior.
+A B01 para na primeira resposta rejeitada. Desative a opção e aguarde
+**Rearme disponível**. Com o nível a 30% ou menos, clique em **Rearmar**
+para religar a bomba.
+
+O exemplo só simula a saída e não escreve em equipamentos. O ciclo depende
+das consultas do navegador.
 
 ### Exportar um painel em SVG
 
@@ -1228,7 +1283,7 @@ lote, o próximo desenho reavalia e envia as cópias visíveis conforme necessá
 
 ## Vidro, iluminação e materiais 3D
 
-Execute `python exemplo_efeitos.py` para abrir a janela local com os materiais
+Execute `python -m exemplos.graficos.exemplo_efeitos` para abrir a janela local com os materiais
 e a faixa de luz animada. A opção `--svg` exporta `efeitos.svg`.
 
 ```python
@@ -1315,9 +1370,9 @@ Nos botões HTML com CSS o vidro usa desfoque e o brilho permanece estático.
 Na pasta do projeto, abra os exemplos.
 
 ```powershell
-python exemplo_optica.py
-python exemplo_optica.py --vidro
-python exemplo_efeitos.py
+python -m exemplos.graficos.exemplo_optica
+python -m exemplos.graficos.exemplo_optica --vidro
+python -m exemplos.graficos.exemplo_efeitos
 ```
 
 No Windows, o desenho 2D
@@ -1367,14 +1422,14 @@ luzes pontuais, sombras duras e materiais Cook–Torrance por pixel.
   por quadro. Cada entrada e saída do vidro consome uma etapa do caminho.
   Prefira cenas pequenas e faces convexas. Esferas com escala uniforme
   usam interseção analítica. Outras malhas são trianguladas.
-- Execute `python exemplo_optica.py --web` para gerar `estudio.html` e `vidro.svg`.
-- Consulte o [código do vidro e do estúdio](https://github.com/Romero-Softwares/pymtiger/blob/main/exemplo_optica.py).
+- Execute `python -m exemplos.graficos.exemplo_optica --web` para gerar `estudio.html` e `vidro.svg`.
+- Consulte o [código do vidro e do estúdio](https://github.com/Romero-Softwares/pymtiger/blob/main/exemplos/graficos/exemplo_optica.py).
 - Para recriar as três capturas em `docs/pc` no Windows, execute `python -S -m tools.galeria_pc`.
 
 ## Análise incremental e gráficos
 
-Execute `python exemplo_analytics.py` para abrir o painel ou
-`python exemplo_analytics.py --svg` para salvar `analytics.svg`.
+Execute `python -m exemplos.dados.exemplo_analytics` para abrir o painel ou
+`python -m exemplos.dados.exemplo_analytics --svg` para salvar `analytics.svg`.
 
 ### Telemetria com análise e CSV
 
@@ -1396,8 +1451,8 @@ inclusive anomalias. Após duas leituras, `sensor.is_outlier` compara a próxima
 com a média e o desvio anteriores. Os alarmes continuam independentes.
 
 ```sh
-python exemplo_analytics.py --export temperatura.csv --svg
-python exemplo_analytics.py --csv temperatura.csv --svg
+python -m exemplos.dados.exemplo_analytics --export temperatura.csv --svg
+python -m exemplos.dados.exemplo_analytics --csv temperatura.csv --svg
 ```
 
 `write_samples(arquivo, amostras)` e `read_samples(arquivo)` processam CSV
@@ -1432,9 +1487,9 @@ bloco `with`. Os limites opcionais usam segundos Unix e incluem o início,
 excluindo o fim. Use uma conexão por thread.
 
 ```bash
-python exemplo_analytics.py --db demo.db --demo --svg
-python exemplo_analytics.py --db demo.db --source sensor-1 --start 10 --end 30 --export trecho.csv --svg
-python exemplo_analytics.py --db copia.db --csv trecho.csv
+python -m exemplos.dados.exemplo_analytics --db demo.db --demo --svg
+python -m exemplos.dados.exemplo_analytics --db demo.db --source sensor-1 --start 10 --end 30 --export trecho.csv --svg
+python -m exemplos.dados.exemplo_analytics --db copia.db --csv trecho.csv
 ```
 
 Com `--db`, a importação grava todas as origens antes da seleção do painel.
