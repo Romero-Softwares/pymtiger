@@ -1,0 +1,11 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "PyMTiger",
+  "description": "Build Windows, Linux and local browser interfaces in Python. Share SQLite workflows, simulate Modbus devices and plot live telemetry.",
+  "folders": ["docs"],
+  "excludeFiles": ["roteiro-local.md", "migracao-2.0.md"],
+  "rules": [
+    "Use pymtiger.ui for App, Page, Field and Action. Import LivePlot and DataStream from pymtiger.",
+    "Run exemplos modules from the source tree. They are separate from the installed wheel."
+  ]
+}

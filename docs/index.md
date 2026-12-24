@@ -1,5 +1,7 @@
 # Guias da PyMTiger
 
+[English quickstart](english.md) · [Medições de desempenho](benchmarks.md) · [Índice para assistentes de IA](../llms.txt)
+
 Comece pelo [primeiro aplicativo](../README.md#instalação-e-primeiro-aplicativo). Para os exemplos, abra o terminal na raiz do código-fonte.
 
 | Quero experimentar | Guia | Primeiro comando |

@@ -1,6 +1,7 @@
 include backend.py pyproject.toml README.md LICENSE CHANGELOG.md CONTRIBUTING.md
 include app.py exemplos/**/*.py exemplos/README.md
 include docs/*.md
+include llms.txt context7.json
 include docs/bancada*.png docs/b7.csv docs/b8*.csv
 include docs/janela.png docs/icones.svg
 include docs/icones-bordas.png docs/icones-3d.png

@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## v3.1.6
+
+- Guia em inglês com exemplos de interface e telemetria, links no README e novos termos de busca nos metadados do pacote.
+- Índice `llms.txt` e configuração do Context7 incluídos na distribuição de código-fonte.
+- [Benchmark de telemetria](https://github.com/Romero-Softwares/pymtiger/blob/v3.1.6/docs/benchmarks.md) reproduzível sem bibliotecas adicionais.
+
 ## v3.1.5
 
 - O README exibe o Estúdio de Materiais, a Sala ao Entardecer e a Joia de Ouro e Cristal. A [galeria 3D](https://github.com/Romero-Softwares/pymtiger/blob/v3.1.5/docs/motor_3d.md) reúne oito imagens com comandos para abrir as cenas.

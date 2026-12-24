@@ -1,0 +1,23 @@
+# PyMTiger
+
+> Python 3.10+ library for desktop and local web applications, industrial telemetry, real-time plotting and 3D scenes. The base package uses the Python standard library.
+
+Install with `python -m pip install pymtiger`. The links below follow the main branch. For a specific release, consult docs/api.md in the matching Git tag.
+
+## Start here
+
+- [English quickstart](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/english.md): Runnable UI and telemetry examples.
+- [API reference](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/api.md): Public signatures by module.
+- [Portuguese guide index](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/index.md): Tasks and demo commands.
+
+## Implementation guides in Portuguese
+
+- [Desktop and web UI](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/interfaces.md)
+- [SQLite business applications](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/erp_sqlite.md)
+- [Modbus simulation and alarms](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/automacao_modbus.md)
+- [Data streams and charts](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/dados.md)
+- [3D gallery](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/motor_3d.md)
+
+## Optional
+
+- [Telemetry benchmark](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/benchmarks.md): English methodology and local measurements.
