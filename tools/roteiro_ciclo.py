@@ -1,4 +1,4 @@
-"""Fila persistente da seção de execução contínua. O PowerShell mantém run.lock."""
+"""Fila persistente da seção de execução contínua. roteiro_local mantém run.lock."""
 import json
 from datetime import datetime, timedelta
 from pathlib import Path

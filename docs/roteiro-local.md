@@ -1,7 +1,11 @@
 # Retomada local do PyMTiger
 
-A tarefa do Windows `PyMTiger-Roteiro` chama `tools/roteiro-local.ps1`
-de hora em hora enquanto o usuário estiver conectado. Ela usa o Codex
+Configure a tarefa do Windows `PyMTiger-Roteiro` com o programa
+`.venv\Scripts\pythonw.exe`, argumentos `-X utf8 -m tools.roteiro_local`
+e a raiz do projeto como diretório inicial. Use caminhos completos no
+agendador. Atualize também tarefas existentes. Para selecionar o executável
+do Codex manualmente, defina `CODEX_EXE` com o caminho de `codex.exe`.
+A tarefa pode rodar de hora em hora enquanto o usuário estiver conectado. Ela usa o Codex
 do aplicativo instalado pelo Windows, com a autenticação do próprio usuário.
 O computador precisa estar ligado e ter conexão. A tarefa aceita início
 atrasado e ignora disparos durante uma execução. O limite de duração
@@ -41,7 +45,7 @@ estado atual é o Markdown. A fila e a pausa do agendador ficam preservadas.
 
 ## Uma passagem pelo roteiro
 
-O PowerShell mantém a trava `run.lock` e chama `tools/roteiro_ciclo.py`
+O módulo `tools.roteiro_local` mantém a trava `run.lock` e chama `tools/roteiro_ciclo.py`
 com o Python da `.venv`. No primeiro disparo, o executor registra em
 `.test-env/roteiro/ciclo.json` as caixas abertas da seção “Execução
 contínua 1.7 a 3.0”, na ordem do arquivo. Cada questão tem uma chave
@@ -92,14 +96,14 @@ O registro da tarefa pertence a este computador.
 
 Para reconectar o terminal a uma execução existente, use na raiz do projeto
 
-```powershell
-powershell.exe -NoProfile -File tools/roteiro-terminal.ps1 -SomenteMonitor
+```text
+python -m tools.roteiro_terminal --somente-monitor
 ```
 
 O monitor mostra as últimas 40 linhas e acompanha novas linhas e rodadas
 a cada meio segundo. Ele preserva o marcador `pausa` e, se o executor
 estiver parado, aguarda novos logs. Ctrl+C fecha apenas o monitor.
-Para uma consulta única, use `-UmaVez` no lugar de `-SomenteMonitor`.
+Para uma consulta única, use `--uma-vez` no lugar de `--somente-monitor`.
 
 Sem essas opções, o comando remove o marcador `pausa` e inicia
-`tools/roteiro-local.ps1` em segundo plano se não houver um executor ativo.
+`tools.roteiro_local` em segundo plano se não houver um executor ativo.
