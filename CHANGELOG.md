@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## v3.1.5
+
+- O README exibe o Estúdio de Materiais, a Sala ao Entardecer e a Joia de Ouro e Cristal. A [galeria 3D](https://github.com/Romero-Softwares/pymtiger/blob/v3.1.5/docs/motor_3d.md) reúne oito imagens com comandos para abrir as cenas.
+- O pacote de código-fonte inclui as duas imagens de ícones usadas pelo guia de gráficos, ausentes na v3.1.4. Esta é a primeira versão com a galeria restaurada no PyPI.
+
 ## v3.1.4
 
 - O README volta a exibir o Estúdio de Materiais, a Sala ao Entardecer e a Joia de Ouro e Cristal.
