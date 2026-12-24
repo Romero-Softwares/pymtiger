@@ -1,4 +1,4 @@
-# API 3.1.3
+# API 3.1.4
 
 Para converter tabelas CSV de `LivePlot` e cenas do Studio 3D para a
 versão 2 dos esquemas e voltar aos formatos 1.x, consulte o

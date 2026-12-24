@@ -2,6 +2,19 @@
 
 [Todos os guias](index.md) · Execute os exemplos na raiz do repositório.
 
+## Estúdio de materiais
+
+![Esferas de metal e vidro sobre um piso refletivo](pc/estudio.png)
+
+Execute `python -m exemplos.graficos.exemplo_optica`. Arraste para girar a cena, use a roda do mouse para aproximar e pressione espaço para pausar a luz.
+
+| Materiais e luz | Vidro líquido |
+| --- | --- |
+| ![Vidro fosco, prata e anel metálico](pc/materiais.png) | ![Refração nas bordas de um painel de vidro](pc/vidro.png) |
+| `python -m exemplos.graficos.exemplo_efeitos` | `python -m exemplos.graficos.exemplo_optica --vidro` |
+
+Veja como configurar [materiais, iluminação e reflexos](graficos.md#cena-3d-interativa-no-pc-e-na-web).
+
 ## Studio 3D
 
 Em uma instalação do Python com suporte gráfico, execute `python -m pymtiger.studio3d`.
@@ -36,24 +49,28 @@ e a perda de energia nas colisões, sem rotação ou efeito lateral.
 
 ## Telas e modelos 3D
 
-Explore as cenas com `python -m exemplos.graficos.exemplo_sala` e `python -m exemplos.graficos.exemplo_joia`.
+| Sala ao entardecer | Maré · Ouro e cristal |
+| --- | --- |
+| ![Sala ao entardecer](3d/sala.png) | ![Joia de ouro e cristal](3d/joia.png) |
+| `python -m exemplos.graficos.exemplo_sala` | `python -m exemplos.graficos.exemplo_joia` |
+
 A prévia adaptativa mantém sombras e o primeiro reflexo durante a interação.
 
 ## Controlador MIDI
 
-![Controlador MIDI Pulse 16 modelado em 3D na PyMTiger](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v3.1.1/docs/3d/studio.png)
+![Controlador MIDI Pulse 16 modelado em 3D na PyMTiger](3d/studio.png)
 
 Execute `python -m exemplos.cenas.exemplo_studio` para girar o controlador, separar as peças e trocar a paleta.
 
 ## Coleção de xadrez
 
-![Peão, torre e dama em 3D na vista de perfil](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v3.1.1/docs/3d/xadrez.png)
+![Peão, torre e dama em 3D na vista de perfil](3d/xadrez.png)
 
 Execute `python -m exemplos.cenas.exemplo_xadrez` para comparar as peças de perfil, de cima ou em vista elevada. Ative **Malha** para ver as arestas de cada modelo.
 
 ## Órbita
 
-![Três anéis em 3D mostram a ocupação dos volumes Projetos, Mídia e Backups](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v3.1.1/docs/3d/orbita.png)
+![Três anéis em 3D mostram a ocupação dos volumes Projetos, Mídia e Backups](3d/orbita.png)
 
 Execute `python -m exemplos.cenas.exemplo_orbita` para comparar dois períodos simulados.
 Alterne **Período** para atualizar anéis, barras e saldo. Em **Página**,

@@ -11,6 +11,12 @@ Comece pelo [primeiro aplicativo](../README.md#instalação-e-primeiro-aplicativ
 | Desenhar painéis com luz e materiais | [Gráficos e ícones](graficos.md) | `python -m exemplos.graficos.exemplo_efeitos` |
 | Explorar uma cena interativa | [Motor 3D](motor_3d.md) | `python -m exemplos.cenas.exemplo_orbita` |
 
+## Cenas 3D
+
+[![Estúdio de materiais com vidro e metal](pc/estudio.png)](motor_3d.md)
+
+[Explorar a galeria 3D](motor_3d.md) · [Configurar materiais e luz](graficos.md#materiais-e-luz)
+
 ## Referências
 
 - [API](api.md) e [catálogo de exemplos](../exemplos/README.md)

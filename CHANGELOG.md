@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## v3.1.4
+
+- O README volta a exibir o Estúdio de Materiais, a Sala ao Entardecer e a Joia de Ouro e Cristal.
+- A [galeria 3D](https://github.com/Romero-Softwares/pymtiger/blob/v3.1.4/docs/motor_3d.md) reúne oito imagens e os comandos para executar as cenas. Os guias de gráficos e 3D agora usam caminhos relativos para as imagens.
+
 ## v3.1.3
 
 - Os dois scripts PowerShell de automação local foram substituídos por módulos Python. Quem usa a tarefa agendada do Windows deve [atualizar o executor](https://github.com/Romero-Softwares/pymtiger/blob/v3.1.3/docs/roteiro-local.md).

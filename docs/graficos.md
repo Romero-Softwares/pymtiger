@@ -62,7 +62,7 @@ d.show_pc("Materiais e luz")
 Execute `python -m exemplos.graficos.exemplo_efeitos` para incluir o anel 3D e seu reflexo.
 Veja o [código do painel completo](https://github.com/Romero-Softwares/pymtiger/blob/v3.1.1/exemplos/graficos/exemplo_efeitos.py).
 
-![Vidro fosco, prata, luz vermelha e um anel 3D em laranja metálico](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v3.1.1/docs/pc/materiais.png)
+![Vidro fosco, prata, luz vermelha e um anel 3D em laranja metálico](pc/materiais.png)
 
 Execute `python -m exemplos.graficos.exemplo_efeitos` para ver os efeitos em movimento.
 
@@ -72,7 +72,7 @@ Continue com [vidro líquido](#vidro-líquido-e-brilho-interativo) e
 ## Bordas personalizadas
 
 Execute `python -m exemplos.graficos.exemplo_bordas` para gerar a galeria `docs/galeria/bordas.svg`.
-Veja os [135 ícones com os 15 estilos de borda](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v3.1.1/docs/icones-bordas.png).
+Veja os [135 ícones com os 15 estilos de borda](icones-bordas.png).
 
 ```python
 from pymtiger import Border, Button, Card, Panel, Screen
@@ -159,7 +159,7 @@ painel.icon(72, 8, Icon3D("home"), "#3584e4", 48)
 
 O relevo é vetorial, com luz e sombra simuladas. Use cores `#RRGGBB`.
 Na web, os tons derivados da cor do texto usam CSS `color-mix()`.
-Veja a [galeria 3D](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v3.1.1/docs/icones-3d.png) ou gere o SVG com
+Veja a [galeria 3D](icones-3d.png) ou gere o SVG com
 `python -m exemplos.graficos.exemplo_icones_3d`.
 
 ### Catálogo e imagens locais
@@ -285,7 +285,7 @@ e chão (`sky` e `ground`) e a orientação de cada face.
 
 ### Vidro líquido e brilho interativo
 
-![Linhas diagonais refratadas nas bordas de um painel translúcido sobre degradê do amarelo ao vermelho](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v3.1.1/docs/pc/vidro.png)
+![Linhas diagonais refratadas nas bordas de um painel translúcido sobre degradê do amarelo ao vermelho](pc/vidro.png)
 
 Mova o ponteiro sobre o painel para deslocar o brilho. Troque `strength=28`
 por `strength=8` para comparar a curvatura das linhas nas bordas.
@@ -329,7 +329,7 @@ animações do sistema estão habilitadas.
 
 ### Cena 3D interativa no PC e na web
 
-![Duas luzes iluminam uma esfera metálica e outra de vidro que refrata um bloco vermelho sobre piso refletivo](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v3.1.1/docs/pc/estudio.png)
+![Duas luzes iluminam uma esfera metálica e outra de vidro que refrata um bloco vermelho sobre piso refletivo](pc/estudio.png)
 
 Observe o reflexo da esfera de vidro no metal à esquerda. À direita, o
 bloco vermelho aparece ampliado pelo vidro. Para comparar a cena com a
