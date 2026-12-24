@@ -1,6 +1,6 @@
 # Histórico de versões
 
-## Em desenvolvimento
+## v3.1.2
 
 - Guias por assunto e três demonstrações no README.
 - [Simulação de estoque compartilhado e telemetria](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/galeria/fluxos.gif).
