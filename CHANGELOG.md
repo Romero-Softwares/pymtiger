@@ -1,0 +1,29 @@
+# Histórico de versões
+
+## Em desenvolvimento
+
+- Guias por assunto e três demonstrações no README.
+- [Simulação de estoque compartilhado e telemetria](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/galeria/fluxos.gif).
+- Preparação de rascunhos de release a partir deste histórico.
+
+## v3.1.1
+
+- Distribuição sob Apache License 2.0. O wheel e o pacote de fontes incluem a licença e o identificador SPDX `Apache-2.0`.
+- A API da versão 3.1.0 foi mantida.
+
+[Release v3.1.1](https://github.com/Romero-Softwares/pymtiger/releases/tag/v3.1.1)
+
+## v3.1.0
+
+- Tabelas com ações por registro e cadastros com pesquisa, edição e exclusão confirmada.
+- Transações SQLite e detecção de conflitos entre edições simultâneas.
+- Gestão integrada e Central de Chamados para desktop e web. A ação de atualizar consulta o banco compartilhado.
+
+[Release v3.1.0](https://github.com/Romero-Softwares/pymtiger/releases/tag/v3.1.0)
+
+## v3.0.0
+
+- Interfaces Python, visualização de sinais em tempo real e supervisão de processos.
+- Simulação de tanque para experimentar o controle da bomba e os alarmes sem equipamento físico.
+
+[Release v3.0.0](https://github.com/Romero-Softwares/pymtiger/releases/tag/v3.0.0)

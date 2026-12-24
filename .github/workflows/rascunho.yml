@@ -1,0 +1,42 @@
+name: Preparar rascunho de release
+"on":
+  push:
+    tags: ["v*.*.*"]
+permissions:
+  contents: write
+jobs:
+  rascunho:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Conferir versão e extrair notas
+        run: |
+          python - <<'PY'
+          import os, tomllib
+          from pathlib import Path
+
+          tag = os.environ["GITHUB_REF_NAME"]
+          project = tomllib.loads(Path("pyproject.toml").read_text("utf-8"))["project"]
+          if tag != "v" + project["version"]:
+              raise SystemExit("A tag não corresponde ao pyproject.toml")
+          log = Path("CHANGELOG.md").read_text("utf-8")
+          heading = f"\n## {tag}\n"
+          if log.count(heading) != 1:
+              raise SystemExit(f"Inclua uma única seção ## {tag} no CHANGELOG.md")
+          notes = log.split(heading)[1].split("\n## ", 1)[0].strip()
+          if not notes:
+              raise SystemExit("Notas vazias")
+          Path("notas.md").write_text(notes + "\n", encoding="utf-8")
+          PY
+      - name: Criar somente um rascunho para revisão
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft \
+            --title "PyMTiger $GITHUB_REF_NAME" --notes-file notas.md

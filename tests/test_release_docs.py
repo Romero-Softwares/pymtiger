@@ -21,7 +21,15 @@ class ReleaseDocsTests(unittest.TestCase):
             link = url[0] or url[1]
             self.assertTrue(link.startswith(("https://", "#")), link)
             if "Romero-Softwares/pymtiger/" in link:
-                self.assertIn(f"/v{version}/", link + "/", link)
+                docs = "https://github.com/Romero-Softwares/pymtiger/blob/main/"
+                if link == "https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/galeria/fluxos.gif":
+                    self.assertTrue((root / "docs/galeria/fluxos.gif").is_file())
+                elif link.startswith(docs):
+                    path = link.removeprefix(docs)
+                    self.assertRegex(path, r"^(docs/[a-z_0-9]+|CHANGELOG|CONTRIBUTING)\.md$")
+                    self.assertTrue((root / path).is_file(), link)
+                else:
+                    self.assertIn(f"/v{version}/", link + "/", link)
         for obj in (pymtiger.SampleArchive, pymtiger.LivePlot.envelope):
             self.assertIn(f"`{obj.__name__}{signature(obj)}`", api)
 

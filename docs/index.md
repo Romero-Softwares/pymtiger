@@ -1,0 +1,20 @@
+# Guias da PyMTiger
+
+Comece pelo [primeiro aplicativo](../README.md#instalação-e-primeiro-aplicativo). Para os exemplos, abra o terminal na raiz do código-fonte.
+
+| Quero experimentar | Guia | Primeiro comando |
+| --- | --- | --- |
+| Vender na web e conferir o saldo no desktop | [ERP, CRM e SQLite](erp_sqlite.md) | `python -m exemplos.interface.exemplo_gestao` |
+| Testar a perda de sinal de um sensor | [Automação e Modbus](automacao_modbus.md) | `python -m exemplos.automacao.exemplo_automacao --modbus` |
+| Inspecionar duas curvas no mesmo intervalo | [Sinais, FFT e histórico](dados.md) | `python -m exemplos.dados.exemplo_sinais` |
+| Criar telas, temas e sessões | [Interfaces](interfaces.md) | `python -m exemplos.interface.exemplo_universal` |
+| Desenhar painéis com luz e materiais | [Gráficos e ícones](graficos.md) | `python -m exemplos.graficos.exemplo_efeitos` |
+| Explorar uma cena interativa | [Motor 3D](motor_3d.md) | `python -m exemplos.cenas.exemplo_orbita` |
+
+## Referências
+
+- [API](api.md) e [catálogo de exemplos](../exemplos/README.md)
+- [Bancada de medições](bancada.md) e [captura contínua](captura-continua.md)
+- [Studio 3D](studio3d.md)
+- [Integrações da série 1.x](v1.md) e [migração para 2.0](migracao-2.0.md)
+- [Histórico de versões](../CHANGELOG.md) e [como contribuir](../CONTRIBUTING.md)
