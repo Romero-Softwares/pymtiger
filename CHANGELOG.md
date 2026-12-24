@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## Alterações ainda sem versão
+
+- Os dois scripts PowerShell de automação local foram substituídos por módulos Python. Quem usa a tarefa agendada do Windows deve [atualizar o executor](docs/roteiro-local.md).
+
 ## v3.1.2
 
 - Guias por assunto e três demonstrações no README.
