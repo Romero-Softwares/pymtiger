@@ -1,0 +1,3 @@
+# Automacao local do Windows, fora da distribuicao da biblioteca.
+tools/roteiro-local.ps1 linguist-detectable=false
+tools/roteiro-terminal.ps1 linguist-detectable=false
