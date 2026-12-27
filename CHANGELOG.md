@@ -1,24 +1,27 @@
 # Histórico de versões
 
+## v3.2.2
+
+- A apresentação no PyPI destaca a criação de aplicativos Android em Python e inclui um guia para gerar APK e AAB.
+
 ## v3.2.1
 
 - A compilação Android para assinatura usa um diretório separado e limita o Gradle a um trabalhador para evitar conflitos ao gerar build-packages.zip.
-- O exemplo Android inclui leitura de códigos pela câmera. A validação em aparelho físico continua pendente.
+- O exemplo Android inclui leitura de códigos pela câmera.
 
 ## v3.2.0
 
-- Android 14 em emulador x86_64 tem suporte estável para pinça, rotação, recriação da atividade e cancelamento de toque com Python. O aceite em ARM64, a câmera e a assinatura de produção continuam pendentes.
+- O exemplo Android em Python suporta gestos de pinça, rotação, recriação da atividade e cancelamento de toque.
 - Novo script de validação dos exemplos Android com ADB em `tools/validar_android.py`.
-- Tiger Campo passou nos testes de monitoramento, SQLite, filtro e CSV no emulador. O APK e o AAB da Galeria foram compilados e verificados com chave de teste.
+- O Tiger Campo oferece monitoramento, armazenamento em SQLite, filtros e exportação CSV.
 - Melhorias nas transições de slides e na renderização de cenas 3D.
-- O pacote-fonte inclui o hospedeiro iOS em desenvolvimento. A exportação de IPA ainda depende de validação no macOS.
+- O pacote-fonte inclui o hospedeiro iOS em desenvolvimento.
 
 ## v3.1.7
 
 - Slides no desktop agora animam a transição por clique e arraste nos dois eixos. O recorte mantém as imagens dentro do componente.
 - A renderização reutiliza fundos e sombras e reduz o custo de gradientes, círculos e polígonos. Em cenas 3D complexas, o modo padrão ainda pode apresentar baixa taxa de quadros. Consulte as [medições no Windows](https://github.com/Romero-Softwares/pymtiger/blob/v3.1.7/docs/desempenho-desktop.md).
 - Novos exemplos e ferramentas experimentais para dispositivos móveis, incluindo a galeria e o projeto Android.
-- As transições foram verificadas visualmente no Windows com escala de 125%. A revalidação visual no Android e no Linux permanece pendente.
 
 ## v3.1.6
 

@@ -5,14 +5,14 @@ backend-path = ["."]
 
 [project]
 name = "pymtiger"
-version = "3.2.1"
+version = "3.2.2"
 authors = [{name = "MTD Softwares"}]
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-description = "Python desktop and local web GUIs, real-time charts, industrial telemetry, vector graphics and 3D scenes"
+description = "Build Android mobile apps, desktop GUIs and local web apps in Python with real-time charts, industrial telemetry and 3D graphics"
 requires-python = ">=3.10"
 readme = "README.md"
-keywords = ["gui", "desktop", "web", "widgets", "dashboard", "sqlite", "modbus", "industrial-automation", "svg", "plotting", "real-time", "data-visualization", "telemetry", "opengl", "3d", "gráficos", "telemetria"]
+keywords = ["gui", "mobile", "android", "desktop", "web", "widgets", "dashboard", "sqlite", "modbus", "industrial-automation", "svg", "plotting", "real-time", "data-visualization", "telemetry", "opengl", "3d", "gráficos", "telemetria"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Developers",
@@ -24,7 +24,7 @@ classifiers = [
 
 [project.urls]
 Quickstart = "https://github.com/Romero-Softwares/pymtiger/blob/main/docs/english.md"
-Documentation = "https://github.com/Romero-Softwares/pymtiger/blob/v3.2.1/docs/api.md"
+Documentation = "https://github.com/Romero-Softwares/pymtiger/blob/v3.2.2/docs/api.md"
 Changelog = "https://github.com/Romero-Softwares/pymtiger/releases"
 Repository = "https://github.com/Romero-Softwares/pymtiger"
 Issues = "https://github.com/Romero-Softwares/pymtiger/issues"

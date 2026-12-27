@@ -1,4 +1,4 @@
-# PyMTiger for Python desktop apps, local web dashboards and telemetry
+# PyMTiger for Android mobile apps, desktop GUIs and local web dashboards in Python
 
 [Português](index.md) · [API reference](api.md) · [Performance measurements](benchmarks.md)
 

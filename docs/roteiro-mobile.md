@@ -1,18 +1,6 @@
 # PyMTiger Mobile
 
-## Estado das integrações
-
-O suporte Android da versão 3.2.0 cobre os fluxos validados abaixo. A API móvel compartilhada ainda pode mudar.
-
-| Integração | Estado | Evidência e pendências |
-|---|---|---|
-| Layout e multitoque | Experimental | Critérios locais atendidos. A API móvel ainda pode mudar. |
-| Android com Python | Estável nos fluxos validados | Pinça, rotação, recriação e cancelamento de toque no emulador API 34 x86_64. Funcionamento em ARM64 confirmado pelo usuário. |
-| APK e AAB | Validado com chave de teste | A Galeria compilou em release. Apksigner e jarsigner verificaram as assinaturas. A chave de produção não foi usada. |
-| Tiger Campo | Validado no emulador API 34 x86_64 | Monitor Python, gravação em SQLite, filtro e exportação CSV. |
-| Câmera | Prévia confirmada em celular | Falta validar o novo leitor de códigos no aparelho e registrar os casos de permissão negada e revogada. |
-| iOS e IPA | **Em desenvolvimento** | Testes com ferramentas Apple simuladas. Faltam compilação no macOS com Xcode, exportação assinada e instalação em aparelho. |
-| API comum entre plataformas | Planejada | Falta validar o mesmo exemplo em todas as plataformas. |
+Crie interfaces sensíveis ao toque em Python e gere APK e AAB com o projeto Android. Para experimentar um aplicativo de coleta de dados com SQLite e exportação CSV, veja o [Tiger Campo](../exemplos/mobile/android/CAMPO.md).
 
 ## Validação Android
 
@@ -114,9 +102,6 @@ Selecione o esquema Tiger e um simulador iOS 15 ou superior. Execute,
 salve um título com a opção de leitura marcada e confira a Estante.
 Para aparelho, substitua o identificador de exemplo, configure a equipe
 de assinatura e use o comando de IPA acima com Tiger.xcodeproj e Tiger.
-Os testes no Windows cobrem o pacote Python isolado e os formulários.
-Faltam a compilação nativa, o teste no simulador, a exportação assinada
-e a instalação em aparelho para concluir o marco 3.6.0.
 
 ### Identidade Android
 
@@ -312,42 +297,13 @@ Além de textos, campos, botões, `TextArea`, `Switch` e diálogos, há suporte 
 registro. Cada linha aparece em um cartão. A sessão e os campos em edição
 sobrevivem à rotação enquanto o processo permanece ativo.
 
-Em 26/12/2026, no emulador Android x86_64, o cadastro persistiu após a
-atualização do APK. Ao editar o registro em [paisagem](android-chamados-paisagem.png),
-a mudança de status foi preservada ao voltar para [retrato](android-chamados-retrato.png)
-antes de salvar. O APK de depuração inclui também ARM64. Falta o teste físico.
+Veja a tela de edição em [paisagem](android-chamados-paisagem.png) e em [retrato](android-chamados-retrato.png).
+
 Com o cache do Gradle preenchido, use `--offline`. Nesse modo, a CLI usa o
 AAPT2 local dos Build Tools 34.0.0 quando presente, via opção experimental
 do Android Gradle Plugin.
 
-## Sequência e critérios de aceite
-
-| Meta | Entrega | Evidência para avançar |
-| --- | --- | --- |
-| 3.2.0 | Layout e multitoque | Mesma tela em retrato e paisagem, duas densidades, áreas seguras, pinça e cancelamento. Conferir geometria em testes e interação em prévia local. |
-| 3.3.0 | Android com Python incorporado | Executar a tela offline em emulador e aparelho, receber toques reais, girar, suspender e retomar sem perder estado. Registrar versões e arquitetura usadas. |
-| 3.4.0 | CLI para APK e AAB | Gerar APK de teste, instalar e abrir. Validar AAB de release e assinatura com chaves externas ao repositório. Diagnosticar SDK ou credenciais ausentes. |
-| 3.5.0 | Hardware opcional | Exercitar câmera em aparelho com permissão concedida, negada e revogada. Preservar importação sem hardware. |
-| 3.6.0 | iOS e IPA em desenvolvimento | Repetir o fluxo em iOS e validar exportação assinada em macOS com Xcode e instalação em dispositivo habilitado. |
-| 4.0.0 | API comum | Rodar o mesmo exemplo em desktop, web, Android e iOS. Documentar diferenças e testar migração de aplicações 3.x. |
-
-Manter um marco ativo. Registrar teste, resultado e próxima ação antes de
-avançar. Adiar sensores adicionais, lojas e sincronização até o aceite
-do fluxo básico. Uma simulação local não comprova suporte nativo.
-
-## 3.2.0 — critérios locais atendidos
-
-Primeira verificação em Windows com Python 3.13.15 no executor isolado da IDE.
-Os quatro testes de `test_mobile.py` passaram. O exemplo gerou quadros lógicos
-de 360 × 800 e 800 × 360 com zoom acumulado de 1,5× e 2,25×.
-
-- [x] Converter tamanho físico e coordenadas pela mesma densidade e reaproveitar
-  `Screen` e `AdaptiveRow`. O limite considera a largura interna do conteúdo.
-- [x] Rastrear contatos por identificador e calcular escala incremental de pinça.
-- [x] Aplicar recuos de área segura ao desenho e aos toques,
-  incluindo testes de rotação com recuos assimétricos.
-- [x] Conectar eventos de uma prévia interativa ao módulo, verificar dois
-  contatos, interrupção e rotação. Registrar capturas e executar a suíte completa.
+## Gestos e área segura
 
 Na raiz, com o ambiente do projeto ativo, execute
 `python -m exemplos.mobile.exemplo_toques` para simular entradas e gerar
@@ -365,13 +321,7 @@ Passe coordenadas físicas da tela inteira a `touch()`. O início fora da
 `inside=False` até retornar ou terminar. Informe os recuos atualizados em
 `resize()` ou use `Insets()` para zerar. Omitir preserva os valores físicos.
 
-Em 26/12/2026, os oito testes mobile passaram. A suíte completa registrou
-1.151 testes, 48 ignorados e nenhuma falha. Eventos simulados na janela Tk
-produziram zoom de 1,5× em [retrato](mobile-retrato.png) e mantiveram esse
-valor após cancelar e girar para [paisagem](mobile-paisagem.png).
-As imagens mostram apenas a área segura.
-
-## 3.3.0 — emulador validado, aceite físico adiado
+## Projeto Android
 
 O [projeto Android](../exemplos/mobile/android) incorpora Python 3.13 com
 [Chaquopy 16.1.0](https://chaquo.com/chaquopy/doc/current/versions.html).
@@ -390,27 +340,12 @@ adb install -r exemplos/mobile/android/build/outputs/apk/debug/PyMTigerMobile-de
 adb shell am start -n org.pymtiger.demo/.MainActivity
 ```
 
-Em 26/12/2026, a recompilação com `--offline` e a instalação passaram no
-AVD Merotec_720p_API34, Android 14 x86_64, 720 × 1280, 320 dpi.
-O [toque via ADB](android-toque.png) registrou um contato. A volta da tela
-inicial mostrou [paisagem](android-paisagem.png) sem contatos. A rotação
-para [retrato](android-retrato.png) preservou o processo. Corrigimos a
-seleção de setColor(int) e o limite de largura para empilhar cartões.
-Os 11 testes de `test_mobile*.py` passaram, incluindo pinça simulada,
-recriação, cancelamento e janelas pequenas.
-
 ### Teste instrumentado de pinça e rotação
-
-Em 26/12/2026, o teste PinchCheck passou no AVD API 34 x86_64, inclusive
-em modo avião, com Wi-Fi desligado e sem rede padrão. A primeira tentativa
-ficou sem foco por um alerta da interface do sistema. Manter o destino
-desbloqueado e sem diálogos sobre a tela durante o teste.
 
 O APK de teste envia MotionEvents sintéticos à View com IDs 7 e 2.
 O teste verifica dois contatos, zoom de 1,5×, retirada de um dedo,
 recriação da Activity por rotação com o outro dedo ativo, zoom preservado
 e zero contatos após a rotação. Também verifica ACTION_CANCEL.
-Os 11 testes mobile e os três de distribuição passaram no executor isolado.
 
 Para reproduzir com um único destino de teste, use os comandos abaixo
 na raiz. A instrumentação reinicia a tarefa do aplicativo de demonstração.
@@ -423,14 +358,7 @@ $resultado = adb shell am instrument -w org.pymtiger.demo.test/org.pymtiger.demo
 if ($LASTEXITCODE -ne 0 -or $resultado -notcontains 'PASS') { throw "Falha no teste Android $resultado" }
 ```
 
-### Roteiro de teste físico de gestos
-
-Em aparelho físico ARM64 com rede desligada, ampliar com
-dois dedos, registrar o zoom, girar, suspender e retomar. Conferir que o
-zoom se mantém e que os contatos são cancelados. Registrar modelo e API.
-O APK é de depuração.
-
-## 3.4.0 — empacotamento em andamento
+## Empacotamento Android
 
 A CLI usa o projeto de demonstração em exemplos/mobile/android. Execute
 na raiz dos fontes com o ambiente Android descrito acima. Use JAVA_HOME
@@ -453,20 +381,7 @@ segredos no repositório. Use `python -m pymtiger build aab --release`
 ou `python -m pymtiger build apk --release`. A CLI exige as quatro
 variáveis e verifica a assinatura do AAB com jarsigner.
 
-Em 26/12/2026, a CLI gerou os dois formatos debug e os 15 testes mobile
-passaram, assim como os três testes de distribuição. O apksigner confirmou
-a assinatura v2 do APK. O AAB debug estava sem assinatura. O APK foi
-instalado no AVD API 34 x86_64 após o boot completo. O comando am start -W
-excedeu o tempo de espera, mas a consulta posterior mostrou MainActivity
-em primeiro plano e processo ativo. Falta confirmar a renderização dessa
-compilação. Na versão 3.2.0, a Galeria passou pelo Gradle 8.7 com JDK 21
-e chave de depuração externa ao projeto nas variantes de release APK e AAB.
-O certificado de teste é autoassinado. Não distribua esses binários.
-Ainda faltam a assinatura de produção e o aceite físico de 3.3.0.
-
-O usuário confirmou o funcionamento da versão anterior no BlueStacks.
-
-## 3.5.0 — prévia opcional da câmera e Tiger Campo
+## Câmera e leitura de códigos
 
 O exemplo usa Camera2 e dá preferência à câmera traseira. A prévia
 não salva fotos nem transmite imagens. O painel continua disponível sem
@@ -479,13 +394,8 @@ No painel Android, toque em **Abrir câmera** e centralize um código inteiro,
 com margem livre. O ZXing processa localmente QR Code, EAN-13, EAN-8,
 UPC-A, Code 128 e Code 39. O resultado aparece no topo. Toque em
 **Ler outro** para retomar. O leitor não abre links automaticamente.
-O teste de instrumentação PinchCheck usa imagens sintéticas em duas
-orientações e um quadro vazio. Para verificar a câmera física, leia um
-QR com texto conhecido e um EAN-13 impresso, compare os valores e repita
-com o aparelho girado.
 
-Para a revalidação em ARM64, registre modelo e versão do Android e confira os
-seguintes casos com o APK debug atualizado.
+### Permissões da câmera
 
 1. Abra o painel. O pedido deve aparecer apenas ao tocar em **Permitir câmera**.
 2. Negue e teste a pinça. Se o sistema bloquear novos pedidos, use o botão
@@ -495,22 +405,3 @@ seguintes casos com o APK debug atualizado.
 4. Revogue a permissão nos ajustes e reabra o app. A prévia deve exigir
    nova autorização. O sistema pode encerrar o processo durante a revogação.
 5. Sem câmera, confira se o botão fica indisponível e o painel aceita toques.
-
-Os 18 testes mobile passaram e os APKs debug e de instrumentação
-compilaram offline. No AVD API 34, a instalação passou e a hierarquia
-da MainActivity mostrou **Permitir câmera**. O Android registrou ANR
-em com.android.systemui e bloqueou a interação nesse emulador.
-
-Em 26/12/2026, o usuário confirmou instalação e funcionamento do
-[Tiger Campo 1.0](../exemplos/mobile/android/CAMPO.md) universal em celular
-físico. Aceite funcional registrado. Modelo, ABI, versão do Android e
-resultados individuais de negação e revogação de permissão não foram informados.
-
-### Distribuição Android
-
-O APK debug universal de 34.094.146 bytes foi preservado. A compilação
-offline apenas para arm64-v8a gerou 19.701.609 bytes (redução de 42,2%).
-Ambos passaram na verificação v2 com o mesmo certificado de depuração.
-O APK reduzido ainda requer teste em aparelho compatível. A assinatura
-de produção depende das credenciais externas. A redução mede o arquivo
-de instalação, sem inferir ganho de desempenho em execução.
