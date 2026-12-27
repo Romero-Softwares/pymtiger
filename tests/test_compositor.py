@@ -3,12 +3,41 @@ import unittest
 from unittest.mock import patch
 
 from pymtiger import opencl_shadow as gpu
-from pymtiger.compositor import blend
+from pymtiger.compositor import _cached_cpu, blend
 from pymtiger.gradient import strip
 from pymtiger.shadow import pixels
 
 
 class CompositorTests(unittest.TestCase):
+    @patch.dict(os.environ, PYMTIGER_GPU="0")
+    def test_cpu_cache_tracks_background_source_and_geometry(self):
+        _cached_cpu.cache_clear()
+        self.addCleanup(_cached_cpu.cache_clear)
+        source = bytearray.fromhex("20000080") * (65 * 64)
+
+        def draw(background=0, opacity=255, x=0, radius=0):
+            buf = bytearray([background, 0, 0, 255]) * (64 * 64)
+            blend(buf, (64, 64), (x, 0, x+65, 64), source, (65, 64), opacity, radius)
+            return buf
+
+        first = draw()
+        first[0] = 0
+        self.assertEqual(draw()[0], 32)
+        self.assertEqual(_cached_cpu.cache_info().hits, 1)
+        self.assertEqual(draw(background=255)[0], 159)
+        self.assertEqual(draw(opacity=128)[0], 16)
+        self.assertEqual(draw(radius=8)[0], 0)
+        source[0] = 64
+        self.assertEqual(draw()[0], 64)
+        self.assertEqual(draw(x=-1)[0], 32)
+
+    @patch.dict(os.environ, PYMTIGER_GPU="0")
+    def test_large_source_bypasses_cache_even_when_clipped(self):
+        before = _cached_cpu.cache_info()
+        blend(bytearray(64*64*4), (64, 64), (0, 0, 512, 512),
+              bytes(512*512*4), (512, 512))
+        self.assertEqual(_cached_cpu.cache_info(), before)
+
     def test_order_and_global_alpha(self):
         buf = bytearray.fromhex("0000ff00")
         blend(buf, (1, 1), (0, 0, 1, 1), bytes.fromhex("80000080"), (1, 1), 128)

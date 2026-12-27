@@ -1,5 +1,6 @@
 """Composição dos efeitos no buffer BGRA do Windows."""
 from functools import lru_cache
+import os
 from itertools import accumulate
 from math import hypot, erf
 from .colors import mix
@@ -18,6 +19,13 @@ def _blur(data, width, height, radius):
                 span = slice(k, k+length*step, step)
                 sums = list(accumulate(data[span], initial=0))
                 data[span] = bytes((sums[b]-sums[a])//(b-a) for a, b in windows)
+
+
+@lru_cache(maxsize=4)
+def _glass_blur(background, width, height, radius):
+    data = bytearray(background)
+    _blur(data, width, height, radius)
+    return bytes(data)
 
 
 def _bloom(data, width, height, blur, effect):
@@ -63,6 +71,46 @@ def _palette(effect):
     return colors
 
 
+def _gradient(effect, w, h, gpu):
+    palette = _palette(effect)
+    u, v = axis(effect.angle, w, h)
+    norm = u*u+v*v
+    cx, cy = getattr(effect, "center", (.5, .5))
+    opaque = all(pixel[3] == 255 for pixel in palette)
+
+    def sample(i, j):
+        if effect.radial:
+            t = 2*hypot((i+.5)/w-cx, (j+.5)/h-cy)
+        else:
+            t = .5+((i+.5-w/2)*u+(j+.5-h/2)*v)/norm
+        return palette[min(512, max(0, round(t*512)))]
+
+    if not effect.radial and abs(u) < 1e-9:
+        return b"".join(sample(0, j) for j in range(h)), 1, opaque
+    if gpu and w*h >= 4096:
+        from .opencl_shadow import render
+        data = render(b"".join(palette), (w, h), (u, v, cx, cy, effect.radial), ramp=True)
+        if data is not None:
+            return data, w, opaque
+    if not effect.radial:
+        if not v:
+            return b"".join(sample(i, 0) for i in range(w))*h, w, opaque
+        # Preserve a ordem das operações e os empates de round do caminho escalar.
+        columns = [(i+.5-w/2)*u for i in range(w)]
+        rows = []
+        for j in range(h):
+            dy = (j+.5-h/2)*v
+            rows.append(b"".join(palette[min(512, max(0, round((.5+(dx+dy)/norm)*512)))]
+                                 for dx in columns))
+        return b"".join(rows), w, opaque
+    data = b"".join(b"".join(sample(i, j) for i in range(w)) for j in range(h))
+    return data, w, opaque
+
+
+# Oito entradas de até 4 MiB cada. Gradientes maiores são transitórios.
+_cached_gradient = lru_cache(maxsize=8)(_gradient)
+
+
 def paint(target, size, box, radius, effect, scale=1):
     tw, th = size
     x, y, right, bottom = box
@@ -79,6 +127,9 @@ def paint(target, size, box, radius, effect, scale=1):
                                 range(4*(top*tw+left), 4*((top+rows)*tw+left), 4*tw))
         if isinstance(effect, Bloom):
             _bloom(data, cols, rows, blur, effect)
+        elif pad and 4096 <= cols*rows <= 131072:
+            # Inclui a margem do vidro na chave. Até 4 MiB de entrada e saída.
+            data[:] = _glass_blur(bytes(data), cols, rows, pad)
         elif pad:
             _blur(data, cols, rows, pad)
         data[3::4] = b"\xff"*(cols*rows)
@@ -122,18 +173,15 @@ def paint(target, size, box, radius, effect, scale=1):
             return _pixel(effect.color, effect.opacity*(1+erf(d/sigma))/2)
         source = b"".join(shade(i, j) for j in range(h) for i in range(w))
     else:
-        palette = _palette(effect)
-        u, v = axis(effect.angle, w, h)
-        norm = u*u+v*v
-        cx, cy = getattr(effect, "center", (.5, .5))
-        def sample(i, j):
-            if effect.radial:
-                t = 2*hypot((i+.5)/w-cx, (j+.5)/h-cy)
-            else:
-                t = .5+((i+.5-w/2)*u+(j+.5-h/2)*v)/norm
-            return palette[min(512, max(0, round(t*512)))]
-        if not effect.radial and abs(u) < 1e-9:
-            source = b"".join(sample(0, j) for j in range(h))
-            return blend(target, size, box, source, (1, h), radius=radius)
-        source = b"".join(b"".join(sample(i, j) for i in range(w)) for j in range(h))
+        build = _cached_gradient if w*h <= 1024*1024 else _gradient
+        source, sw, opaque = build(effect, w, h, os.getenv("PYMTIGER_GPU") == "1")
+        if opaque and not radius and sw == w and len(target) == tw*th*4:
+            a, b = max(x, 0), min(right, tw)
+            count = 4*(b-a)
+            for j in range(max(y, 0), min(bottom, th)):
+                src = ((j-y)*w+a-x)*4
+                dst = (j*tw+a)*4
+                target[dst:dst+count] = source[src:src+count]
+            return
+        return blend(target, size, box, source, (sw, h), radius=radius)
     blend(target, size, box, source, (w, h), radius=radius)

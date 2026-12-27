@@ -6,6 +6,17 @@ from pymtiger.drawing import Drawing
 
 
 class RasterTests(unittest.TestCase):
+    def test_moving_ellipse_matches_clipped_reference(self):
+        size = (80, 64)
+        for x in (-3.5, 0, 21.25, 65.75, 83):
+            for y in (-2.25, 16, 44.5, 65):
+                actual = bytearray(bytes(range(256))*80)
+                expected = actual.copy()
+                args = size, x, y, 19.75, 16.25
+                raster.ellipse(actual, *args, "#15aa68")
+                raster._paint_runs(expected, raster._ellipse_runs(*args), "#15aa68")
+                self.assertEqual(actual, expected, (x, y))
+
     def test_zoom_cursor_reuses_dash_rows_at_fractional_dpi(self):
         size = (64, 420)
         raster._vertical_rows.cache_clear()

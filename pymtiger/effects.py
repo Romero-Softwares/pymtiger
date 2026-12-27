@@ -226,9 +226,11 @@ def apply(frame, x, y, w, h, effects, radius=0, fill=None, stroke=None, thicknes
             frame.add("effect", x, y, w, h, radius, e)
 
 
-def button_style(effects):
+def button_style(effects, *, cursor=None):
     """Converte os acabamentos de controles HTML para CSS."""
     images, shadows, rules = [], [], []
+    if cursor:
+        rules.append("cursor:" + cursor)
     for e in layers(effects):
         if isinstance(e, (Glow, InnerShadow)):
             inset = "inset " if isinstance(e, InnerShadow) else ""

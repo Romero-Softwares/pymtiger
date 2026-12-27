@@ -2,7 +2,7 @@
 from calendar import monthrange
 from datetime import date, timedelta
 from time import monotonic
-from .ui import ImageView, ProgressRing
+from .ui import ImageView, ProgressRing, SceneView, SlidesView
 from .ui import ColorPicker, DatePicker, ProgressBar, RadioButton, Slider, Switch, Tabs, TextArea, TreeView
 
 
@@ -91,7 +91,13 @@ def paint(view, key, field, label, x, y, w, fit):
         h = 32 * len(field.visible(collapsed))
     view.boxes[key] = x, y, w, 38 if isinstance(field, Tabs) else h
     border = view.control_border(key)
-    d.rect(x, y, w, h, t.hover if active else t.surface, min(border.corners) if border else 9,
+    radius = view.field_surface(key, x, y, w, h, border)
+    if isinstance(field, SlidesView) and not hasattr(d, "dynamic_start"):
+        # O foco muda o preenchimento e a borda, mas preserva o fundo e a sombra.
+        d.dynamic_start = len(d.commands)
+        d.static_pixels = view.static_pixels
+    fill = t.disabled if not view.enabled(key) else t.hover if active else t.surface
+    d.rect(x, y, w, h, fill, radius,
            None if border else t.accent if active else t.line, 2 if active else 1)
     if isinstance(field, ProgressRing):
         phase = 0
@@ -99,6 +105,13 @@ def paint(view, key, field, label, x, y, w, fit):
             d.animated_ring = True
             phase = (monotonic() - view.effect_start) % 1
         field.draw(d, x+w/2, y+h/2, max(1, min(field.size, w-16)), t, value, phase)
+    elif isinstance(field, SlidesView):
+        from .slide_window import paint_embedded
+        paint_embedded(view, field, x+4, y+4, w-8, h-8)
+    elif isinstance(field, SceneView) and field.interactive:
+        if not hasattr(d, "scene_start"):
+            d.scene_start = len(d.commands)
+        field.draw(d, x+4, y+4, w-8, h-8, view.scene_angles.get(id(field)))
     elif isinstance(field, ImageView):
         field.draw(d, x+4, y+4, w-8, h-8)
     elif isinstance(field, Switch):

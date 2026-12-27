@@ -261,6 +261,27 @@ class Scene3D:
         from .webgl import render
         return render(self, width, height, bounces, shadows, animate)
 
+    @staticmethod
+    def _camera_points(model, camera):
+        rotate = _rotate(model.rotation)
+        ox, oy, oz = _vector(model.position)
+        sx, sy, sz = _scale(model.scale)
+        for u, v, w in model.mesh.vertices:
+            x, y, z = rotate((u*sx, v*sy, w*sz))
+            yield camera((x+ox, y+oy, z+oz))
+
+    def _orbit(self, yaw, pitch):
+        """Mantém todos os modelos à frente da câmera durante o arraste."""
+        from copy import copy
+        view = copy(self)
+        view.yaw, view.pitch = yaw, pitch
+        if self.distance is not None:
+            camera = _rotate((pitch, yaw, 0))
+            nearest = max((z for model in self.models
+                           for _, _, z in self._camera_points(model, camera)), default=0)
+            view.distance = max(self.distance, nearest * 1.05)
+        return view
+
     def _faces(self):
         camera = _rotate((self.pitch, self.yaw, 0))
         d = self.distance
@@ -272,13 +293,7 @@ class Scene3D:
             ):
                 raise ValueError("Cor exige #RRGGBB")
             rgb = [int(model.color[i:i+2], 16) for i in (1,3,5)]
-            rotate = _rotate(model.rotation)
-            ox, oy, oz = _vector(model.position)
-            sx, sy, sz = _scale(model.scale)
-            points = []
-            for u, v, w in model.mesh.vertices:
-                x, y, z = rotate((u*sx, v*sy, w*sz))
-                points.append(camera((x+ox, y+oy, z+oz)))
+            points = list(self._camera_points(model, camera))
             if d is not None and any(z >= d for _, _, z in points):
                 raise ValueError("Afaste a câmera para incluir o modelo inteiro")
             for face in model.mesh.faces:

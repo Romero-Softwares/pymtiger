@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## v3.1.7
+
+- Slides no desktop agora animam a transição por clique e arraste nos dois eixos. O recorte mantém as imagens dentro do componente.
+- A renderização reutiliza fundos e sombras e reduz o custo de gradientes, círculos e polígonos. Em cenas 3D complexas, o modo padrão ainda pode apresentar baixa taxa de quadros. Consulte as [medições no Windows](https://github.com/Romero-Softwares/pymtiger/blob/v3.1.7/docs/desempenho-desktop.md).
+- Novos exemplos e ferramentas experimentais para dispositivos móveis, incluindo a galeria e o projeto Android.
+- As transições foram verificadas visualmente no Windows com escala de 125%. A revalidação visual no Android e no Linux permanece pendente.
+
 ## v3.1.6
 
 - Guia em inglês com exemplos de interface e telemetria, links no README e novos termos de busca nos metadados do pacote.

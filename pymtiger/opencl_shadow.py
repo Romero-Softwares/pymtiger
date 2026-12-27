@@ -7,6 +7,16 @@ from contextlib import ExitStack
 from threading import Lock
 
 _SOURCE = b"""
+__kernel void ramp(__global const uchar4 *palette, __global uchar4 *out,
+                   float u, float v, float cx, float cy, float radial) {
+    int x = get_global_id(0), y = get_global_id(1);
+    int w = get_global_size(0), h = get_global_size(1);
+    float2 p = (float2)(x+.5f, y+.5f), size = (float2)(w, h);
+    float2 axis = (float2)(u, v);
+    float t = radial > 0.f ? 2.f*length(p/size-(float2)(cx,cy))
+                     : .5f+dot(p-size*.5f,axis)/dot(axis,axis);
+    out[y*w+x] = palette[convert_int_rte(clamp(t,0.f,1.f)*512.f)];
+}
 __kernel void composite(__global const uchar4 *src, __global uchar4 *dst,
                         int sw, int sh, int width, int height,
                         int dx, int dy, int opacity, int radius) {
@@ -95,9 +105,16 @@ class _GPU:
             source = c.c_char_p(_SOURCE)
             program = self._create(resources, "ProgramWithSource", self.context, 1,
                                    c.byref(source), None)
-            _check(lib.clBuildProgram(program, 0, None, None, None, None))
+            status = lib.clBuildProgram(program, 0, None, None, None, None)
+            if status:
+                log = c.create_string_buffer(16384)
+                info = lib.clGetProgramBuildInfo
+                info.argtypes = (P, P, U, S, P, P)
+                info(program, device, 0x1183, len(log), log, None)
+                raise RuntimeError(f"OpenCL {status}: {log.value.decode(errors='replace')}")
             self.kernel = self._create(resources, "Kernel", program, b"shadow")
             self.gradient_kernel = self._create(resources, "Kernel", program, b"gradient")
+            self.ramp_kernel = self._create(resources, "Kernel", program, b"ramp")
             self.composite_kernel = self._create(resources, "Kernel", program, b"composite")
             self.resources = resources.pop_all()
 
@@ -130,6 +147,14 @@ class _GPU:
             dst = self._create(buffers, "Buffer", self.context, 2, len(data), None)
             args = [dst, I(max(1, extent - 1)), *map(I, first + last)]
             return self._run(self.gradient_kernel, (extent,), args, dst, data)
+
+    def ramp(self, palette, shape, params):
+        data = c.create_string_buffer(shape[0]*shape[1]*4)
+        with ExitStack() as buffers:
+            src = self._create(buffers, "Buffer", self.context, 36, len(palette), palette)
+            dst = self._create(buffers, "Buffer", self.context, 2, len(data), None)
+            args = [src, dst, *map(c.c_float, params)]
+            return self._run(self.ramp_kernel, shape, args, dst, data)
 
     def composite(self, background, source, shape, params):
         data = c.create_string_buffer(background, len(background))
@@ -174,7 +199,7 @@ _gpu = None
 _failed = False
 
 
-def render(*args, gradient=False, composite=False, frame=False):
+def render(*args, gradient=False, composite=False, frame=False, ramp=False):
     global _gpu, _failed
     with _lock:
         if _failed:
@@ -185,6 +210,8 @@ def render(*args, gradient=False, composite=False, frame=False):
                 atexit.register(_gpu.resources.close)
             if frame:
                 return _gpu.frame(*args)
+            if ramp:
+                return _gpu.ramp(*args)
             if composite:
                 return _gpu.composite(*args)
             return _gpu.gradient(*args) if gradient else _gpu.draw(*args)

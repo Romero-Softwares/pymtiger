@@ -1,0 +1,78 @@
+plugins {
+    id 'com.android.application' version '8.5.2'
+    id 'com.chaquo.python' version '16.1.0'
+}
+
+def campo = project.hasProperty("campo")
+def appModule = project.findProperty("appModule")
+if (appModule != null && (campo || !(appModule ==~ /[a-zA-Z_]\w*(\.[a-zA-Z_]\w*)*/))) {
+    throw new GradleException("Use appModule com um módulo Python válido e sem campo")
+}
+def abi = project.findProperty("pymtigerAbi")
+def supportedAbis = ['x86_64', 'arm64-v8a']
+if (abi != null && !supportedAbis.contains(abi)) {
+    throw new GradleException("ABI inválida para PyMTiger")
+}
+def output = campo ? "build/campo" : (appModule ? "build/app" : "build")
+layout.buildDirectory.set(file(abi ? "${output}/${abi}" : output))
+
+android {
+    if (appModule) {
+        buildFeatures { buildConfig true }
+        sourceSets.main {
+            manifest.srcFile 'src/app/AndroidManifest.xml'
+            java.srcDir 'src/app/java'
+            if (project.hasProperty("tigerRes")) res.setSrcDirs([project.property("tigerRes")])
+        }
+    }
+    if (campo) {
+        sourceSets.androidTest.java.srcDir 'src/campoTest/java'
+        sourceSets.main {
+            manifest.srcFile 'src/campo/AndroidManifest.xml'
+            java.srcDir 'src/campo/java'
+            res.srcDir 'src/campo/res'
+        }
+    }
+    namespace 'org.pymtiger.demo'
+    compileSdk 34
+    defaultConfig {
+        if (campo) applicationId 'org.pymtiger.campo'
+        if (appModule) {
+            applicationId (project.findProperty("tigerId") ?: (appModule == 'exemplos.mobile.galeria' ? 'org.pymtiger.galeria' : 'org.pymtiger.preview'))
+            manifestPlaceholders = [tigerName: project.findProperty("tigerName") ?: 'PyMTiger Preview']
+            buildConfigField 'String', 'APP_MODULE', '"' + appModule + '"'
+        }
+        versionCode = (project.findProperty("tigerCode") ?: '1').toInteger()
+        versionName (project.findProperty("tigerVersion") ?: '1.0')
+        minSdk 24
+        targetSdk 34
+        testInstrumentationRunner campo ? 'org.pymtiger.demo.CampoCheck' : 'org.pymtiger.demo.PinchCheck'
+        ndk { abiFilters.addAll(abi ? [abi] : supportedAbis) }
+    }
+    if (project.findProperty("pymtigerSign") == "true") {
+        signingConfigs {
+            release {
+                storeFile file(System.getenv("PYMTIGER_KEYSTORE"))
+                storePassword System.getenv("PYMTIGER_STORE_PASSWORD")
+                keyAlias System.getenv("PYMTIGER_KEY_ALIAS")
+                keyPassword System.getenv("PYMTIGER_KEY_PASSWORD")
+            }
+        }
+        buildTypes.release.signingConfig = signingConfigs.release
+    }
+}
+
+chaquopy {
+    defaultConfig {
+        version = "3.13"
+        pyc { src = false }
+    }
+    sourceSets {
+        main {
+            srcDir "../../.."
+            include "pymtiger/**/*.py", "painel.py"
+            if (campo) include "campo.py"
+            if (appModule) include appModule.replace('.', '/') + ".py"
+        }
+    }
+}

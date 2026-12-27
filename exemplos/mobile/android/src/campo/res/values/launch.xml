@@ -1,0 +1,7 @@
+<resources>
+    <color name="campo_navy">#102838</color>
+    <style name="CampoLaunchBase" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@drawable/campo_splash</item>
+    </style>
+    <style name="CampoLaunch" parent="CampoLaunchBase"/>
+</resources>

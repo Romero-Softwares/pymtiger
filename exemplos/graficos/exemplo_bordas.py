@@ -1,4 +1,4 @@
-﻿"""Gera uma galeria SVG com todos os estilos de borda."""
+"""Gera uma galeria SVG com todos os estilos de borda."""
 from pathlib import Path
 
 from pymtiger import Border, Card, Grid, Screen

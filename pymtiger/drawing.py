@@ -89,7 +89,9 @@ class Drawing:
         """Traduz grupos para coordenadas da janela nativa."""
         for cmd in self.commands if commands is None else commands:
             op, args = cmd.operation, cmd.args
-            if op == "group":
+            if op == "clip_end":
+                yield cmd
+            elif op == "group":
                 x, y, children = args
                 yield from self.flattened(dx+x, dy+y, children)
             elif op == "raw_svg":

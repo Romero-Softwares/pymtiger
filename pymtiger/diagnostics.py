@@ -5,6 +5,31 @@ from .game import FrameMonitor
 from .widgets import Metric
 
 
+class DesktopMonitor(FrameMonitor):
+    """Mede o tempo de pintura Win32 e os intervalos entre apresentações."""
+
+    def __init__(self, capacity=600):
+        from collections import deque
+        super().__init__(capacity)
+        self.paint_ms = deque(maxlen=capacity)
+        self._start = None
+
+    def before_paint(self, now):
+        self._start = now
+
+    def present(self, frame, now, playing):
+        if self._start is not None:
+            self.paint_ms.append((now-self._start)*1000)
+            self._start = None
+        super().present(frame, now, playing)
+
+    def summary(self):
+        stats = super().summary()
+        if self.paint_ms:
+            stats["paint_ms"] = sum(self.paint_ms)/len(self.paint_ms)
+        return stats
+
+
 class FrameDiagnostics:
     """Conecte a frame_monitor e chame refresh na thread da janela."""
 

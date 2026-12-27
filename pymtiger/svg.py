@@ -46,6 +46,15 @@ class SVG:
         self.layers = []
         self.layer_start = 0
 
+    def clip_start(self, x, y, width, height):
+        key = f"viewport{len(self.parts)}"
+        self.parts.append(f'<clipPath id="{key}"><rect x="{x}" y="{y}" '
+                          f'width="{width}" height="{height}"/></clipPath>'
+                          f'<g clip-path="url(#{key})">')
+
+    def clip_end(self):
+        self.parts.append("</g>")
+
     def push(self, x, y):
         self.groups.append((x, y))
         self.parts.append(f'<g transform="translate({x} {y})">')

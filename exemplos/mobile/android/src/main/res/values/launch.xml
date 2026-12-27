@@ -1,0 +1,7 @@
+<resources>
+    <color name="tiger_navy">#101D32</color>
+    <style name="TigerLaunchBase" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@drawable/tiger_splash</item>
+    </style>
+    <style name="TigerLaunch" parent="TigerLaunchBase"/>
+</resources>

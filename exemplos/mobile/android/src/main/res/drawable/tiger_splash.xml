@@ -1,0 +1,5 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/tiger_navy"/>
+    <item android:width="144dp" android:height="144dp" android:gravity="center"
+        android:drawable="@drawable/tiger_logo"/>
+</layer-list>

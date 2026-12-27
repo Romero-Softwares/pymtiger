@@ -13,15 +13,36 @@ def render(scene, width, height, bounces, shadows, animate):
             'touch-action:none;cursor:grab;border-radius:18px}p{text-align:center}</style>'
             f'<canvas width="{width}" height="{height}" aria-label="{title}"></canvas>'
             f'<p>{title} · Arraste para girar · Roda para zoom · Espaço para animar a luz</p>'
-            '<script>const cfg=' + dumps(config, allow_nan=False) + ';\n' + _SCRIPT + '</script></html>')
+            '<script>const cfg=' + dumps(config, allow_nan=False) + ';\n' + _SCRIPT +
+            '\nmountScene(document.querySelector("canvas"),cfg);</script></html>')
+
+
+def embedded(scene, label, fallback):
+    """Canvas local com projeção SVG até o primeiro quadro WebGL válido."""
+    config = configuration(scene, 360, 250, 0, False, False)
+    data = escape(dumps(config, allow_nan=False, separators=(",", ":")))
+    return (f'<div style="position:relative;width:100%;height:250px">'
+            f'<canvas data-scene="{data}" width="360" height="250" tabindex="0" '
+            f'aria-label="{escape(label)}" hidden style="width:100%;height:100%;'
+            'object-fit:contain;touch-action:none;cursor:grab;border-radius:14px"></canvas>'
+            f'{fallback}</div>')
 
 
 _SCRIPT = r"""
-const canvas=document.querySelector('canvas');
+function mountScene(canvas,cfg){
+const fallback=canvas.nextElementSibling;
+const embedded=canvas.hasAttribute('data-scene');
+const initial={yaw:cfg.yaw,pitch:cfg.pitch,distance:cfg.distance};
+function restore(){
+    canvas.hidden=true;
+    fallback.style.display='block';
+}
 function fail(message){
-    document.querySelector('p').textContent=message;
+    if(embedded) restore();
+    else fallback.textContent=message;
     throw Error(message);
 }
+if(embedded) canvas.addEventListener('webglcontextlost',restore);
 const gl=canvas.getContext('webgl2',{antialias:false});
 if(!gl) fail('WebGL 2 indisponível neste navegador.');
 const program=gl.createProgram();
@@ -64,28 +85,59 @@ function draw(time){
     gl.uniform3f(camera,cfg.yaw,cfg.pitch,cfg.distance);
     gl.drawArrays(gl.TRIANGLES,0,3);
     if(gl.getError()) fail('Erro WebGL ao renderizar a cena.');
+    if(embedded && canvas.hidden){
+        fallback.style.display='none';
+        canvas.hidden=false;
+    }
     canvas.dataset.ready='true';
     if(cfg.animate) request();
 }
-canvas.onpointerdown=e=>canvas.setPointerCapture(e.pointerId);
+let drag=null;
+canvas.onpointerdown=e=>{
+    if(!e.isPrimary) return;
+    drag=[e.clientX,e.clientY];
+    canvas.setPointerCapture(e.pointerId);
+};
 canvas.onpointermove=e=>{
-    if(!canvas.hasPointerCapture(e.pointerId)) return;
-    cfg.yaw+=e.movementX*.009;
-    cfg.pitch=Math.max(-1.56,Math.min(1.56,cfg.pitch+e.movementY*.009));
+    if(!drag || !canvas.hasPointerCapture(e.pointerId)) return;
+    cfg.yaw+=(e.clientX-drag[0])*.009;
+    cfg.pitch=Math.max(-1.56,Math.min(1.56,cfg.pitch+(e.clientY-drag[1])*.009));
+    drag=[e.clientX,e.clientY];
     moving();
 };
+canvas.onlostpointercapture=()=>{drag=null;};
 canvas.onwheel=e=>{
     e.preventDefault();
     cfg.distance=Math.max(.05,Math.min(10000,cfg.distance*Math.exp(.001*e.deltaY)));
     moving();
 };
-window.onkeydown=e=>{
+(embedded?canvas:window).addEventListener('keydown',e=>{
+    if(embedded){
+        const step=Math.PI/18;
+        if(e.key==='Home') Object.assign(cfg,initial);
+        else if(e.key==='ArrowLeft') cfg.yaw-=step;
+        else if(e.key==='ArrowRight') cfg.yaw+=step;
+        else if(e.key==='ArrowUp') cfg.pitch=Math.max(-1.56,cfg.pitch-step);
+        else if(e.key==='ArrowDown') cfg.pitch=Math.min(1.56,cfg.pitch+step);
+        else return;
+        e.preventDefault();
+        moving();
+        return;
+    }
     if(e.code==='Space' && !e.repeat){
         e.preventDefault();
         cfg.animate=!cfg.animate;
         last=0;
         request();
     }
-};
+});
 request();
+}
+"""
+
+EMBEDDED_JS = _SCRIPT + """
+document.querySelectorAll('canvas[data-scene]').forEach(canvas=>{
+    try { mountScene(canvas,JSON.parse(canvas.dataset.scene)); }
+    catch(error) { console.warn(error.message); }
+});
 """

@@ -1,0 +1,134 @@
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+from zipfile import ZipFile
+
+from pymtiger.mobile.build import build_android
+
+
+class AndroidBuildTests(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(self.root)
+        self.project = Path("exemplos/mobile/android")
+        self.project.mkdir(parents=True)
+        (self.project / "build.gradle").touch()
+        self.jar = Path("platforms/android-34/android.jar")
+        self.jar.parent.mkdir(parents=True)
+        self.jar.touch()
+        env = patch.dict(os.environ, {"ANDROID_HOME": str(self.root)}, clear=True)
+        env.start()
+        self.addCleanup(env.stop)
+        which = patch("shutil.which", return_value="gradle")
+        which.start()
+        self.addCleanup(which.stop)
+        runner = patch("subprocess.run")
+        self.run_gradle = runner.start()
+        self.addCleanup(runner.stop)
+        self.run_gradle.return_value.returncode = 0
+
+    def test_debug(self):
+        path = self.project / "build/outputs/apk/debug/PyMTigerMobile-debug.apk"
+        path.parent.mkdir(parents=True)
+        with ZipFile(path, "w") as package:
+            package.writestr("AndroidManifest.xml", "demo")
+        os.environ["PYMTIGER_STORE_PASSWORD"] = "example"
+        self.assertEqual(build_android("apk", offline=True), path)
+        call = self.run_gradle.call_args
+        self.assertEqual(call.args[0], ["gradle", "assembleDebug", "--offline"])
+        self.assertNotIn("PYMTIGER_STORE_PASSWORD", call.kwargs["env"])
+
+    def test_app_module_offline(self):
+        module = Path("demo/tickets.py")
+        module.parent.mkdir()
+        module.touch()
+        local = self.root / "build-tools/34.0.0" / ("aapt2.exe" if os.name == "nt" else "aapt2")
+        local.parent.mkdir(parents=True)
+        local.touch()
+        path = self.project / "build/app/outputs/apk/debug/PyMTigerMobile-debug.apk"
+        path.parent.mkdir(parents=True)
+        with ZipFile(path, "w") as package:
+            package.writestr("AndroidManifest.xml", "demo")
+        self.assertEqual(build_android("apk", app="demo.tickets", offline=True), path)
+        command = self.run_gradle.call_args.args[0]
+        self.assertIn("-PappModule=demo.tickets", command)
+        self.assertIn(f"-Pandroid.aapt2FromMavenOverride={local}", command)
+
+    def test_invalid_app_module(self):
+        for name in ("../app", "demo.py", "foo -Pcampo", "absent", ""):
+            with self.assertRaisesRegex(RuntimeError, "--app"):
+                build_android("apk", app=name)
+        with self.assertRaisesRegex(RuntimeError, "--campo"):
+            build_android("apk", app="demo", campo=True)
+        self.run_gradle.assert_not_called()
+
+    def test_campo_arm64(self):
+        path = self.project / "build/campo/arm64-v8a/outputs/apk/debug/PyMTigerMobile-debug.apk"
+        path.parent.mkdir(parents=True)
+        with ZipFile(path, "w") as package:
+            package.writestr("AndroidManifest.xml", "campo")
+            package.writestr("lib/arm64-v8a/python.so", "mock")
+        self.assertEqual(build_android("apk", campo=True, abi="arm64-v8a"), path)
+        command = self.run_gradle.call_args.args[0]
+        self.assertIn("-Pcampo", command)
+        self.assertIn("-PpymtigerAbi=arm64-v8a", command)
+        with ZipFile(path, "a") as package:
+            package.writestr("lib/x86_64/python.so", "mock")
+        with self.assertRaisesRegex(RuntimeError, "Arquitetura"):
+            build_android("apk", campo=True, abi="arm64-v8a")
+
+    def test_invalid_abi(self):
+        for kind, abi in (("apk", "../"), ("aab", "arm64-v8a")):
+            with self.assertRaisesRegex(RuntimeError, "--abi"):
+                build_android(kind, abi=abi)
+        self.run_gradle.assert_not_called()
+
+    def test_missing_requirements(self):
+        with self.assertRaisesRegex(RuntimeError, "PYMTIGER_KEYSTORE"):
+            build_android("aab", release=True)
+        self.jar.unlink()
+        with self.assertRaisesRegex(RuntimeError, "ANDROID_HOME"):
+            build_android("apk")
+        self.run_gradle.assert_not_called()
+
+    def test_release(self):
+        with TemporaryDirectory(dir=self.root.parent) as external:
+            store = Path(external) / "test.jks"
+            store.touch()
+            os.environ.update(PYMTIGER_KEYSTORE=str(store), PYMTIGER_KEY_ALIAS="demo",
+                              PYMTIGER_STORE_PASSWORD="example", PYMTIGER_KEY_PASSWORD="example")
+            path = self.project / "build/outputs/bundle/release/PyMTigerMobile-release.aab"
+            path.parent.mkdir(parents=True)
+            with ZipFile(path, "w") as package:
+                package.writestr("base/manifest/AndroidManifest.xml", "demo")
+            with self.assertRaisesRegex(RuntimeError, "sem assinatura"):
+                build_android("aab", release=True)
+            command = self.run_gradle.call_args.args[0]
+            self.assertIn("bundleRelease", command)
+            self.assertNotIn("example", command)
+            with ZipFile(path, "a") as package:
+                package.writestr("META-INF/TEST.RSA", "mock")
+            self.assertEqual(build_android("aab", release=True), path)
+            self.assertIn("-verify", self.run_gradle.call_args.args[0])
+            apk = self.project / "build/outputs/apk/release/PyMTigerMobile-release.apk"
+            apk.parent.mkdir(parents=True)
+            with ZipFile(apk, "w") as package:
+                package.writestr("AndroidManifest.xml", "demo")
+            from subprocess import CompletedProcess
+            self.run_gradle.side_effect = [CompletedProcess([], 0), CompletedProcess([], 1)]
+            with self.assertRaisesRegex(RuntimeError, "apksigner"):
+                build_android("apk", release=True)
+            self.assertEqual(self.run_gradle.call_args.args[0][1:], ["verify", str(apk)])
+
+    def test_failed_build_and_missing_output(self):
+        self.run_gradle.return_value.returncode = 1
+        with self.assertRaisesRegex(RuntimeError, "Gradle falhou"):
+            build_android("apk")
+        self.run_gradle.return_value.returncode = 0
+        with self.assertRaisesRegex(RuntimeError, "ausente"):
+            build_android("apk")

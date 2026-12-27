@@ -1,0 +1,153 @@
+package org.pymtiger.demo;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.pm.PackageManager;
+import android.hardware.camera2.*;
+import android.hardware.camera2.params.StreamConfigurationMap;
+import android.os.Bundle;
+import android.util.Size;
+import android.view.Gravity;
+import android.view.Surface;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.Toast;
+import java.util.Collections;
+
+/** Prévia local. Cada abertura pertence a uma única superfície em primeiro plano. */
+public final class CameraActivity extends Activity implements SurfaceHolder.Callback {
+    private SurfaceView view;
+    private CameraDevice camera;
+    private CameraCaptureSession session;
+    private boolean active, ready, opening;
+    private int generation;
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        FrameLayout frame = new FrameLayout(this);
+        view = new SurfaceView(this);
+        view.getHolder().addCallback(this);
+        frame.addView(view, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+        Button close = new Button(this);
+        close.setText("Fechar câmera");
+        close.setOnClickListener(v -> finish());
+        frame.addView(close, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        setContentView(frame);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        active = true;
+        startPreview();
+    }
+
+    @Override protected void onPause() {
+        active = false;
+        release();
+        super.onPause();
+    }
+
+    @Override public void surfaceCreated(SurfaceHolder holder) {}
+
+    @Override public void surfaceChanged(SurfaceHolder holder, int format, int w, int h) {
+        ready = true;
+        startPreview();
+    }
+
+    @Override public void surfaceDestroyed(SurfaceHolder holder) {
+        ready = false;
+        release();
+    }
+
+    private void release() {
+        generation++;
+        opening = false;
+        if (session != null) session.close();
+        if (camera != null) camera.close();
+        session = null;
+        camera = null;
+    }
+
+    private void fail(int token) {
+        if (token != generation) return;
+        release();
+        Toast.makeText(this, "Câmera indisponível. Confira a permissão e o acesso à câmera.",
+                Toast.LENGTH_LONG).show();
+        finish();
+    }
+
+    private void startPreview() {
+        if (!active || !ready || opening || isFinishing()) return;
+        final int token = ++generation;
+        opening = true;
+        try {
+            if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                fail(token);
+                return;
+            }
+            CameraManager manager = getSystemService(CameraManager.class);
+            String[] ids = manager.getCameraIdList();
+            if (ids.length == 0) { fail(token); return; }
+            CameraCharacteristics info = manager.getCameraCharacteristics(ids[0]);
+            StreamConfigurationMap map = info.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+            Size[] sizes = map == null ? null : map.getOutputSizes(SurfaceHolder.class);
+            if (sizes == null || sizes.length == 0) { fail(token); return; }
+            Size size = sizes[0];
+            for (Size s : sizes) {
+                if (Math.abs(s.getWidth() - 960) < Math.abs(size.getWidth() - 960)) size = s;
+            }
+            int rotation = getWindowManager().getDefaultDisplay().getRotation() * 90;
+            boolean swap = (info.get(CameraCharacteristics.SENSOR_ORIENTATION) + rotation) % 180 != 0;
+            int w = swap ? size.getHeight() : size.getWidth();
+            int h = swap ? size.getWidth() : size.getHeight();
+            FrameLayout frame = (FrameLayout) view.getParent();
+            float scale = Math.min((float) frame.getWidth() / w, (float) frame.getHeight() / h);
+            view.setLayoutParams(new FrameLayout.LayoutParams(Math.round(w * scale),
+                    Math.round(h * scale), Gravity.CENTER));
+            view.getHolder().setFixedSize(size.getWidth(), size.getHeight());
+            manager.openCamera(ids[0], new CameraDevice.StateCallback() {
+                @Override public void onOpened(CameraDevice device) {
+                    if (token != generation) { device.close(); return; }
+                    camera = device;
+                    configure(token, view.getHolder().getSurface());
+                }
+                @Override public void onDisconnected(CameraDevice device) {
+                    device.close();
+                    fail(token);
+                }
+                @Override public void onError(CameraDevice device, int error) {
+                    device.close();
+                    fail(token);
+                }
+            }, null);
+        } catch (CameraAccessException | RuntimeException error) {
+            fail(token);
+        }
+    }
+
+    private void configure(int token, Surface target) {
+        try {
+            CaptureRequest.Builder request = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
+            request.addTarget(target);
+            camera.createCaptureSession(Collections.singletonList(target),
+                    new CameraCaptureSession.StateCallback() {
+                @Override public void onConfigured(CameraCaptureSession current) {
+                    if (token != generation) { current.close(); return; }
+                    session = current;
+                    try {
+                        current.setRepeatingRequest(request.build(), null, null);
+                    } catch (CameraAccessException | RuntimeException error) {
+                        fail(token);
+                    }
+                }
+                @Override public void onConfigureFailed(CameraCaptureSession current) {
+                    fail(token);
+                }
+            }, null);
+        } catch (CameraAccessException | RuntimeException error) {
+            fail(token);
+        }
+    }
+}

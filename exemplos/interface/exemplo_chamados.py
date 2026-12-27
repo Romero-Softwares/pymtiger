@@ -98,6 +98,10 @@ def criar_app(arquivo):
     return App("Atendimento", pagina, initial={"ordem": "Recentes"})
 
 
+def create_app(data_dir):
+    return criar_app(Path(data_dir) / "chamados.sqlite3")
+
+
 if __name__ == "__main__":
-    app = criar_app("saidas/chamados.sqlite3")
+    app = create_app("saidas")
     app.run("web" if "--web" in sys.argv else "desktop")

@@ -7,7 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 from struct import pack
 from time import monotonic, sleep
-from .repaint import BOXES, damage as _damage, interpolate, padding
+from .repaint import BOXES, damage as _damage, interpolate, padding, needs_backdrop
 from .shadow import pixels
 from .gradient import strip
 from .compositor import blend
@@ -640,7 +640,20 @@ def draw_region(target, frame, bounds, dpi=96, surface_factory=Surface, *, timin
         if commands and cache is not None:
             split = frame.dynamic_start
             key = (bounds, dpi, frame.width, frame.height, surface_factory, commands[:split])
-            if cache.get("key") == key:
+            prior = cache.get("key")
+            if (prior and prior[1:] == key[1:] and prior[0] != bounds
+                    and hasattr(frame, "slide_region")
+                    and prior[0][0] <= left and prior[0][1] <= top
+                    and prior[0][2] >= right and prior[0][3] >= bottom):
+                # Reutilize o fundo da janela na primeira repintura parcial.
+                x, y, end_x, _ = prior[0]
+                source = c.cast(cache["pixels"], P).value
+                pitch = (end_x-x)*4
+                source += (top-y)*pitch + (left-x)*4
+                for row in range(height):
+                    c.memmove(bits.value + row*width*4, source + row*pitch, width*4)
+                start = split
+            elif prior == key:
                 if clip and copy_h < height:
                     # O destino só recebe esta faixa. Em cada repintura as
                     # linhas solicitadas partem novamente do fundo intacto.
@@ -705,9 +718,35 @@ def draw_region(target, frame, bounds, dpi=96, surface_factory=Surface, *, timin
                 cache.update(key=key, pixels=c.string_at(bits, width*height*4))
             yield from render(cut, len(commands))
 
+        # O rasterizador também escreve diretamente no DIB, fora do recorte GDI.
+        # Preserve o fundo e copie de volta apenas a área visível do slide.
+        clips = []
         for cmd in operations():
             args = cmd.args
-            if cmd.operation in BOXES:
+            if cmd.operation == "clip_start":
+                x, y, rw, rh = args
+                x0p, y0p, x1p, y1p = (round(v*dpi/96) for v in (x, y, x+rw, y+rh))
+                a, b = max(left, x0p)-left, max(top, y0p)-top
+                u, v = min(right, x1p)-left, min(bottom, y1p)-top
+                if (a, b, u, v) == (0, 0, width, height):
+                    clips.append(None)
+                else:
+                    gdi.GdiFlush()
+                    clips.append((a, b, u, v, bytearray(c.string_at(bits, width*height*4))))
+                continue
+            if cmd.operation == "clip_end":
+                saved_clip = clips.pop()
+                if saved_clip is not None:
+                    a, b, u, v, original = saved_clip
+                    gdi.GdiFlush()
+                    pixels_view = memoryview((c.c_ubyte * len(original)).from_address(bits.value)).cast("B")
+                    if a < u:
+                        for row in range(b, v):
+                            lo, hi = (row*width+a)*4, (row*width+u)*4
+                            original[lo:hi] = pixels_view[lo:hi]
+                    pixels_view[:] = original
+                continue
+            if cmd.operation in BOXES or cmd.operation == "effect":
                 x, y, rw, rh = args[:4]
                 pad = padding(cmd)
                 if (x-pad >= x1 or x+rw+pad <= x0 or
@@ -766,7 +805,7 @@ def paint(hwnd, frame, destination=None, dpi=96, surface_factory=Surface, *, tim
     try:
         r = info.rect
         bounds = (r.left, r.top, r.right, r.bottom)
-        if any(cmd.operation == "effect" for cmd in frame.commands):
+        if needs_backdrop(frame):
             bounds = client_bounds(hwnd)
         draw_region(target, frame, bounds, dpi, surface_factory, timings=timings,
                     present_at=present_at)
@@ -852,6 +891,11 @@ def _control_key(view, hwnd, key):
 
 
 def show(view, *, surface_factory=None):
+    import os
+    monitor = None
+    if os.getenv("PYMTIGER_FPS") == "1" and getattr(view, "frame_monitor", None) is None:
+        from .diagnostics import DesktopMonitor
+        monitor = view.frame_monitor = DesktopMonitor()
     previous = (set_awareness(-4) or set_awareness(-3)) if set_awareness else None
     try:
         default = FastSurface if getattr(view, "fast_polygons", False) else Surface
@@ -859,6 +903,9 @@ def show(view, *, surface_factory=None):
     finally:
         if previous:
             set_awareness(previous)
+        if monitor is not None:
+            print("PyMTiger", monitor.summary())
+            view.frame_monitor = None
 
 
 SYSTEM_COMMANDS = {"minimize": 0xF020, "maximize": 0xF030, "restore": 0xF120, "close": 0xF060}
@@ -902,6 +949,18 @@ def _show(view, surface_factory):
     errors = []
     timer_running = False
     target_fps = getattr(view, "target_fps", 0)
+
+    def schedule_animation(hwnd):
+        nonlocal timer_running
+        if target_fps or not view.shimmer or (
+                view.reduce_motion and not getattr(view, "refining", False)):
+            return
+        default_ms = 16 if getattr(view.frame, "animated_slides", False) else 33
+        delay = max(getattr(view, "frame_ms", default_ms),
+                    round(min(3600, getattr(view, "slide_wait", 0))*1000))
+        if timer_running != delay:
+            timer_running = delay if user.SetTimer(hwnd, 4, delay, None) else False
+
     lead = getattr(view, "render_lead_ms", 0) / 1000
     pending_copy = None
     closed = False
@@ -985,9 +1044,7 @@ def _show(view, surface_factory):
                 user.PostQuitMessage(0)
                 return 0
             if msg == 15:
-                if not target_fps and view.shimmer and not timer_running and (
-                        not view.reduce_motion or getattr(view, "refining", False)):
-                    timer_running = bool(user.SetTimer(hwnd, 4, getattr(view, "frame_ms", 33), None))
+                schedule_animation(hwnd)
                 monitor = getattr(view, "frame_monitor", None)
                 before_paint = getattr(monitor, "before_paint", None)
                 if before_paint is not None:
@@ -997,7 +1054,7 @@ def _show(view, surface_factory):
                       present_at=pending[1] if pending and pending[0] is displayed else None,
                       timings=getattr(monitor, "paint_stages", None))
                 if monitor is not None:
-                    monitor.present(displayed, monotonic(), view.playing)
+                    monitor.present(displayed, monotonic(), getattr(view, "playing", True))
                 return 0
             if msg == 0x0318:  # WM_PRINTCLIENT
                 paint(hwnd, displayed, wp, dpi, surface_factory)
@@ -1163,6 +1220,9 @@ def _show(view, surface_factory):
             if bounds:
                 pixels = scale_bounds(bounds, 96, dpi)
                 user.InvalidateRect(hwnd, c.byref(w.RECT(*pixels)), False)
+            else:
+                # A interpolação pode iniciar sem deslocar um pixel no primeiro passo.
+                schedule_animation(hwnd)
         except BaseException as exc:
             errors.append(exc)
             user.DestroyWindow(hwnd)

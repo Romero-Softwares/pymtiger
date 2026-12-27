@@ -90,7 +90,16 @@ class Slides:
         self._last = now
         self._offset = (0, 0) if reduced else tuple(
             b+(a-b)*decay for a, b in zip(self._offset, target))
+        depth_limit = max(abs(depth) for _, depth in self._pages[self.index])
+        moving = depth_limit * max(abs(a-b) for a, b in zip(self._offset, target)) > .01
+        if not moving and not reduced:
+            self._offset = target
         frame = Drawing(w, h)
+        live = any(not isinstance(source, Drawing) for source, _ in self._pages[self.index])
+        autoplay = self.interval and not self.paused and len(self._pages) > 1
+        active = moving or t < 1 or live
+        frame.animated_slides = not reduced and bool(active or autoplay)
+        frame.slide_wait = max(0, duration + self.interval - elapsed) if autoplay and not active else 0
         frame.rect(0, 0, w, h, self.background)
         shift = round((h if self.vertical else w)*self._direction*(1-ease))
         visible = [(self.index, shift)]

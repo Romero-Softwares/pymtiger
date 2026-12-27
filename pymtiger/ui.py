@@ -1,4 +1,4 @@
-"""Shared application model for web and desktop views."""
+"""Shared application model for web, desktop and mobile views."""
 from collections import deque
 from collections.abc import Mapping
 from copy import deepcopy
@@ -50,14 +50,23 @@ class Theme:
     disabled: str = "#e3e2e6"
     success: str = "#137249"
     error: str = "#b52032"
+    field_radius: int = data_field(default=9, kw_only=True)
+    field_elevation: int = data_field(default=1, kw_only=True)
+    card_radius: int = data_field(default=16, kw_only=True)
+    card_elevation: int = data_field(default=3, kw_only=True)
 
     def __post_init__(self):
-        if not all(fullmatch(r"#[0-9a-fA-F]{6}", v) for v in vars(self).values()):
-            raise ValueError("Use cores #RRGGBB")
+        for name, value in vars(self).items():
+            if name.endswith(("_radius", "_elevation")):
+                limit = 64 if name.endswith("_radius") else 24
+                if type(value) is not int or not 0 <= value <= limit:
+                    raise ValueError(f"{name} deve ser inteiro entre 0 e {limit}")
+            elif not fullmatch(r"#[0-9a-fA-F]{6}", value):
+                raise ValueError("Use cores #RRGGBB")
 
 
 LIGHT = Theme("#f2f5fa", "#152238", "#43546c", "#1555ae", "#78889e",
-              "#d7e7ff", "#e6efff", "#dce2eb", "#08643f", "#a51632")
+              "#ffffff", "#d7e7ff", "#e6efff", "#dce2eb", "#08643f", "#a51632")
 DARK = Theme("#202024", "#fafafa", "#c5c5cf", "#2268bc", "#53535b",
              "#303036", "#364967", "#424958", "#38383e", "#73d9a0", "#ff8994")
 
@@ -211,12 +220,11 @@ class Grid(Widget):
     def _item_height(item):
         return item.height if isinstance(item, (Field, DisplayText)) else 38
 
-    def arrange(self, x, y, width, boxes, values=None):
+    def iter_rows(self, width):
+        """Distribui as colunas da grade antes da medição vertical dos controles."""
         count = min(self.columns, max(1, (width + self.gap) // (self.min_width + self.gap)))
         for start in range(0, len(self.children), count):
-            if start:
-                y += self.gap
-            bottom = y
+            cells = []
             weights = self.weights[start:start + count]
             spare = width + self.gap - len(weights) * (self.min_width + self.gap)
             used = 0
@@ -228,6 +236,15 @@ class Grid(Widget):
                     left = col * unit + spare * used // sum(weights)
                     used += weights[col]
                     right = (col + 1) * unit + spare * used // sum(weights) - self.gap
+                cells.append((item, left, right))
+            yield cells
+
+    def arrange(self, x, y, width, boxes, values=None):
+        for index, cells in enumerate(self.iter_rows(width)):
+            if index:
+                y += self.gap
+            bottom = y
+            for item, left, right in cells:
                 if isinstance(item, Grid):
                     end = item.arrange(x + left, y, right - left, boxes, values)
                 else:
@@ -534,6 +551,37 @@ class VectorView(ImageView):
         Field.__init__(self, key, label, enabled=False, border=border)
 
 
+class SceneView(VectorView):
+    """Cena vetorial com rotação opcional por arraste e teclado."""
+    height = 278
+
+    def __init__(self, key, label, scene, *, border=None, interactive=False):
+        from .scene import Scene3D, DARK
+        if not isinstance(scene, Scene3D):
+            raise TypeError("Use Scene3D")
+        object.__setattr__(self, "scene", scene)
+        object.__setattr__(self, "interactive", bool(interactive))
+
+        def paint(frame, x, y, w, h, angles=None):
+            if w >= 80 and h >= 100:
+                camera = scene if angles is None else scene._orbit(*angles)
+                camera.paint(frame, DARK, x, y, w, h, None)
+
+        super().__init__(key, label, paint, border=border)
+
+
+class SlidesView(ImageView):
+    """Apresentação interativa. Cada janela controla sua própria reprodução."""
+    height = 278
+
+    def __init__(self, key, label, slides, *, border=None):
+        from .slides import Slides
+        if not isinstance(slides, Slides) or not slides._pages:
+            raise ValueError("Use Slides com pelo menos um slide")
+        object.__setattr__(self, "slides", slides)
+        Field.__init__(self, key, label, enabled=False, border=border)
+
+
 def MenuBar(**groups):
     return tuple((label, tuple(actions)) for label, actions in groups.items())
 
@@ -554,6 +602,7 @@ class Toast:
 
 @dataclass(frozen=True)
 class Action(Control):
+    depth: int = data_field(default=0, kw_only=True)
     shortcut: str | None = data_field(default=None, kw_only=True)
     reversible: bool = data_field(default=False, kw_only=True)
     style: ButtonStyle | None = data_field(default=None, kw_only=True)
@@ -569,6 +618,8 @@ class Action(Control):
     def __post_init__(self):
         check_border(self.border)
         super().__post_init__()
+        if type(self.depth) is not int or not 0 <= self.depth <= 8:
+            raise ValueError("depth do botão deve ser um inteiro entre 0 e 8")
         if self.icon is not None:
             validate_icon(self.icon)
         if self.style is not None and not isinstance(self.style, ButtonStyle):
@@ -594,6 +645,7 @@ class DataTable:
     rows: Callable
     page_size: int = 100
     row_action: Action | None = data_field(default=None, kw_only=True)
+    paginate_desktop: bool = data_field(default=False, kw_only=True)
 
     @staticmethod
     def row_command(index, row):
@@ -718,6 +770,8 @@ class Session:
         self.notifications = deque(maxlen=50)
         self._undo_states = deque(maxlen=30)
         self._redo_states = deque(maxlen=30)
+        self._history = deque(maxlen=32)
+        self._observers = []
         self._orders = {}
         self._language = "pt-BR"
         self._translations = {}
@@ -788,6 +842,8 @@ class Session:
             raise ValueError("Cursor inválido")
 
     def cursor_for(self, control):
+        if isinstance(control, SlidesView):
+            return "pointer"
         if not self.is_enabled(control):
             return "not-allowed"
         cursor = self._cursors.get(id(control), control.cursor)
@@ -800,6 +856,7 @@ class Session:
         return "pointer"
 
     def reset(self):
+        self.invalid_field = None
         self.offset = 0
         self.values = {}
         for f in self.page.fields:
@@ -838,6 +895,44 @@ class Session:
         self.toast_seconds = toast.seconds
         self.notifications.append(toast.message)
 
+    def observe_state(self, callback):
+        """Observa commits da sessão. Retorna uma função para cancelar."""
+        if not callable(callback):
+            raise TypeError("Informe uma função")
+        subscription = (callback,)
+        self._observers.append(subscription)
+
+        def cancel():
+            self._observers[:] = [item for item in self._observers if item is not subscription]
+
+        return cancel
+
+    def _notify_state(self):
+        for (callback,) in tuple(self._observers):
+            try:
+                callback(deepcopy(self.state))
+            except Exception:
+                import logging
+                logging.getLogger(__name__).exception("Falha em observador de estado")
+
+    def back(self):
+        """Volta à última página habilitada sem confirmar diálogos."""
+        if self.dialog:
+            return False
+        while self._history:
+            index = self._history.pop()
+            if index != self.index and self.is_enabled(self.app.pages[index]):
+                self._select_page(index)
+                return True
+        return False
+
+    def _select_page(self, index):
+        self.toast = self.message = ""
+        self.error = False
+        self.index = index
+        self.reset()
+        self.emit(self.page, "select")
+
     def restore_action(self, redo=False):
         source, target = self._undo_states, self._redo_states
         if redo:
@@ -853,6 +948,7 @@ class Session:
         self.reset()
         self.message = self.toast = ""
         self.error = False
+        self._notify_state()
         return True
 
     def _accept(self, state, result, reversible=False):
@@ -880,6 +976,31 @@ class Session:
                 self._undo_states.clear()
             self.state = state
             self.reset()
+            self._notify_state()
+
+    def table_page(self):
+        """Retorna linhas, total conhecido, indicação de próxima página e descrição."""
+        table = self.page.table
+        rows = table.rows(self.state)
+        start, size = self.offset, table.page_size
+        total = len(rows) if hasattr(rows, "__len__") else None
+        if total is not None and start:
+            last = max(0, total - 1) // size * size
+            self.offset = start = min(start, last)
+        batch = list(table.read_range(rows, start, start + size + 1))
+        more = len(batch) > size
+        end = start + min(size, len(batch))
+        if total is None and not more and (batch or not start):
+            total = end
+        if not batch:
+            description = self.translate("Nenhuma linha nesta página")
+        else:
+            template = ("Linhas {first} a {last}" if total is None
+                        else "Linhas {first} a {last} de {total}")
+            description = self.translate(template).replace("{first}", str(start + 1)).replace("{last}", str(end))
+            if total is not None:
+                description = description.replace("{total}", str(total))
+        return batch[:size], total, more, description
 
     def submit(self, command, data):
         self.save_error = False
@@ -927,12 +1048,14 @@ class Session:
             return
         self.toast = self.message = ""
         self.error = False
+        self.invalid_field = None
         if command in {f"p{i}" for i in range(len(self.app.pages))}:
             if not self.is_enabled(self.app.pages[int(command[1:])]):
                 raise ValueError("Aba desabilitada")
-            self.index = int(command[1:])
-            self.reset()
-            self.emit(self.page, "select")
+            index = int(command[1:])
+            if index != self.index:
+                self._history.append(self.index)
+            self._select_page(index)
             return
         if command.startswith("row"):
             match = fullmatch(r"row([0-9]{1,19})-[0-9a-f]{64}", command)
@@ -959,6 +1082,7 @@ class Session:
         self.save_error = False
         self.toast = self.message = ""
         self.error = False
+        self.invalid_field = None
         rows = table.rows(self.state)
         item = next(table.read_range(rows, index, index + 1), None)
         row = tuple(item) if item is not None else None
@@ -989,10 +1113,12 @@ class Session:
                     raise _FieldError("Preencha {label}.", field.label)
                 field.validate(value)
         except _FieldError as exc:
+            self.invalid_field = field.key
             self.message = exc.translated(self.translate)
             self.error = True
             return
         except ValueError as exc:
+            self.invalid_field = field.key
             self.message = str(exc)
             self.error = True
             return
@@ -1013,7 +1139,10 @@ class App:
     def __init__(self, title, *pages, initial=None, theme=Theme(), setup=None,
                  hover_ms=120, hover_curve="ease-out", sidebar=False, custom_titlebar=True, icon="pymtiger",
                  storage=None, pixel_font=False, page_ms=160, effects=None,
-                 titlebar=None, statusbar=None):
+                 titlebar=None, statusbar=None, bottom_nav=False):
+        if bottom_nav and sidebar:
+            raise ValueError("Escolha bottom_nav ou sidebar para a navegação")
+        self.bottom_nav = bool(bottom_nav and len(pages) > 1)
         for bar in (titlebar, statusbar):
             if bar is not None and not isinstance(bar, Bar):
                 raise TypeError("Use Bar")

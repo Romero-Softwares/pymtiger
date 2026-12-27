@@ -1,5 +1,16 @@
 include backend.py pyproject.toml README.md LICENSE CHANGELOG.md CONTRIBUTING.md
 include app.py exemplos/**/*.py exemplos/README.md
+include exemplos/mobile/galeria.json
+exclude exemplos/mobile/android/build/**/*.py
+include exemplos/mobile/android/*.gradle exemplos/mobile/android/src/main/AndroidManifest.xml
+include exemplos/mobile/android/src/main/res/**/*.xml exemplos/mobile/android/src/main/res/**/*.png
+include exemplos/mobile/android/src/main/java/**/*.java
+include exemplos/mobile/android/src/androidTest/java/**/*.java
+include exemplos/mobile/android/src/app/AndroidManifest.xml exemplos/mobile/android/src/app/java/**/*.java
+include exemplos/mobile/android/CAMPO.md exemplos/mobile/android/src/campo/AndroidManifest.xml
+include exemplos/mobile/android/src/campo/java/**/*.java exemplos/mobile/android/src/campo/res/**/*.xml
+include exemplos/mobile/android/src/campoTest/java/**/*.java
+include docs/android-*.png docs/mobile-*.png
 include docs/*.md
 include llms.txt context7.json
 include docs/bancada*.png docs/b7.csv docs/b8*.csv

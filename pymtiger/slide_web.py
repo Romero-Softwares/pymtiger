@@ -6,7 +6,7 @@ import re
 from .svg import render
 
 
-def export(deck):
+def export(deck, *, embedded=False, label="", height=250, prefix=""):
     if not deck._pages:
         raise ValueError("Adicione pelo menos um slide")
     w, h = deck.width, deck.height
@@ -20,14 +20,20 @@ def export(deck):
             layer = deck._resolve(source)
             body = render(layer, "Arial")
             # Isola os filtros e gradientes de cada camada.
-            prefix = f"s{i}l{j}_"
-            body = re.sub(r'( id="|url\(#|href="#)', lambda m, prefix=prefix: m[0]+prefix, body)
+            layer_id = f"{prefix}s{i}l{j}_"
+            body = re.sub(r'( id="|url\(#|href="#)', lambda m: m[0]+layer_id, body)
             x, y = (w-layer.width)//2, (h-layer.height)//2
             parts.append(f'<g data-depth="{depth}"><g transform="translate({x} {y})">'
                          f'{body}</g></g>')
         parts.append('</g>')
     settings = dict(index=deck.index, vertical=deck.vertical, delay=deck.interval*1000,
                     duration=deck.duration*1000, paused=deck.paused, reduced=deck.reduced_motion)
+    if embedded:
+        attrs = (f'data-deck="{escape(json.dumps(settings))}" aria-label="{escape(label)}" '
+                 f'style="display:block;width:100%;height:{height}px;overflow:hidden;'
+                 f'touch-action:{"pan-x" if deck.vertical else "pan-y"};cursor:pointer"')
+        parts[0] = parts[0].replace("<svg ", "<svg " + attrs + " ", 1)
+        return "".join(parts) + "</svg>"
     parts.append('<script><![CDATA[\n' + SCRIPT.replace('SETTINGS', json.dumps(settings)) +
                  '\n]]></script></svg>')
     return "".join(parts)
@@ -105,7 +111,7 @@ SCRIPT = """
     });
     svg.addEventListener('pointerleave',()=>tilt(0,0));
     svg.addEventListener('pointerdown',e=>{
-        svg.focus();
+        svg.focus({preventScroll:true});
         down=vertical?e.clientY:e.clientX;
         svg.setPointerCapture(e.pointerId);
     });
@@ -121,3 +127,8 @@ SCRIPT = """
     schedule();
 })();
 """
+
+# Um único script estático coberto pelo hash CSP, inclusive com vários decks.
+EMBEDDED_JS = ("document.querySelectorAll('svg[data-deck]').forEach(svg => {\n" +
+               SCRIPT.replace("const svg = document.currentScript.ownerSVGElement;", "")
+               .replace("SETTINGS", "JSON.parse(svg.dataset.deck)") + "\n});")

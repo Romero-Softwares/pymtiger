@@ -27,6 +27,15 @@ def _cpu(buf, source, shape, params):
     if opacity != 255:
         source = source.translate(bytes((v*opacity+127)//255 for v in range(256)))
     if sh == 1 and sw > 1 and not radius:
+        if bytes(source[3::4]).count(255) == sw:
+            # Uma faixa horizontal opaca produz a mesma linha em toda a altura.
+            line = bytearray(cols*4)
+            for x in range(cols):
+                i = (x+dx)*sw//width * 4
+                line[x*4:x*4+4] = source[i:i+4]
+            for pos in range(0, len(buf), len(line)):
+                buf[pos:pos+len(line)] = line
+            return
         for x in range(cols):
             i = (x+dx)*sw//width * 4
             _span(buf, x*4, cols*4, rows, source[i:i+4])
@@ -49,6 +58,17 @@ def _cpu(buf, source, shape, params):
             for k in range(3):
                 buf[j+k] = source[i+k] + (buf[j+k]*inv+127)//255
             buf[j+3] = 255
+
+
+_ENTRY_BYTES = 768 * 1024
+
+
+@lru_cache(maxsize=16)
+def _cached_cpu(background, source, shape, params):
+    # A sombra pode cobrir outros controles. O fundo faz parte da chave.
+    result = bytearray(background)
+    _cpu(result, source, shape, params)
+    return bytes(result)
 
 
 def blend(target, size, box, source, source_size, opacity=255, radius=0):
@@ -74,6 +94,23 @@ def blend(target, size, box, source, source_size, opacity=255, radius=0):
     if cols*rows >= 4096 and os.getenv("PYMTIGER_GPU") == "1":
         from .opencl_shadow import render
         result = render(bytes(buf), source, (cols, rows), params, composite=True)
+    # Até 12 MiB de pixels no cache. Faixas já usam tabelas de tradução.
+    if (result is None and sw > 1 and sh > 1 and cols*rows >= 4096
+            and len(source) + 2*len(buf) <= _ENTRY_BYTES):
+        result = _cached_cpu(bytes(buf), bytes(source), (cols, rows), params)
+    elif (result is None and not radius and sw == width == cols and sh == height == rows
+          and cols > 1 and _ENTRY_BYTES < 3*len(buf) <= 8*_ENTRY_BYTES):
+        # Sem escala ou recorte, cada faixa pode usar uma origem local.
+        # Reserve pelo menos metade das entradas para outras camadas.
+        bands = (3*len(buf) + _ENTRY_BYTES - 1) // _ENTRY_BYTES
+        band_rows = (rows + bands - 1) // bands
+        if 3*pitch*band_rows <= _ENTRY_BYTES:
+            for row in range(0, rows, band_rows):
+                n = min(band_rows, rows-row)
+                part = slice(row*pitch, (row+n)*pitch)
+                local = cols, n, cols, n, 0, 0, opacity, 0
+                buf[part] = _cached_cpu(bytes(buf[part]), bytes(source[part]), (cols, n), local)
+            result = buf
     if result is None:
         _cpu(buf, source, (cols, rows), params)
         result = buf

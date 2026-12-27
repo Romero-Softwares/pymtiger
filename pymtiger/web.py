@@ -11,7 +11,9 @@ from urllib.parse import parse_qs, quote
 from .ui import (Grid, Label, Field, TextArea, Slider, ProgressBar, DatePicker,
                  Switch, RadioButton, ColorPicker, Tabs)
 from .drawing import Drawing
-from .ui import DisplayText, ImageView, ProgressRing
+from .ui import DisplayText, ImageView, ProgressRing, SceneView, SlidesView
+from .slide_web import EMBEDDED_JS
+from . import webgl
 from .svg import render as svg_fragment
 
 
@@ -100,30 +102,42 @@ document.addEventListener('keydown', e => {
 """
 
 
+COMMAND_JS += EMBEDDED_JS
+
+
 def script_policy():
     from base64 import b64encode
     from hashlib import sha256
-    digest = b64encode(sha256(COMMAND_JS.encode()).digest()).decode()
-    return f"script-src 'sha256-{digest}'"
+    digests = (b64encode(sha256(js.encode()).digest()).decode()
+               for js in (COMMAND_JS, webgl.EMBEDDED_JS))
+    return "script-src " + " ".join(f"'sha256-{digest}'" for digest in digests)
 
 
 def attributes(session, item):
+    from .effects import button_style
     disabled = "" if session.is_enabled(item) else " disabled"
     tip = f' title="{esc(session.translate(item.tooltip))}"' if item.tooltip else ""
     if getattr(item, "shortcut", None):
         tip += f' data-key="{esc(item.shortcut)}" aria-keyshortcuts="Control+{esc(item.shortcut[-1])}"'
-    return f'{disabled}{tip} style="cursor:{session.cursor_for(item)}"'
+    style = button_style(getattr(item, "effects", None) if not disabled else None,
+                         cursor=session.cursor_for(item))
+    return disabled + tip + style
 
 
 def control(field, value, session):
     html = _control(field, value, session)
-    if field.border:
-        tag = ("svg" if isinstance(field, (ImageView, ProgressRing)) else
+    invalid = session.invalid_field == field.key and session.is_enabled(field)
+    if field.border or invalid:
+        tag = ("div" if isinstance(field, SceneView) and field.interactive else
+               "svg" if isinstance(field, (ImageView, ProgressRing)) else
                "progress" if isinstance(field, ProgressBar) else
                "fieldset" if isinstance(field, RadioButton) else
                "textarea" if isinstance(field, TextArea) else
                "select" if field.options else "input")
-        html = html.replace("<"+tag, f'<{tag} data-field="{esc(field.key)}"', 1)
+        attrs = f' data-field="{esc(field.key)}"'
+        if invalid:
+            attrs += ' aria-invalid="true" aria-describedby="mt-feedback"'
+        html = html.replace("<"+tag, f'<{tag}{attrs}', 1)
     return html
 
 
@@ -140,6 +154,18 @@ def _control(field, value, session):
                 f'width="{size}" height="{size}" viewBox="0 0 {size} {size}" '
                 f'style="display:block;margin:8px auto;max-width:100%;height:auto">'
                 f'{svg_fragment(ring)}</svg></div>')
+    if isinstance(field, SlidesView):
+        from .slide_web import export
+        return export(field.slides, embedded=True, label=session.translate(field.label),
+                      prefix=field.key + "_")
+    if isinstance(field, SceneView):
+        frame = Drawing(360, 250)
+        field.draw(frame, 0, 0, 360, 250)
+        fallback = (f'<svg role="img" aria-label="{label}" viewBox="0 0 360 250" '
+                    f'style="display:block;width:100%;height:250px">{svg_fragment(frame)}</svg>')
+        if field.interactive:
+            return webgl.embedded(field.scene, session.translate(field.label), fallback)
+        return fallback
     if isinstance(field, ImageView):
         image = Drawing(160, 160)
         field.draw(image, 0, 0, 160, 160)
@@ -247,24 +273,31 @@ def layout_html(session):
         if isinstance(item, Field):
             return control(item, fields[item.key], session)
         i = indices[id(item)]
-        from .effects import button_style
-        return f'<button name="_cmd" value="a{i}"{attributes(session, item)}{button_style(item.effects)}>{caption(item, session.translate(item.label))}</button>'
+        return f'<button name="_cmd" value="a{i}"{attributes(session, item)}>{caption(item, session.translate(item.label))}</button>'
 
     return visit(session.page.layout)
 
 
 def theme_css(t, hover_ms=120, hover_curve="ease-out"):
+    def shadow(depth):
+        return f"0 {depth}px {3*depth}px #0000001f" if depth else "none"
+
     return f"""
 .veil{{position:fixed;inset:0;display:grid;place-items:center;background:#10101870;z-index:5}}
 .veil section{{width:min(420px,92vw);max-height:92vh;overflow:auto;overflow-wrap:anywhere;
-border-radius:16px;padding:20px;box-sizing:border-box;box-shadow:0 8px 24px #0003}}
+padding:20px;box-sizing:border-box}}
+section{{border-radius:{t.card_radius}px;box-shadow:{shadow(t.card_elevation)}}}
 .veil form{{display:flex;gap:10px;margin-top:20px}}
 .veil button{{flex:1}}.veil button:last-child{{background:{t.accent};color:white}}
 body,th{{background:{t.background};color:{t.ink}}}
 html{{scrollbar-color:{t.muted} {t.background};scroll-padding:80px 0 48px}}
 progress{{display:block;width:100%;accent-color:{t.accent}}}
 textarea,input,select,button{{color:{t.ink};accent-color:{t.accent}}}
-textarea{{background:{t.surface};border-color:{t.line}}}
+textarea{{background:{t.surface};border:1px solid {t.line};padding:11px}}
+input:where(:not([type]),[type=date]),textarea,select,fieldset{{border-radius:{t.field_radius}px;
+box-shadow:{shadow(t.field_elevation)};border-color:{t.line}}}
+input:disabled,textarea:disabled,select:disabled{{box-shadow:none}}
+form [aria-invalid=true]{{outline:2px solid {t.error};outline-offset:-2px;box-shadow:none}}
 button:disabled,input:disabled,select:disabled,textarea:disabled{{background:{t.disabled};color:{t.muted}}}
 .segments{{display:flex;align-items:center;background:{t.surface};gap:8px}}
 .segments span{{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}}
@@ -288,6 +321,12 @@ button,input,select{{transition:box-shadow {hover_ms}ms {hover_curve}}}
 }}
 p{{color:{t.success}}}p[role=alert]{{color:{t.error}}}
 .grid>*{{min-width:0}}.grid{{align-items:end;overflow:visible;overflow-wrap:anywhere}}
+.bottom-nav{{padding-bottom:calc(84px + env(safe-area-inset-bottom))}}
+.bottom-nav nav{{position:fixed;inset:auto 0 0;z-index:2;display:flex;flex-wrap:nowrap;
+background:{t.surface};border-top:1px solid {t.line};overflow-x:auto;margin:0;
+padding:8px 8px calc(8px + env(safe-area-inset-bottom));gap:6px}}
+.bottom-nav nav button{{flex:1 0 auto;min-height:46px;white-space:nowrap}}
+body:has(footer.segments) .bottom-nav nav{{bottom:40px}}
 .sidebar{{display:grid;grid-template-columns:204px minmax(0,1fr);max-width:1160px;padding:0}}
 .sidebar h1{{grid-column:1/-1;position:sticky;top:0;z-index:1;margin:0;padding:16px 72px;
 text-align:center;font-size:18px;background:{t.surface};border-bottom:1px solid {t.line};
@@ -340,26 +379,8 @@ def bar_style(bar, theme):
 def table_html(session):
     page, tr = session.page, session.translate
     table = page.table
-    rows = table.rows(session.state)
-    start, size = session.offset, table.page_size
-    total = len(rows) if hasattr(rows, "__len__") else None
-    if total is not None and start:
-        last = max(0, total - 1) // size * size
-        session.offset = start = min(start, last)
-    batch = list(table.read_range(rows, start, start + size + 1))
-    more = len(batch) > size
-    end = start + min(size, len(batch))
-    if total is None and not more and (batch or not start):
-        total = end
-
-    if not batch:
-        description = tr("Nenhuma linha nesta página")
-    else:
-        template = ("Linhas {first} a {last}" if total is None
-                    else "Linhas {first} a {last} de {total}")
-        description = tr(template).replace("{first}", str(start + 1)).replace("{last}", str(end))
-        if total is not None:
-            description = description.replace("{total}", str(total))
+    batch, total, more, description = session.table_page()
+    start = session.offset
 
     # ARIA inclui o cabeçalho na contagem e na numeração das linhas.
     count = -1 if total is None else total + 1
@@ -372,7 +393,7 @@ def table_html(session):
     if action:
         parts.append(f'<th scope="col">{esc(tr("Ação"))}</th>')
     parts.append('</tr></thead><tbody>')
-    for index, row in enumerate(batch[:size], start + 2):
+    for index, row in enumerate(batch, start + 2):
         if action:
             row = tuple(row)
         cells = ''.join(f'<td>{esc(v)}</td>' for v in row)
@@ -396,6 +417,8 @@ def render(session, token):
     title = esc(session.app.title)
     sidebar = session.app.sidebar and len(session.app.pages) > 1
     container = '<main class="sidebar">' if sidebar else '<main>'
+    if session.app.bottom_nav:
+        container = '<main class="bottom-nav">'
     if session.dialog:
         container = container.replace("<main", "<main inert")
     borders = [f.border.css(f'[data-field="{f.key}"]') for f in page.fields if f.border]
@@ -404,8 +427,11 @@ def render(session, token):
     for prefix, actions in groups:
         for i, action in enumerate(actions):
             style = action.style
+            selector = f'button[value="{prefix}{i}"]:enabled'
+            if action.depth:
+                borders.append(f'{selector}{{box-shadow:0 {action.depth}px 0 #0006;margin-bottom:{action.depth}px}}'
+                               f'{selector}:active{{transform:translateY({action.depth}px);box-shadow:none}}')
             if style:
-                selector = f'button[value="{prefix}{i}"]:enabled'
                 for suffix, color in (("", style.fill), (":hover", style.hover), (":active", style.pressed)):
                     borders.append(f'{selector}{suffix}{{background:{color};color:{style.ink}}}')
         borders.extend(a.border.css(f'button[value="{prefix}{i}"]')
@@ -459,7 +485,7 @@ def render(session, token):
     for prefix, title, entries in groups:
         parts.append(f'<details><summary>{esc(tr(title))}</summary>')
         for i, action in enumerate(entries):
-            parts.append(f'<button name="_cmd" value="{prefix}{i}"{attributes(session, action)}{button_style(action.effects)}>'
+            parts.append(f'<button name="_cmd" value="{prefix}{i}"{attributes(session, action)}>'
                          f'{caption(action, tr(action.label))}</button>')
         parts.append('</details>')
     if any(a.shortcut for a in page.actions) or session.notifications:
@@ -478,10 +504,10 @@ def render(session, token):
         for i in session.toolbar:
             action = page.actions[i]
             parts.append(f'<button name="_cmd" value="a{i}"{attributes(session, action)}'
-                         f'{button_style(action.effects)}>{caption(action, tr(action.label))}</button>')
+                         f'>{caption(action, tr(action.label))}</button>')
         parts.append('</div>')
     role = "alert" if session.error else "status"
-    parts.append(f'<p role="{role}" aria-live="polite">{esc(session.message)}</p>')
+    parts.append(f'<p role="{role}" aria-live="polite" id="mt-feedback">{esc(session.message)}</p>')
     if page.table:
         parts.append(table_html(session))
     history = ''.join(f'<li>{esc(text)}</li>' for text in reversed(session.notifications))
@@ -491,6 +517,8 @@ def render(session, token):
               f'<dialog id="mt-palette" aria-label="{esc(tr("Comandos"))}"><input aria-label="{search}" '
               f'placeholder="{search}"><div></div><details><summary>{esc(tr("Avisos"))}</summary>'
               f'<ol>{history}</ol></details></dialog><script>{COMMAND_JS}</script>')
+    if any(isinstance(f, SceneView) and f.interactive for f in page.fields):
+        extras += f'<script>{webgl.EMBEDDED_JS}</script>'
     return ''.join(parts) + '</section></form></main>' + footer + dialog_html(session, token) + extras + '</html>'
 
 

@@ -1,0 +1,8 @@
+{
+    "app": "exemplos.mobile.galeria",
+    "application_id": "org.pymtiger.galeria",
+    "name": "PyMTiger Galeria",
+    "version_code": 1,
+    "version_name": "1.0",
+    "background": "#10192D"
+}

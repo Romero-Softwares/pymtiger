@@ -4,10 +4,12 @@ from functools import lru_cache
 from .ui import Field, Label, Widget, Slider, Switch, RadioButton, TextArea, DatePicker
 from .editing import Editor, boundaries
 from . import panels
-from .ui import Bar, DisplayText, ImageView, TreeView, FilePicker
+from .ui import Bar, Button, DisplayText, ImageView, SceneView, SlidesView, TreeView, FilePicker
 from time import monotonic
 
 from .drawing import Drawing
+from .colors import mix
+from .borders import Border
 from .process import fit as _fit
 from .svg import render
 
@@ -81,6 +83,9 @@ class Window(Editor):
         from . import pixel_font
         self.fit = pixel_font.fit if app.pixel_font else fit
         self.session = app.session()
+        self.decks = {}
+        self.slide_origin = None
+        self.scene_angles = {}
         self.init_editor()
         self.search = None
         self.text_drag = None
@@ -88,6 +93,7 @@ class Window(Editor):
         self.folder = ""
         self.option_index = 0
         self.static_pixels = {}
+        self._background_key = None
         self.effect_start = monotonic()
         self.reduce_motion = False
         self.page_start = None
@@ -98,6 +104,7 @@ class Window(Editor):
         self.hidden_tip = None
         self.toast_until = None
         self.menu_control = Widget()
+        self.pager = (Button("Anterior"), Button("Próxima"))
         self.dialog_buttons = (Widget(), Widget())
         self.dialog_scroll = 0
         self.active_dialog = None
@@ -136,6 +143,8 @@ class Window(Editor):
         if kind == "d":
             return self.dialog_buttons[i]
         s = self.session
+        if kind == "pager":
+            return self.pager[i]
         if kind == "bar":
             return self.menu_control
         if kind == "entry":
@@ -149,7 +158,10 @@ class Window(Editor):
         return {"p": s.app.pages, "f": s.page.fields, "a": s.page.actions}[kind][i]
 
     def enabled(self, key):
-        return self.session.is_enabled(self.control(key))
+        control = self.control(key)
+        return (isinstance(control, SlidesView) or
+                isinstance(control, SceneView) and control.interactive or
+                self.session.is_enabled(control))
 
     def set_enabled(self, control, enabled):
         self.session.set_enabled(control, enabled)
@@ -169,7 +181,7 @@ class Window(Editor):
                          and (not self.popup or k[0] in ("entry", "bar"))
                          and (not self.menu or k[0] in ("p", "menu", "window"))
                          and (y >= self.header or k[0] in ("menu", "o", "window", "d"))
-                         and (y < self.bottom or k[0] in ("o", "d", "entry"))
+                         and (y < self.bottom or k[0] in ("o", "d", "entry", "p"))
                          and a <= x < a+w and b <= y < b+h), None)
 
     def draw_bar(self, bar, top, height):
@@ -229,7 +241,7 @@ class Window(Editor):
         s, d = self.session, self.frame
         t, pages = s.theme, s.app.pages
         self.draw_bar(s.app.titlebar or Bar(""), 0, 56)
-        compact = not self.rail and len(pages) > 1
+        compact = not self.rail and len(pages) > 1 and not s.app.bottom_nav
         if compact:
             self.boxes[self.menu_key] = 10, 9, 38, 38
             active = self.menu or self.hover == self.menu_key
@@ -280,6 +292,28 @@ class Window(Editor):
                 offset = 38
             d.text(x + offset, y + 24, fit(s.translate(item.title), w - offset - 10, 15), color, 15)
 
+    def draw_bottom_nav(self):
+        s, d = self.session, self.frame
+        t, pages = s.theme, s.app.pages
+        d.rect(0, self.bottom, self.width, 62, t.surface)
+        d.rect(0, self.bottom, self.width, 1, t.line)
+        for i, page in enumerate(pages):
+            left = i * self.width // len(pages)
+            width = (i+1) * self.width // len(pages) - left
+            key = ("p", i)
+            self.boxes[key] = left, self.bottom, width, 62
+            selected = s.index == i
+            fill = t.accent if selected else t.hover if key == self.hover else t.surface
+            color = t.muted if not self.enabled(key) else "#ffffff" if selected else t.ink
+            d.rect(left+3, self.bottom+5, max(1, width-6), 52, fill, 10,
+                   t.ink if key == self.focus else fill, 2)
+            center = left + width//2
+            icon = page.icon if width >= 32 else None
+            if icon:
+                d.icon(center-10, self.bottom+9, icon, color)
+            d.text(center, self.bottom+(48 if icon else 36),
+                   self.fit(s.translate(page.title), max(1, width-12), 14), color, 14, "middle")
+
     def text_position(self, key, x, y):
         from unicodedata import normalize
         value = self.session.values[self.control(key).key]
@@ -312,7 +346,13 @@ class Window(Editor):
                 hi = mid
         return offset + stops[lo]
 
+    def rotate_scene(self, field, dx, dy):
+        scene = field.scene
+        yaw, pitch = self.scene_angles.get(id(field), (scene.yaw, scene.pitch))
+        self.scene_angles[id(field)] = (yaw + dx) % 360, max(-89, min(89, pitch + dy))
+
     def mouse_move(self, x, y):
+        previous = self.mouse_position
         self.mouse_position = (x, y)
         if self.scroll_grab is not None:
             travel = self.bottom - self.header - self.thumb_height
@@ -321,6 +361,12 @@ class Window(Editor):
                 self.wheel(target-self.scroll)
             return True
         hit = self.hit_test(x, y)
+        if previous and self.pressed and self.pressed[0] == "f":
+            field = self.control(self.pressed)
+            if isinstance(field, SceneView) and field.interactive:
+                self.rotate_scene(field, (x-previous[0])*.5, (y-previous[1])*.5)
+                self.refresh()
+                return True
         if self.text_drag and self.pressed == self.focus == self.text_drag[0] and self.focus in self.boxes:
             hit = self.focus
             _, top, _, height = self.boxes[hit]
@@ -338,7 +384,8 @@ class Window(Editor):
             self.refresh(reuse=not self.session._listeners)
             return True
         if hit == self.hover:
-            if self.dynamic_gloss:
+            if self.dynamic_gloss or (hit and isinstance(self.control(hit), SlidesView)
+                                      and previous != (x, y)):
                 self.refresh(reuse=True)
                 return True
             return False
@@ -356,11 +403,25 @@ class Window(Editor):
         self.refresh(reuse=not changed)
 
     def control_border(self, key):
-        border = getattr(self.control(key), "border", None)
+        control = self.control(key)
+        border = getattr(control, "border", None)
         if border:
-            return border.resolve(disabled=not self.enabled(key), pressed=self.pressed == key,
-                                  focus=self.search is None and self.focus == key,
-                                  hover=self.search is None and self.hover == key)
+            border = border.resolve(disabled=not self.enabled(key), pressed=self.pressed == key,
+                                    focus=self.search is None and self.focus == key,
+                                    hover=self.search is None and self.hover == key)
+        if key[0] == "f" and self.session.invalid_field == control.key and self.enabled(key):
+            t = self.session.theme
+            return Border(color=t.error, width=2, radius=border.corners if border else t.field_radius)
+        return border
+
+    def field_surface(self, key, x, y, width, height, border):
+        t = self.session.theme
+        radius = min(border.corners) if border else t.field_radius
+        depth = t.field_elevation
+        if depth and self.enabled(key):
+            self.frame.shadow(x, y + depth, width, height, opacity=.12,
+                              radius=round(radius), blur=depth)
+        return radius
 
     def refresh(self, *, reuse=False):
         fit = self.fit
@@ -404,11 +465,20 @@ class Window(Editor):
         self.area_start = {}
         d = self.frame = Drawing(self.width, self.height, pixel_font=s.app.pixel_font)
         d.reduce_motion = self.reduce_motion
-        d.effect(0, 0, self.width, self.height, s.app.effects, fill=BG)
+        from .effects import layers
+        key = (self.width, self.height, BG, tuple(layers(s.app.effects)))
+        if key != self._background_key:
+            d.effect(0, 0, self.width, self.height, s.app.effects, fill=BG)
+            self._background_commands = tuple(d.commands)
+            self._background_key = key
+        else:
+            d.commands.extend(self._background_commands)
         self.header = 56 if s.app.sidebar or s.app.titlebar else 0
-        self.bottom = max(0, self.height - (34 if s.app.statusbar else 0))
+        status_top = self.height - (34 if s.app.statusbar else 0)
+        self.bottom = max(0, status_top - (62 if s.app.bottom_nav else 0))
         self.capacity = max(1, (self.bottom - 84) // 44)
-        self.rail = 204 if self.header and self.width >= 720 and 1 < len(s.app.pages) <= self.capacity else 0
+        self.rail = 204 if (self.header and not s.app.bottom_nav and self.width >= 720
+                            and 1 < len(s.app.pages) <= self.capacity) else 0
         available = self.width - self.rail - 40
         w = max(140, available if page.layout and page.layout.weights else min(900, available))
         x = (self.width + self.rail - w) // 2
@@ -433,21 +503,29 @@ class Window(Editor):
                          radius=9, blur=2 if raised else 1)
             effects = self.control(key).effects if key[0] == "a" and enabled else None
             border = self.control_border(key)
-            d.effect(left, y, width, 38, effects, min(border.corners) if border else 9,
+            radius = (self.field_surface(key, left, y, width, 38, border) if key[0] == "f"
+                      else min(border.corners) if border else 9)
+            depth = self.control(key).depth if key[0] == "a" and enabled else 0
+            top = y + (depth if self.pressed == key else 0)
+            if depth:
+                d.rect(left, y+depth, width, 38-depth, mix(fill, "#000000", .45), radius)
+            d.effect(left, top, width, 38-depth, effects, radius,
                      fill=fill, stroke=None if border else BLUE if active else LINE,
                      thickness=2 if active else 1)
-            d.border(left, y, width, 38, border)
+            d.border(left, top, width, 38-depth, border)
 
         def caption(key, label, left, width, color):
             label = s.translate(label)
             if key[0] == "a" and self.enabled(key) and self.control(key).style:
                 color = self.control(key).style.ink
             icon = self.control(key).icon
+            depth = self.control(key).depth if key[0] == "a" and self.enabled(key) else 0
+            top = y + (depth if self.pressed == key else 0) - depth//2
             if icon and width >= 72:
-                d.icon(left + 10, y + 9, icon, color)
-                d.text(left + 38, y + 24, fit(label, width - 48, 15), color, 15)
+                d.icon(left + 10, top + 9, icon, color)
+                d.text(left + 38, top + 24, fit(label, width - 48, 15), color, 15)
             else:
-                d.text(left + width // 2, y + 24, fit(label, width - 12, 15), color, 15, "middle")
+                d.text(left + width // 2, top + 24, fit(label, width - 12, 15), color, 15, "middle")
 
         def buttons(labels, prefix, top):
             nonlocal y
@@ -473,7 +551,7 @@ class Window(Editor):
             d.icon(x+5, y+5, s.app.icon, "#ffffff", 24)
             d.text(x + 46, y + 25, fit(s.app.title, w - 46, 23), INK, 23)
             y += 52
-            if len(s.app.pages) > 1:
+            if len(s.app.pages) > 1 and not s.app.bottom_nav:
                 buttons([p.title for p in s.app.pages], "p", 65)
         if self.page_start is not None:
             elapsed = (monotonic()-self.page_start)*1000
@@ -554,15 +632,22 @@ class Window(Editor):
         if page.table and page.table.columns:
             action = page.table.row_action
             columns = tuple(map(s.translate, page.table.columns))
-            signature = (id(page), id(s.state), x, y, w, self.height, t, columns)
+            paged = page.table.paginate_desktop
+            signature = (id(page), id(s.state), x, y, w, self.height, t, columns, s.offset)
             if self._table_cache and self._table_cache[0] == signature:
-                _, y, commands, buttons_in_view = self._table_cache
+                _, y, commands, buttons_in_view, more = self._table_cache
                 d.commands.extend(commands)
             else:
                 start = len(d.commands)
                 buttons_in_view = []
                 cell = w // (len(columns) + int(action is not None))
-                rows = page.table.rows(s.state)
+                more = False
+                if paged:
+                    rows, _, more, description = s.table_page()
+                    d.text(x, y+16, fit(description, w, 14), MUTED, 14)
+                    y += 28
+                else:
+                    rows = page.table.rows(s.state)
                 if not hasattr(rows, "__len__"):
                     rows = tuple(rows)
                 total = len(rows) + 1
@@ -576,7 +661,8 @@ class Window(Editor):
                         row = next(visible, None)
                         if action and row is not None:
                             row = tuple(row)
-                            buttons_in_view.append((n - 1, top, page.table.row_command(n - 1, row)))
+                            index = n - 1 + (s.offset if paged else 0)
+                            buttons_in_view.append((index, top, page.table.row_command(index, row)))
                         if row is None:
                             row = ()
                     d.rect(x, top, w, 40, WHITE if n else t.disabled, 0, LINE)
@@ -587,7 +673,7 @@ class Window(Editor):
                         d.text(x + j * cell + 10, top + 25, fit(item, cell - 20, 14),
                                INK if n else MUTED, 14, weight=400 if n else 600)
                 y += total * 40
-                self._table_cache = signature, y, d.commands[start:], buttons_in_view
+                self._table_cache = signature, y, d.commands[start:], buttons_in_view, more
             if action:
                 end = y
                 width = max(1, w // (len(columns) + 1) - 6)
@@ -599,6 +685,16 @@ class Window(Editor):
                     box(key, left, width)
                     caption(key, action.label, left, width, BLUE if self.enabled(key) else MUTED)
                 y = end
+            if paged and (s.offset or more):
+                y += 8
+                width = (w-8)//2
+                for i, button in enumerate(self.pager):
+                    if (s.offset, more)[i]:
+                        left = x+i*(width+8)
+                        box(("pager", i), left, width)
+                        d.text(left+width//2, y+24, fit(s.translate(button.label), width-8, 14),
+                               INK, 14, "middle")
+                y += 38
         if self.focus and self.focus[0] == "r" and self.focus not in self.boxes:
             self.set_focus(None)
         if self.pressed and self.pressed[0] == "r":
@@ -619,8 +715,10 @@ class Window(Editor):
             self.scroll_grab = None
         if s.app.statusbar:
             bar = s.app.statusbar
-            self.draw_bar(bar, self.bottom, 34)
-            self.draw_sections(bar, bar.texts(s.state), self.rail, self.width, self.bottom, 34, 14)
+            self.draw_bar(bar, status_top, 34)
+            self.draw_sections(bar, bar.texts(s.state), self.rail, self.width, status_top, 34, 14)
+        if s.app.bottom_nav:
+            self.draw_bottom_nav()
         if self.focus and self.focus[0] == "f" and self.focus not in self.boxes:
             self.set_focus(None)
         if self.header:
@@ -697,6 +795,10 @@ class Window(Editor):
             if not rows:
                 d.text(left+12, 86, fit(s.translate("Nenhum resultado"), width-24, 14), MUTED, 14)
         self.update_effects()
+        if not hasattr(d, "dynamic_start") and (s.app.effects or hasattr(d, "scene_start")):
+            # A chave do compositor inclui todos os comandos anteriores à cena.
+            d.dynamic_start = d.scene_start if hasattr(d, "scene_start") else len(self._background_commands)
+            d.static_pixels = self.static_pixels
         hit = self.hit_test(*self.mouse_position) if self.mouse_position else None
         if hit != self.hover:
             self.hover = hit
@@ -707,8 +809,12 @@ class Window(Editor):
         from dataclasses import replace
         d = self.frame
         elapsed = monotonic() - self.effect_start
+        self.slide_wait = getattr(d, "slide_wait", 0)
+        if getattr(d, "animated_border", False) or getattr(d, "animated_ring", False):
+            self.slide_wait = 0
         self.shimmer = not self.reduce_motion and (
-            getattr(d, "animated_border", False) or getattr(d, "animated_ring", False))
+            getattr(d, "animated_border", False) or getattr(d, "animated_ring", False)
+            or getattr(d, "animated_slides", False))
         self.dynamic_gloss = False
         for index, cmd in enumerate(d.commands):
             if cmd.operation != "effect":
@@ -728,6 +834,7 @@ class Window(Editor):
                         d.commands[index] = replace(cmd, args=(*cmd.args[:-1], gloss))
             elif isinstance(effect, Shimmer):
                 if effect.period and not self.reduce_motion:
+                    self.slide_wait = 0
                     self.shimmer = True
                     phase = (effect.phase + elapsed/effect.period) % 1
                     current = replace(effect, phase=phase, period=None)
@@ -745,9 +852,11 @@ class Window(Editor):
         height = 116 + min(visible, len(lines))*21
         x, y = (self.width-width)//2, (self.height-height)//2
         d.overlay(0, 0, self.width, self.height, "#101018", 0.42)
-        d.shadow(x, y+4, width, height, "#000000", 0.22, radius=16, blur=8)
-        d.rect(x, y, width, height, t.surface,
-               min(dialog.border.corners) if dialog.border else 16, None if dialog.border else t.line)
+        radius = min(dialog.border.corners) if dialog.border else t.card_radius
+        if t.card_elevation:
+            d.shadow(x, y+t.card_elevation, width, height, "#000000", 0.22,
+                     radius=round(radius), blur=min(32, 2*t.card_elevation))
+        d.rect(x, y, width, height, t.surface, radius, None if dialog.border else t.line)
         d.border(x, y, width, height, dialog.border)
         color = dialog.color(t)
         d.circle(x+32, y+30, 17, color)
@@ -790,7 +899,8 @@ class Window(Editor):
         self.refresh()
 
     def _reveal_focus(self):
-        if self.focus not in self.boxes or (self.header and self.focus[0] in ("p", "menu", "window")):
+        if (self.focus not in self.boxes or (self.header and self.focus[0] in ("p", "menu", "window"))
+                or (self.session.app.bottom_nav and self.focus[0] == "p")):
             return self.refresh()
         _, y, _, height = self.boxes[self.focus]
         if self.focus[0] == "f":
@@ -873,6 +983,7 @@ class Window(Editor):
             return self.refresh()
         self.mouse_position = (x, y)
         drag, self.text_drag = self.text_drag, None
+        origin, self.slide_origin = self.slide_origin, None
         if self.scroll_grab is not None and not down:
             self.scroll_grab = None
             return self.refresh(reuse=True)
@@ -903,6 +1014,8 @@ class Window(Editor):
         if down:
             self.pressed = hit
             if hit:
+                if isinstance(self.control(hit), SlidesView):
+                    self.slide_origin = (x, y)
                 self.session.emit(self.control(hit), "press", (x, y))
             if hit is None or hit[0] != "o":
                 self.set_focus(hit)
@@ -918,7 +1031,20 @@ class Window(Editor):
             pressed, self.pressed = self.pressed, None
             if pressed:
                 self.session.emit(self.control(pressed), "release", (x, y))
+            if pressed and isinstance(self.control(pressed), SlidesView):
+                deck = self.decks.get(id(self.control(pressed)))
+                if deck is not None and origin and self.enabled(pressed):
+                    # Mesmo limiar e eixo do gesto em slide_web, em pixels lógicos.
+                    delta = y - origin[1] if deck.vertical else x - origin[0]
+                    if abs(delta) > 24:
+                        deck.step(1 if delta < 0 else -1)
+                    elif hit == pressed:
+                        left, _, width, _ = self.boxes[hit]
+                        deck.step(-1 if x < left + width/2 else 1)
+                return self.refresh()
             # Soltar uma seleção sobre outro campo não deve substituir seu conteúdo.
+            if pressed and isinstance(self.control(pressed), SceneView) and pressed != hit:
+                return self.refresh()
             if (pressed and hit and hit != pressed and pressed[0] == hit[0] == "f"
                     and not (drag and self.anchor is not None)
                     and self.enabled(pressed)):
@@ -937,6 +1063,8 @@ class Window(Editor):
                     self.activate(*hit)
                     self.cursor = position
                     self.anchor = drag[1] if drag[1] != self.cursor else None
+                elif isinstance(self.control(hit), SceneView):
+                    return self.refresh()
                 elif hit[0] == "f" and isinstance(self.control(hit), (RadioButton, Slider, DatePicker)):
                     self.pick(hit, x, y)
                 else:
@@ -954,6 +1082,11 @@ class Window(Editor):
             self.window_command = ("minimize", "restore" if self.maximized else "maximize", "close")[i]
             return
         s = self.session
+        if kind == "pager":
+            self.set_focus(None)
+            s.submit(("prev", "next")[i], s.values)
+            self.scroll = 0
+            return
         if kind == "r":
             command = self.row_commands.get(i)
             if command:
@@ -1177,7 +1310,16 @@ class Window(Editor):
             else:
                 f = s.page.fields[i]
                 v = s.values[f.key]
-                if isinstance(f, Slider) and name in ("Home", "End"):
+                if isinstance(f, SceneView) and f.interactive:
+                    if name == "Home":
+                        self.scene_angles.pop(id(f), None)
+                    elif name in ("Left", "Right", "Up", "Down"):
+                        self.rotate_scene(f, {"Left": -10, "Right": 10}.get(name, 0),
+                                          {"Up": -10, "Down": 10}.get(name, 0))
+                elif isinstance(f, SlidesView):
+                    from .slide_window import navigate
+                    navigate(self.decks[id(f)], name)
+                elif isinstance(f, Slider) and name in ("Home", "End"):
                     limit = str(f.minimum if name == "Home" else f.maximum)
                     if limit != v:
                         s.values[f.key] = limit

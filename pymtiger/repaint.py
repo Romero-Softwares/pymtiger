@@ -40,16 +40,36 @@ def _bounds(cmd):
     return cmd.args[:4]
 
 
+def needs_backdrop(frame):
+    from .effects import Bloom, Glass, Reflection
+    return any(cmd.operation == "effect" and isinstance(cmd.args[-1], (Bloom, Glass, Reflection))
+               for cmd in frame.commands)
+
+
 def damage(before, after):
     """Une os limites antigos e novos das formas alteradas."""
     full = (0, 0, after.width, after.height)
-    if (before.width, before.height) != full[2:] or len(before.commands) != len(after.commands):
+    if (before.width, before.height) != full[2:]:
+        return full
+    region = getattr(after, "slide_region", None)
+    previous = getattr(before, "slide_region", None)
+    if region and previous:
+        first, end, bounds = region
+        old_first, old_end, old_bounds = previous
+        if (bounds == old_bounds and first == old_first
+                and before.commands[:first] == after.commands[:first]
+                and before.commands[old_end:] == after.commands[end:]
+                and not needs_backdrop(after) and not needs_backdrop(before)):
+            if before.commands[first:old_end] == after.commands[first:end]:
+                return None
+            return bounds
+    if len(before.commands) != len(after.commands):
         return full
     left, top, right, bottom = after.width, after.height, 0, 0
     for old, new in zip(before.commands, after.commands):
         if old is new or old == new:
             continue
-        if old.operation != new.operation or old.operation not in BOXES + ("circle", "ellipse", "segment"):
+        if old.operation != new.operation or old.operation not in BOXES + ("circle", "ellipse", "segment", "effect"):
             return full
         for cmd in (old, new):
             x, y, width, height = _bounds(cmd)
@@ -59,7 +79,7 @@ def damage(before, after):
     left, top = max(0, left), max(0, top)
     right, bottom = min(after.width, right), min(after.height, bottom)
     if left < right and top < bottom:
-        if any(cmd.operation == "effect" for cmd in after.commands):
+        if needs_backdrop(after) or needs_backdrop(before):
             return full
         return floor(left), floor(top), ceil(right), ceil(bottom)
 

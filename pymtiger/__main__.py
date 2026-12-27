@@ -34,7 +34,60 @@ def main():
     new.add_argument("folder", type=Path)
     new.add_argument("--template", choices=_TEMPLATES, default="dashboard")
     commands.add_parser("plugins")
+    doctor = commands.add_parser("doctor", help="Verificar ferramentas mobile")
+    doctor.add_argument("platform", choices=("android", "ios"))
+    doctor.add_argument("--release", action="store_true", help="Conferir assinatura Android")
+    for action in ("inspect", "preview"):
+        dev = commands.add_parser(action)
+        dev.add_argument("module", help="Módulo Python local de confiança")
+        dev.add_argument("--data", type=Path, default=Path("build/preview-data"))
+        if action == "preview":
+            dev.add_argument("--port", type=int, default=8000)
+    build = commands.add_parser("build", help="Empacotar aplicativo Android")
+    build.add_argument("format", choices=("apk", "aab"))
+    build.add_argument("--release", action="store_true", help="Exigir assinatura de release")
+    build.add_argument("--offline", action="store_true", help="Usar o cache do Gradle")
+    target = build.add_mutually_exclusive_group()
+    target.add_argument("--campo", action="store_true", help="Empacotar Tiger Campo")
+    target.add_argument("--config", type=Path, help="Perfil Android JSON")
+    target.add_argument("--app", metavar="MODULO", help="Módulo Python com app ou create_app(data_dir)")
+    build.add_argument("--abi", choices=("arm64-v8a", "x86_64"), help="Limitar o APK a uma arquitetura")
     args = parser.parse_args()
+    if args.action == "doctor":
+        from .mobile.dev import doctor
+        if args.platform == "ios" and args.release:
+            parser.error("--release disponível apenas para Android")
+        checks = doctor(args.platform, args.release)
+        for name, ok in checks.items():
+            print(f"{'OK' if ok else 'AUSENTE'}  {name}")
+        if not all(checks.values()):
+            raise SystemExit(1)
+        return
+    if args.action in ("inspect", "preview"):
+        import json
+        from wsgiref.simple_server import make_server
+        from .mobile.dev import Preview, inspect_app
+        try:
+            preview = Preview(args.module, args.data)
+            if args.action == "inspect":
+                print(json.dumps(inspect_app(preview.app), indent=2))
+                return
+            if not 0 <= args.port <= 65535:
+                parser.error("Porta inválida")
+            with make_server("127.0.0.1", args.port, preview) as server:
+                print(f"http://127.0.0.1:{server.server_port}/", flush=True)
+                server.serve_forever()
+        except (ValueError, OSError, ImportError, SyntaxError) as error:
+            parser.error(str(error))
+        return
+    if args.action == "build":
+        from .mobile.build import build_android
+        try:
+            print(build_android(args.format, args.release, args.offline,
+                                campo=args.campo, abi=args.abi, app=args.app, config=args.config))
+        except (OSError, RuntimeError, ValueError) as error:
+            parser.error(str(error))
+        return
     if args.action == "plugins":
         for name in Studio().plugins():
             print(name)

@@ -83,9 +83,19 @@ class DistributionTests(unittest.TestCase):
                     target = (doc.parent / link.partition("#")[0]).resolve()
                     self.assertTrue(target.is_relative_to(source) and target.exists(), (doc, link))
             for name in ("MANIFEST.in", "docs/api.md", "tools/conferir_pacote.py",
-                         "tests/test_distribution.py", "app.py"):
+                         "tests/test_distribution.py", "app.py",
+                         "exemplos/mobile/temas.py",
+                         "exemplos/mobile/galeria.json",
+                         "pymtiger/mobile/dev.py",
+                         "exemplos/mobile/android/src/app/AndroidManifest.xml",
+                         "exemplos/mobile/android/src/app/java/org/pymtiger/demo/AppTheme.java",
+                         "exemplos/mobile/android/src/app/java/org/pymtiger/demo/AppActivity.java"):
                 self.assertTrue((source / name).is_file(), name)
-            examples = list((backend.ROOT / "exemplos").rglob("exemplo_*.py"))
+            # O Gradle copia os módulos do aplicativo para a árvore de build.
+            generated = Path("exemplos/mobile/android/build")
+            self.assertFalse((source / generated).exists())
+            examples = [path for path in (backend.ROOT / "exemplos").rglob("exemplo_*.py")
+                        if not path.is_relative_to(backend.ROOT / generated)]
             self.assertTrue(examples)
             for example in examples:
                 relative = example.relative_to(backend.ROOT)

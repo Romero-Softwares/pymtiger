@@ -1,4 +1,5 @@
 """Relevo vetorial com luz superior esquerda, na grade do catálogo."""
+from functools import lru_cache
 from math import dist
 
 from .colors import mix
@@ -11,9 +12,8 @@ _SOLID = {
 }
 
 
-def _geometry(icon):
-    paths = list(icon.paths)
-    name = icon.name
+def _geometry(name, paths):
+    paths = list(paths)
     if name == "home":
         paths = [((2, 11), (12, 3), (22, 11), (19, 11),
                   *paths[1][-2:0:-1], (5, 11), (2, 11))]
@@ -45,8 +45,25 @@ def _highlight(path):
             yield point
 
 
+@lru_cache(maxsize=128)
+def _relief_commands(x, y, name, paths, color, size):
+    from .drawing import Drawing
+    # As primitivas vetoriais não dependem das dimensões da janela.
+    layer = Drawing(size, size)
+    _draw_relief(layer, x, y, name, paths, color, size)
+    return tuple(layer.commands)
+
+
 def draw_relief(drawing, x, y, icon, color, size):
-    faces, lines = _geometry(icon)
+    from .drawing import Drawing
+    if type(drawing) is Drawing and isinstance(color, str) and sum(map(len, icon.paths)) <= 256:
+        drawing.commands.extend(_relief_commands(x, y, icon.name, icon.paths, color, size))
+    else:
+        _draw_relief(drawing, x, y, icon.name, icon.paths, color, size)
+
+
+def _draw_relief(drawing, x, y, name, paths, color, size):
+    faces, lines = _geometry(name, paths)
     scale = size / 30
 
     def points(path, offset=0):

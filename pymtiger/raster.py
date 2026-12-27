@@ -72,10 +72,9 @@ def rect(buf, size, box, fill, radius=0, stroke=None, thickness=1):
     _fill(buf, size, box, radius, _pixel(fill))
 
 
-def _scan(buf, size, top, bottom, spans, fill):
+def _runs(size, top, bottom, spans):
     """Integra intervalos horizontais em quatro alturas dentro de cada linha."""
     width, height = size
-    pixel = _pixel(fill)
     for y in range(max(0, floor(top)), min(height, ceil(bottom))):
         events = {}
         for t in (.125, .375, .625, .875):
@@ -93,48 +92,106 @@ def _scan(buf, size, top, bottom, spans, fill):
         start = coverage = 0
         for end in sorted(events):
             # Estabiliza empates em meio nível de alfa após transladar o recorte.
-            alpha = round(round(255*coverage/4, 9))
-            offset = (y*width+start)*4
-            if alpha >= 255:
-                buf[offset:offset+4*(end-start)] = pixel*(end-start)
-            elif alpha > 0:
-                for i in range(end-start):
-                    _cover(buf, offset+4*i, pixel, alpha)
+            value = 63.75 * coverage
+            if abs(value - floor(value) - .5) < 1e-9:
+                value = round(value, 9)
+            alpha = round(value)
+            if alpha > 0 and end > start:
+                yield (y*width+start)*4, end-start, alpha
             coverage += events[end]
             start = end
 
 
-def ellipse(buf, size, x, y, rx, ry, fill):
-    if min(rx, ry) <= 0 or fill in (None, "none"):
-        return
+def _paint_runs(buf, runs, fill, origin=0):
+    pixel = _pixel(fill)
+    for offset, count, alpha in runs:
+        offset += origin
+        if alpha >= 255:
+            buf[offset:offset+4*count] = pixel*count
+        elif count == 1:
+            _cover(buf, offset, pixel, alpha)
+        else:
+            for i in range(count):
+                _cover(buf, offset+4*i, pixel, alpha)
 
+
+def _ellipse_runs(size, x, y, rx, ry):
     def spans(row):
         t = (row-y)/ry
         if abs(t) < 1:
             dx = rx*sqrt(1-t*t)
             yield x-dx, x+dx
 
-    _scan(buf, size, y-ry, y+ry, spans, fill)
+    return _runs(size, y-ry, y+ry, spans)
+
+
+@lru_cache(maxsize=64)
+def _ellipse_mask(size, x, y, rx, ry):
+    # Só a cobertura geométrica é reutilizada, inclusive em fundos animados.
+    return tuple(_ellipse_runs(size, x, y, rx, ry))
+
+
+def _clipped_runs(runs, width, height, left, top):
+    for offset, count, alpha in runs:
+        row, col = divmod(offset//4, width)
+        row += top
+        if 0 <= row < height:
+            col += left
+            a, b = max(0, col), min(width, col+count)
+            if a < b:
+                yield (row*width+a)*4, b-a, alpha
+
+
+def ellipse(buf, size, x, y, rx, ry, fill):
+    if min(rx, ry) <= 0 or fill in (None, "none"):
+        return
+    width, height = size
+    if x+rx <= 0 or y+ry <= 0 or x-rx >= width or y-ry >= height:
+        return
+    if ry <= 128 and 2*rx+1 <= width and 2*ry+1 <= height:
+        # A translação inteira mantém a cobertura e o passo de cada linha.
+        left, top = floor(x-rx), floor(y-ry)
+        runs = _ellipse_mask(tuple(size), x-left, y-top, rx, ry)
+        if left < 0 or top < 0 or x+rx > width or y+ry > height:
+            return _paint_runs(buf, _clipped_runs(runs, width, height, left, top), fill)
+        return _paint_runs(buf, runs, fill, (top*width+left)*4)
+    mask = _ellipse_mask if ry <= 128 else _ellipse_runs
+    _paint_runs(buf, mask(tuple(size), x, y, rx, ry), fill)
 
 
 def circle(buf, size, x, y, radius, fill):
     ellipse(buf, size, x, y, radius, radius, fill)
 
 
+def _polygon_runs(size, points):
+    edges = list(zip(points, points[1:] + points[:1]))
+
+    def spans(row):
+        cuts = sorted(x+(row-y)*(u-x)/(v-y) for (x, y), (u, v) in edges
+                      if (y > row) != (v > row))
+        return zip(cuts[::2], cuts[1::2])
+
+    ys = [y for x, y in points]
+    return _runs(size, min(ys), max(ys), spans)
+
+
+@lru_cache(maxsize=64)
+def _polygon_mask(size, points):
+    return tuple(_polygon_runs(size, points))
+
+
 def polygon(buf, size, points, fill, stroke=None, thickness=1):
-    closed = points + points[:1]
     if fill and fill != "none":
-        edges = list(zip(points, closed[1:]))
-
-        def spans(row):
-            cuts = sorted(x+(row-y)*(u-x)/(v-y) for (x, y), (u, v) in edges
-                          if (y > row) != (v > row))
-            return zip(cuts[::2], cuts[1::2])
-
-        ys = [y for x, y in points]
-        _scan(buf, size, min(ys), max(ys), spans, fill)
+        mask = _polygon_runs
+        if len(points) <= 32:
+            ys = [y for x, y in points]
+            rows = ceil(max(ys)) - floor(min(ys))
+            if rows * len(points) <= 512:
+                mask = _polygon_mask
+                points = tuple(map(tuple, points))
+        _paint_runs(buf, mask(tuple(size), points), fill)
     if stroke and stroke != "none":
-        line(buf, size, closed, stroke, thickness)
+        line(buf, size, points + points[:1], stroke, thickness)
 
 
 def curve_points(points):
@@ -176,19 +233,28 @@ def _line_coverage(size, points, thickness, dash):
         if not length:
             continue
         dx, dy = (u-x)/length, (v-y)/length
+        left, right = min(x, u)-reach, max(x, u)+reach
+        extent = reach/abs(dy) if dy else 0
         for j in range(max(0, floor(min(y, v)-reach)), min(height, ceil(max(y, v)+reach))):
             # Limita a varredura à faixa do traço, mesmo em diagonais longas.
-            lo, hi = min(x, u)-reach, max(x, u)+reach
+            lo, hi = left, right
+            b = j+.5-y
             if dy:
-                center = x + (j+.5-y)*dx/dy
-                extent = reach/abs(dy)
+                center = x + b*dx/dy
                 lo, hi = max(lo, center-extent), min(hi, center+extent)
             for i in range(max(0, floor(lo)), min(width, ceil(hi))):
-                a, b = i+.5-x, j+.5-y
-                t = min(length, max(0, a*dx + b*dy))
+                a = i+.5-x
+                t = a*dx + b*dy
+                if t < 0:
+                    t = 0
+                elif t > length:
+                    t = length
                 if dash and (phase+t) % (2*dash) >= dash:
                     continue
-                alpha = round(255 * min(1, reach-hypot(a-t*dx, b-t*dy)))
+                distance = hypot(a-t*dx, b-t*dy)
+                if distance >= reach:
+                    continue
+                alpha = 255 if reach-distance >= 1 else round(255 * (reach-distance))
                 offset = (j*width+i)*4
                 if alpha > coverage.get(offset, 0):
                     coverage[offset] = alpha
@@ -233,6 +299,11 @@ def _vertical_mask(width, x, y, end, thickness, dash):
             yield offset+delta, alpha
 
 
+@lru_cache(maxsize=64)
+def _path_mask(size, points, thickness, dash):
+    return tuple(_line_coverage(size, points, thickness, dash))
+
+
 def line(buf, size, points, color, thickness=1, dash=0):
     """União de segmentos com extremidades redondas e fase contínua."""
     pixel = _pixel(color)
@@ -250,5 +321,13 @@ def line(buf, size, points, color, thickness=1, dash=0):
             for delta, alpha in mask:
                 _cover(buf, base+delta, pixel, alpha)
             return
-    for offset, alpha in _line_coverage(size, points, thickness, dash):
+    mask = _line_coverage
+    if 2 <= len(points) <= 32 and 0 < thickness <= 8:
+        xs, ys = zip(*points)
+        pad = 2 * ceil(thickness/2 + .5)
+        # Limita o número de pixels retidos por máscara, inclusive nas pontas.
+        if (ceil(max(xs))-floor(min(xs))+pad) * (ceil(max(ys))-floor(min(ys))+pad) <= 2048:
+            mask = _path_mask
+            size, points = tuple(size), tuple(map(tuple, points))
+    for offset, alpha in mask(size, points, thickness, dash):
         _cover(buf, offset, pixel, alpha)
