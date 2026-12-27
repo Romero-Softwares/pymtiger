@@ -88,7 +88,7 @@ class DistributionTests(unittest.TestCase):
                          "exemplos/mobile/galeria.json",
                          "exemplos/mobile/ios/main.m",
                          "exemplos/mobile/ios/project.json",
-                         "tools/validar_android.ps1",
+                         "tools/validar_android.py",
                          "exemplos/mobile/android/src/main/python/painel.py",
                          "exemplos/mobile/android/src/main/python/campo.py",
                          "pymtiger/mobile/dev.py",

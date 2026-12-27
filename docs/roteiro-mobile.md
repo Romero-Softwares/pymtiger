@@ -8,7 +8,8 @@ O suporte Android da versão 3.2.0 cobre os fluxos validados abaixo. A API móve
 |---|---|---|
 | Layout e multitoque | Experimental | Critérios locais atendidos. A API móvel ainda pode mudar. |
 | Android com Python | Estável no emulador API 34 x86_64 | Pinça, rotação, recriação da atividade e cancelamento de toque. Falta o aceite em aparelho ARM64. |
-| APK e AAB | Experimental | Pacotes de depuração gerados. Falta validar o AAB com assinatura de produção. |
+| APK e AAB | Validado com chave de teste | A Galeria compilou em release. Apksigner e jarsigner verificaram as assinaturas. A chave de produção não foi usada. |
+| Tiger Campo | Validado no emulador API 34 x86_64 | Monitor Python, gravação em SQLite, filtro e exportação CSV. |
 | Câmera | Experimental | Tiger Campo funcionou em celular. Falta registrar os resultados com permissão negada e revogada. |
 | iOS e IPA | **Em desenvolvimento** | Testes com ferramentas Apple simuladas. Faltam compilação no macOS com Xcode, exportação assinada e instalação em aparelho. |
 | API comum entre plataformas | Planejada | Falta validar o mesmo exemplo em todas as plataformas. |
@@ -22,7 +23,7 @@ ficha de teste no Tiger Campo. Troque o serial pelo indicado por `adb devices`.
 ```powershell
 gradle -p exemplos/mobile/android assembleDebug assembleDebugAndroidTest
 gradle -p exemplos/mobile/android assembleDebug assembleDebugAndroidTest -Pcampo
-./tools/validar_android.ps1 -Serial emulator-5560
+python tools/validar_android.py --serial emulator-5560
 ```
 
 ## Ferramentas de desenvolvimento
@@ -458,8 +459,10 @@ a assinatura v2 do APK. O AAB debug estava sem assinatura. O APK foi
 instalado no AVD API 34 x86_64 após o boot completo. O comando am start -W
 excedeu o tempo de espera, mas a consulta posterior mostrou MainActivity
 em primeiro plano e processo ativo. Falta confirmar a renderização dessa
-compilação. O fluxo de release tem cobertura com Gradle simulado. Faltam
-validar o AAB com chave externa real e concluir o aceite físico de 3.3.0.
+compilação. Na versão 3.2.0, a Galeria passou pelo Gradle 8.7 com JDK 21
+e chave de depuração externa ao projeto nas variantes de release APK e AAB.
+O certificado de teste é autoassinado. Não distribua esses binários.
+Ainda faltam a assinatura de produção e o aceite físico de 3.3.0.
 
 O usuário confirmou o funcionamento da versão anterior no BlueStacks.
 

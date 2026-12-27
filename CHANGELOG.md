@@ -3,7 +3,8 @@
 ## v3.2.0
 
 - Android 14 em emulador x86_64 tem suporte estável para pinça, rotação, recriação da atividade e cancelamento de toque com Python. O aceite em ARM64, a câmera e a assinatura de produção continuam pendentes.
-- Novo script de validação dos exemplos Android com ADB em `tools/validar_android.ps1`.
+- Novo script de validação dos exemplos Android com ADB em `tools/validar_android.py`.
+- Tiger Campo passou nos testes de monitoramento, SQLite, filtro e CSV no emulador. O APK e o AAB da Galeria foram compilados e verificados com chave de teste.
 - Melhorias nas transições de slides e na renderização de cenas 3D.
 - O pacote-fonte inclui o hospedeiro iOS em desenvolvimento. A exportação de IPA ainda depende de validação no macOS.
 
