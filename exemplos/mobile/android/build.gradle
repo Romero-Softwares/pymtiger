@@ -3,6 +3,10 @@ plugins {
     id 'com.chaquo.python' version '16.1.0'
 }
 
+dependencies {
+    implementation 'com.google.zxing:core:3.5.3'
+}
+
 def campo = project.hasProperty("campo")
 def appModule = project.findProperty("appModule")
 if (appModule != null && (campo || !(appModule ==~ /[a-zA-Z_]\w*(\.[a-zA-Z_]\w*)*/))) {
@@ -14,6 +18,9 @@ if (abi != null && !supportedAbis.contains(abi)) {
     throw new GradleException("ABI inválida para PyMTiger")
 }
 def output = campo ? "build/campo" : (appModule ? "build/app" : "build")
+if (project.hasProperty("pymtigerSigningBuild")) {
+    output = output + "/signing"
+}
 layout.buildDirectory.set(file(abi ? "${output}/${abi}" : output))
 
 android {

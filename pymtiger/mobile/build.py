@@ -59,7 +59,8 @@ def _branding(project, directory, profile):
             "-PtigerVersion=" + profile.get("version_name", "1.0")]
 
 
-def build_android(kind, release=False, offline=False, *, campo=False, abi=None, app=None, config=None):
+def build_android(kind, release=False, offline=False, *, campo=False, abi=None, app=None,
+                  config=None, signing_build=False):
     profile = None
     if config is not None:
         if app is not None or campo:
@@ -114,6 +115,9 @@ def build_android(kind, release=False, offline=False, *, campo=False, abi=None, 
     if app:
         command.append(f"-PappModule={app}")
         output /= "app"
+    if signing_build:
+        command.extend(["-PpymtigerSigningBuild", "--max-workers=1"])
+        output /= "signing"
     if abi:
         command.append(f"-PpymtigerAbi={abi}")
         output /= abi

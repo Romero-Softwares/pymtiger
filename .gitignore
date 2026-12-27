@@ -8,3 +8,9 @@ dist/
 .merotec_system_ai/
 coleta.sqlite3*
 /saidas/
+
+# Chaves de assinatura Android
+/*.jks
+/*.keystore
+/*.p12
+/*.pfx

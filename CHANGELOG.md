@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## v3.2.1
+
+- A compilação Android para assinatura usa um diretório separado e limita o Gradle a um trabalhador para evitar conflitos ao gerar build-packages.zip.
+- O exemplo Android inclui leitura de códigos pela câmera. A validação em aparelho físico continua pendente.
+
 ## v3.2.0
 
 - Android 14 em emulador x86_64 tem suporte estável para pinça, rotação, recriação da atividade e cancelamento de toque com Python. O aceite em ARM64, a câmera e a assinatura de produção continuam pendentes.

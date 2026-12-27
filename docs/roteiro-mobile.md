@@ -7,10 +7,10 @@ O suporte Android da versão 3.2.0 cobre os fluxos validados abaixo. A API móve
 | Integração | Estado | Evidência e pendências |
 |---|---|---|
 | Layout e multitoque | Experimental | Critérios locais atendidos. A API móvel ainda pode mudar. |
-| Android com Python | Estável no emulador API 34 x86_64 | Pinça, rotação, recriação da atividade e cancelamento de toque. Falta o aceite em aparelho ARM64. |
+| Android com Python | Estável nos fluxos validados | Pinça, rotação, recriação e cancelamento de toque no emulador API 34 x86_64. Funcionamento em ARM64 confirmado pelo usuário. |
 | APK e AAB | Validado com chave de teste | A Galeria compilou em release. Apksigner e jarsigner verificaram as assinaturas. A chave de produção não foi usada. |
 | Tiger Campo | Validado no emulador API 34 x86_64 | Monitor Python, gravação em SQLite, filtro e exportação CSV. |
-| Câmera | Experimental | Tiger Campo funcionou em celular. Falta registrar os resultados com permissão negada e revogada. |
+| Câmera | Prévia confirmada em celular | Falta validar o novo leitor de códigos no aparelho e registrar os casos de permissão negada e revogada. |
 | iOS e IPA | **Em desenvolvimento** | Testes com ferramentas Apple simuladas. Faltam compilação no macOS com Xcode, exportação assinada e instalação em aparelho. |
 | API comum entre plataformas | Planejada | Falta validar o mesmo exemplo em todas as plataformas. |
 
@@ -468,14 +468,23 @@ O usuário confirmou o funcionamento da versão anterior no BlueStacks.
 
 ## 3.5.0 — prévia opcional da câmera e Tiger Campo
 
-O exemplo usa Camera2 na primeira câmera listada pelo Android. A prévia
+O exemplo usa Camera2 e dá preferência à câmera traseira. A prévia
 não salva fotos nem transmite imagens. O painel continua disponível sem
 câmera. A função `pymtiger.mobile.camera.camera_action` decide a ação
 com base na disponibilidade e na permissão atual, sem importar o Android.
 A Activity libera a sessão ao perder o primeiro plano e verifica novamente
 a permissão antes de abrir o dispositivo.
 
-Para o aceite em ARM64, registre modelo e versão do Android e confira os
+No painel Android, toque em **Abrir câmera** e centralize um código inteiro,
+com margem livre. O ZXing processa localmente QR Code, EAN-13, EAN-8,
+UPC-A, Code 128 e Code 39. O resultado aparece no topo. Toque em
+**Ler outro** para retomar. O leitor não abre links automaticamente.
+O teste de instrumentação PinchCheck usa imagens sintéticas em duas
+orientações e um quadro vazio. Para verificar a câmera física, leia um
+QR com texto conhecido e um EAN-13 impresso, compare os valores e repita
+com o aparelho girado.
+
+Para a revalidação em ARM64, registre modelo e versão do Android e confira os
 seguintes casos com o APK debug atualizado.
 
 1. Abra o painel. O pedido deve aparecer apenas ao tocar em **Permitir câmera**.

@@ -4,11 +4,11 @@
 
 [English quickstart](https://github.com/Romero-Softwares/pymtiger/blob/main/docs/english.md) · [Benchmarks](https://github.com/Romero-Softwares/pymtiger/blob/main/docs/benchmarks.md)
 
-<img src="https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v3.2.0/pymtiger/assets/pymtiger.png" width="96" alt="Tigre da PyMTiger">
+<img src="https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v3.2.1/pymtiger/assets/pymtiger.png" width="96" alt="Tigre da PyMTiger">
 
 Crie aplicações para Windows, Linux e navegador local em **Python 3.10+**. O pacote base usa apenas a biblioteca padrão.
 
-**Android** — A ponte Python para gestos e rotação é estável no emulador Android 14 x86_64. O aceite em aparelho ARM64 e a assinatura de produção continuam pendentes. O iOS está **em desenvolvimento**. Consulte os [testes e limites por plataforma](https://github.com/Romero-Softwares/pymtiger/blob/main/docs/roteiro-mobile.md).
+**Android** — Gestos e rotação validados no emulador Android 14 x86_64. O funcionamento em aparelho ARM64 e a prévia da câmera foram confirmados anteriormente. A leitura de códigos em aparelho físico e a assinatura de produção continuam pendentes. O iOS está **em desenvolvimento**. Consulte os [testes e limites por plataforma](https://github.com/Romero-Softwares/pymtiger/blob/main/docs/roteiro-mobile.md).
 
 - **Aplicações desktop e web** — reutilize páginas, formulários e regras de negócio em sistemas de gestão com SQLite.
 - **Automação e telemetria industrial** — acompanhe sinais em tempo real, conecte instrumentos por serial ou Modbus e teste alarmes com um simulador.
@@ -18,7 +18,7 @@ Crie aplicações para Windows, Linux e navegador local em **Python 3.10+**. O p
 ## Instalação e primeiro aplicativo
 
 ```sh
-python -m pip install pymtiger==3.2.0
+python -m pip install pymtiger==3.2.1
 ```
 
 Salve o código abaixo em `ola.py` e execute `python ola.py`.
@@ -44,7 +44,7 @@ No Linux com X11, instale as bibliotecas do sistema X11, Cairo e librsvg.
 
 ## Três demonstrações
 
-Baixe e extraia o [código-fonte](https://github.com/Romero-Softwares/pymtiger/releases/tag/v3.2.0). Os exemplos ficam no repositório. Execute os comandos na raiz da pasta extraída.
+Baixe e extraia o [código-fonte](https://github.com/Romero-Softwares/pymtiger/releases/tag/v3.2.1). Os exemplos ficam no repositório. Execute os comandos na raiz da pasta extraída.
 
 ### 1. Venda na web, estoque no desktop
 
@@ -73,11 +73,11 @@ Compare entrada e saída com zoom e cursores sincronizados. Explore o [guia de g
 
 ## Cenas 3D
 
-![Estúdio de materiais com vidro e metal sobre piso refletivo](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v3.2.0/docs/pc/estudio.png)
+![Estúdio de materiais com vidro e metal sobre piso refletivo](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v3.2.1/docs/pc/estudio.png)
 
 | Sala ao entardecer | Maré · Ouro e cristal |
 | --- | --- |
-| ![Sala ao entardecer](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v3.2.0/docs/3d/sala.png) | ![Joia de ouro e cristal](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v3.2.0/docs/3d/joia.png) |
+| ![Sala ao entardecer](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v3.2.1/docs/3d/sala.png) | ![Joia de ouro e cristal](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/v3.2.1/docs/3d/joia.png) |
 
 Na raiz do repositório, execute `python -m exemplos.graficos.exemplo_optica` para abrir o **Estúdio de materiais**. Veja a [galeria 3D e os comandos de cada cena](https://github.com/Romero-Softwares/pymtiger/blob/main/docs/motor_3d.md).
 
@@ -85,12 +85,12 @@ Na raiz do repositório, execute `python -m exemplos.graficos.exemplo_optica` pa
 
 [Guias por assunto](https://github.com/Romero-Softwares/pymtiger/blob/main/docs/index.md) · [Cenas 3D](https://github.com/Romero-Softwares/pymtiger/blob/main/docs/motor_3d.md) · [Histórico](https://github.com/Romero-Softwares/pymtiger/blob/main/CHANGELOG.md) · [Contribuições](https://github.com/Romero-Softwares/pymtiger/blob/main/CONTRIBUTING.md) · [PyPI](https://pypi.org/project/pymtiger/)
 
-Veja os [exemplos por categoria](https://github.com/Romero-Softwares/pymtiger/blob/v3.2.0/exemplos/README.md)
-e a [referência da API](https://github.com/Romero-Softwares/pymtiger/blob/v3.2.0/docs/api.md).
+Veja os [exemplos por categoria](https://github.com/Romero-Softwares/pymtiger/blob/v3.2.1/exemplos/README.md)
+e a [referência da API](https://github.com/Romero-Softwares/pymtiger/blob/v3.2.1/docs/api.md).
 
 Para gerar os pacotes a partir do código-fonte, execute `python -S backend.py`
 na raiz do projeto e instale o wheel com
-`python -m pip install dist/pymtiger-3.2.0-py3-none-any.whl`.
+`python -m pip install dist/pymtiger-3.2.1-py3-none-any.whl`.
 
 Copyright (c) 2026 MTD Softwares. A PyMTiger é distribuída sob a
-[Apache License 2.0](https://github.com/Romero-Softwares/pymtiger/blob/v3.2.0/LICENSE) (`Apache-2.0`).
+[Apache License 2.0](https://github.com/Romero-Softwares/pymtiger/blob/v3.2.1/LICENSE) (`Apache-2.0`).

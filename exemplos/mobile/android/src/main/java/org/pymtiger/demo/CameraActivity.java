@@ -14,6 +14,15 @@ import android.view.SurfaceView;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.Toast;
+import android.graphics.ImageFormat;
+import android.media.Image;
+import android.media.ImageReader;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.SystemClock;
+import android.widget.TextView;
+import com.google.zxing.Result;
+import java.util.Arrays;
 import java.util.Collections;
 
 /** Prévia local. Cada abertura pertence a uma única superfície em primeiro plano. */
@@ -23,6 +32,11 @@ public final class CameraActivity extends Activity implements SurfaceHolder.Call
     private CameraCaptureSession session;
     private boolean active, ready, opening;
     private int generation;
+    private HandlerThread worker;
+    private ImageReader frames;
+    private TextView status;
+    private volatile boolean paused;
+    private static final String PROMPT = "Aponte para um QR Code ou código de barras";
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -30,6 +44,21 @@ public final class CameraActivity extends Activity implements SurfaceHolder.Call
         view = new SurfaceView(this);
         view.getHolder().addCallback(this);
         frame.addView(view, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+        status = new TextView(this);
+        status.setTextColor(0xffffffff);
+        status.setBackgroundColor(0xcc111111);
+        status.setGravity(Gravity.CENTER);
+        status.setPadding(24, 24, 24, 24);
+        status.setTextSize(17);
+        status.setMaxLines(6);
+        status.setText(PROMPT);
+        status.setOnClickListener(v -> {
+            if (paused) {
+                status.setText(PROMPT);
+                paused = false;
+            }
+        });
+        frame.addView(status, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
         Button close = new Button(this);
         close.setText("Fechar câmera");
         close.setOnClickListener(v -> finish());
@@ -66,6 +95,14 @@ public final class CameraActivity extends Activity implements SurfaceHolder.Call
         opening = false;
         if (session != null) session.close();
         if (camera != null) camera.close();
+        if (frames != null) {
+            ImageReader old = frames;
+            old.setOnImageAvailableListener(null, null);
+            new Handler(worker.getLooper()).post(old::close);
+            worker.quitSafely();
+            frames = null;
+            worker = null;
+        }
         session = null;
         camera = null;
     }
@@ -90,7 +127,15 @@ public final class CameraActivity extends Activity implements SurfaceHolder.Call
             CameraManager manager = getSystemService(CameraManager.class);
             String[] ids = manager.getCameraIdList();
             if (ids.length == 0) { fail(token); return; }
-            CameraCharacteristics info = manager.getCameraCharacteristics(ids[0]);
+            String selected = ids[0];
+            for (String id : ids) {
+                if (Integer.valueOf(CameraCharacteristics.LENS_FACING_BACK).equals(
+                        manager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING))) {
+                    selected = id;
+                    break;
+                }
+            }
+            CameraCharacteristics info = manager.getCameraCharacteristics(selected);
             StreamConfigurationMap map = info.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
             Size[] sizes = map == null ? null : map.getOutputSizes(SurfaceHolder.class);
             if (sizes == null || sizes.length == 0) { fail(token); return; }
@@ -107,7 +152,8 @@ public final class CameraActivity extends Activity implements SurfaceHolder.Call
             view.setLayoutParams(new FrameLayout.LayoutParams(Math.round(w * scale),
                     Math.round(h * scale), Gravity.CENTER));
             view.getHolder().setFixedSize(size.getWidth(), size.getHeight());
-            manager.openCamera(ids[0], new CameraDevice.StateCallback() {
+            startScanner(token, map.getOutputSizes(ImageFormat.YUV_420_888));
+            manager.openCamera(selected, new CameraDevice.StateCallback() {
                 @Override public void onOpened(CameraDevice device) {
                     if (token != generation) { device.close(); return; }
                     camera = device;
@@ -127,11 +173,48 @@ public final class CameraActivity extends Activity implements SurfaceHolder.Call
         }
     }
 
+    private void startScanner(int token, Size[] sizes) {
+        if (sizes == null || sizes.length == 0) {
+            status.setText("Leitor indisponível nesta câmera");
+            return;
+        }
+        Size size = sizes[0];
+        for (Size s : sizes) {
+            if (Math.abs(s.getWidth() - 1280) < Math.abs(size.getWidth() - 1280)) size = s;
+        }
+        frames = ImageReader.newInstance(size.getWidth(), size.getHeight(), ImageFormat.YUV_420_888, 2);
+        worker = new HandlerThread("PyMTigerScanner");
+        worker.start();
+        frames.setOnImageAvailableListener(new ImageReader.OnImageAvailableListener() {
+            final CodeScanner scanner = new CodeScanner();
+            long next;
+
+            @Override public void onImageAvailable(ImageReader reader) {
+                try (Image image = reader.acquireLatestImage()) {
+                    long now = SystemClock.elapsedRealtime();
+                    if (image == null || paused || now < next) return;
+                    next = now + 200;
+                    Image.Plane y = image.getPlanes()[0];
+                    Result result = scanner.scan(y.getBuffer(), image.getWidth(),
+                            image.getHeight(), y.getRowStride());
+                    if (result != null) runOnUiThread(() -> {
+                        if (token != generation || paused) return;
+                        paused = true;
+                        status.setText(result.getBarcodeFormat() + " · Ler outro\n" + result.getText());
+                    });
+                }
+            }
+        }, new Handler(worker.getLooper()));
+    }
+
     private void configure(int token, Surface target) {
         try {
             CaptureRequest.Builder request = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
             request.addTarget(target);
-            camera.createCaptureSession(Collections.singletonList(target),
+            Surface analysis = frames == null ? null : frames.getSurface();
+            if (analysis != null) request.addTarget(analysis);
+            camera.createCaptureSession(analysis == null ? Collections.singletonList(target)
+                    : Arrays.asList(target, analysis),
                     new CameraCaptureSession.StateCallback() {
                 @Override public void onConfigured(CameraCaptureSession current) {
                     if (token != generation) { current.close(); return; }
