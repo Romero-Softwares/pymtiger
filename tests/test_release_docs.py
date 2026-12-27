@@ -16,7 +16,10 @@ class ReleaseDocsTests(unittest.TestCase):
         readme = (root / "README.md").read_text("utf-8")
         self.assertIn(f"dist/pymtiger-{version}-py3-none-any.whl", readme)
         self.assertIn(f"pip install pymtiger=={version}", readme)
-        self.assertIn(f"/blob/v{version}/docs/api.md", backend.config()["urls"]["Documentation"])
+        urls = backend.config()["urls"]
+        self.assertEqual(urls["Documentation"], "https://merotec.online/pymtiger/")
+        self.assertIn(f'[Documentação oficial]({urls["Documentation"]})', readme)
+        self.assertIn(f"/blob/v{version}/docs/api.md", urls["API"])
         for url in re.findall(r'\]\(([^)]+)\)|src="([^"]+)"', readme):
             link = url[0] or url[1]
             self.assertTrue(link.startswith(("https://", "#")), link)

@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## v3.2.3
+
+- Acesse a [documentação oficial](https://merotec.online/pymtiger/) pelo GitHub ou pelo PyPI para pesquisar módulos, consultar parâmetros e explorar exemplos de aplicativos.
+
 ## v3.2.2
 
 - A apresentação no PyPI destaca a criação de aplicativos Android em Python e inclui um guia para gerar APK e AAB.
