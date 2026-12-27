@@ -5,15 +5,33 @@ import os
 from pathlib import Path
 import secrets
 import shutil
+import subprocess
 import sys
 import traceback
 
 
+def _apple_output(*args):
+    try:
+        result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                stdin=subprocess.DEVNULL, timeout=10, check=True,
+                                encoding="utf-8", errors="replace")
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return result.stdout.strip()
+
+
 def doctor(target, release=False):
     if target == "ios":
-        return {"macOS": sys.platform == "darwin",
-                "xcodebuild": bool(shutil.which("xcodebuild")),
-                "xcrun": bool(shutil.which("xcrun"))}
+        mac = sys.platform == "darwin"
+        build = shutil.which("xcodebuild")
+        run = shutil.which("xcrun")
+        checks = {"macOS": mac, "xcodebuild": bool(build), "xcrun": bool(run)}
+        checks["Xcode ativo"] = bool(mac and build and
+                                      _apple_output(build, "-version").startswith("Xcode "))
+        for name in ("iphoneos", "iphonesimulator"):
+            path = mac and run and _apple_output(run, "--sdk", name, "--show-sdk-path")
+            checks[f"SDK {name}"] = bool(path and Path(path).is_absolute() and Path(path).is_dir())
+        return checks
     sdk = os.getenv("ANDROID_HOME") or os.getenv("ANDROID_SDK_ROOT")
     tools = Path(sdk) / "build-tools/34.0.0" if sdk else None
     java = os.getenv("JAVA_HOME")

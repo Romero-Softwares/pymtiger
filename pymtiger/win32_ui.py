@@ -939,7 +939,8 @@ def _show(view, surface_factory):
     animate = I(1)
     user.SystemParametersInfoW(0x1042, 0, c.byref(animate), 0)  # SPI_GETCLIENTAREAANIMATION
     # A preferência de efeitos da interface não deve interromper a física.
-    view.reduce_motion = not animate.value and not getattr(view, "game_loop", False)
+    view.reduce_motion = not (animate.value or getattr(view, "game_loop", False)
+                              or getattr(view, "force_slide_motion", False))
     duration = view.session.app.hover_ms / 1000 if animate.value else 0
     displayed = view.frame
     transition = None

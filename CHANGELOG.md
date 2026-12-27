@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## v3.2.0
+
+- Android 14 em emulador x86_64 tem suporte estável para pinça, rotação, recriação da atividade e cancelamento de toque com Python. O aceite em ARM64, a câmera e a assinatura de produção continuam pendentes.
+- Novo script de validação dos exemplos Android com ADB em `tools/validar_android.ps1`.
+- Melhorias nas transições de slides e na renderização de cenas 3D.
+- O pacote-fonte inclui o hospedeiro iOS em desenvolvimento. A exportação de IPA ainda depende de validação no macOS.
+
 ## v3.1.7
 
 - Slides no desktop agora animam a transição por clique e arraste nos dois eixos. O recorte mantém as imagens dentro do componente.

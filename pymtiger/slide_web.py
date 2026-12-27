@@ -47,7 +47,7 @@ SCRIPT = """
     let {index,vertical,delay,duration,paused,reduced} = SETTINGS;
     const pref = matchMedia('(prefers-reduced-motion: reduce)');
     const stop = () => reduced || pref.matches;
-    let timer, down=null;
+    let timer, down=null, transition=null;
     svg.slides = {
         get index() { return index; },
         next: () => step(1),
@@ -74,19 +74,36 @@ SCRIPT = """
         const next=pages[index];
         const span=d*(vertical?h:w);
         const move=n=>vertical?'translateY('+n+'px)':'translateX('+n+'px)';
-        for (const page of pages) {
-            for (const a of page.getAnimations()) a.cancel();
-            page.setAttribute('display',page===next?'inline':'none');
+        let start=0;
+        if (transition) {
+            const {from,direction,outgoing,incoming}=transition;
+            // O ease-in-out é simétrico. Inverta o tempo antes de cancelar.
+            if (from===next && direction===-d && incoming.currentTime!=null)
+                start=Math.max(0,duration-incoming.currentTime);
+            outgoing.onfinish=null;
+            outgoing.cancel();
+            incoming.cancel();
+            from.setAttribute('display','none');
+            transition=null;
         }
-        if (!stop() && duration) {
-            old.setAttribute('display','inline');
-            const options={duration,easing:'ease-in-out'};
-            old.animate({transform:[move(0),move(-span)]},options).onfinish=()=>{
-                if (old!==pages[index]) old.setAttribute('display','none');
+        next.setAttribute('display','inline');
+        if (!stop() && start<duration) {
+            const options={duration,easing:'ease-in-out',fill:'forwards'};
+            const outgoing=old.animate({transform:[move(0),move(-span)]},options);
+            const incoming=next.animate({transform:[move(span),move(0)]},options);
+            outgoing.currentTime=incoming.currentTime=start;
+            transition={from:old,direction:d,outgoing,incoming};
+            outgoing.onfinish=()=>{
+                if (transition?.outgoing!==outgoing) return;
+                old.setAttribute('display','none');
+                outgoing.cancel();
+                incoming.cancel();
+                transition=null;
             };
-            next.animate({transform:[move(span),move(0)]},options);
+        } else {
+            old.setAttribute('display','none');
         }
-        schedule(duration);
+        schedule(duration-start);
     }
     svg.addEventListener('keydown',e=>{
         if (['ArrowLeft','ArrowUp','PageUp'].includes(e.key)) step(-1);

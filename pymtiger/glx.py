@@ -111,4 +111,4 @@ def run(view, title, create, capture, *, session=None):
                     view.dirty = True
             active = view.paint(renderer, lambda: gl.glXSwapBuffers(display, window))
             if not x.XPending(display):
-                select([fd], [], [], .016 if active else None)
+                select([fd], [], [], view.frame_delay() if active else None)

@@ -1,5 +1,6 @@
 """Janela OpenGL Win32 com contexto privado WGL."""
 from contextlib import ExitStack
+from time import sleep
 
 from .win32_ui import Class, I, P, bind, c, gdi, module, proc, tiger_icon, user, w
 
@@ -112,4 +113,9 @@ def run(view, title, create, capture, *, session=None):
                 user.DispatchMessageW(c.byref(msg))
             if view.running:
                 active = view.paint(renderer, lambda: gdi.SwapBuffers(dc))
-                user.MsgWaitForMultipleObjects(0, None, False, 16 if active else 0xffffffff, 0x4ff)
+                if active:
+                    delay = view.frame_delay()
+                    if delay:
+                        sleep(delay)
+                else:
+                    user.MsgWaitForMultipleObjects(0, None, False, 0xffffffff, 0x4ff)

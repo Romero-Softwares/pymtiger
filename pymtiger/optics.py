@@ -51,6 +51,62 @@ def _triangulate(vertices, face):
     yield tuple(ring)
 
 
+def _topology(mesh):
+    """Local indices and shared edge flags, independent of model transforms."""
+    vertex_ids = {}
+    ids = [vertex_ids.setdefault(point, index) for index, point in enumerate(mesh.vertices)]
+    edges = {}
+    triangles = []
+    for face in mesh.faces:
+        for i, j, k in _triangulate(mesh.vertices, face):
+            triangle = [i, j, k, 0]
+            triangles.append(triangle)
+            # Bits correspond to zero u, v and 1-u-v, respectively.
+            for x, y, bit in ((i, k, 1), (i, j, 2), (j, k, 4)):
+                x, y = ids[x], ids[y]
+                key = (x, y) if x < y else (y, x)
+                if key in edges:
+                    other, other_bit = edges[key]
+                    other[3] |= other_bit
+                    triangle[3] |= bit
+                else:
+                    edges[key] = triangle, bit
+    return tuple(map(tuple, triangles))
+
+
+_GROUP_SIZE = 6
+
+
+def _store_box(row, points):
+    for axis, values in enumerate(zip(*points)):
+        row[axis*4+3] = min(values)
+        row[12+axis] = max(values)
+
+
+def _store_bvh(rows, start, stride):
+    """Store a full binary tree in preorder without moving triangle vertices."""
+    leaves = (len(rows) - start + stride - 1) // stride
+    # For stride >= 2, the 2*leaves-1 nodes fit in the triangle rows.
+    def build(index, begin, count):
+        node = rows[index]
+        # Low three bits still belong to the triangle's shared edges.
+        node[15] |= count << 3
+        if count == 1:
+            group = rows[begin:begin + stride]
+            _store_box(node, (tri[k:k+3] for tri in group for k in (0, 4, 8)))
+        else:
+            half = count // 2
+            left = build(index + 1, begin, half)
+            right = build(index + 2 * half, begin + half * stride, count - half)
+            for axis in range(3):
+                lo, hi = 4 * axis + 3, 12 + axis
+                node[lo] = min(left[lo], right[lo])
+                node[hi] = max(left[hi], right[hi])
+        return node
+
+    build(start, start, leaves)
+
+
 def _geometry(scene):
     models, triangles = [], []
     for model in scene.models:
@@ -68,37 +124,16 @@ def _geometry(scene):
             for point in model.mesh.vertices:
                 offset = rotate(tuple(a*b for a, b in zip(point, scale)))
                 points.append([a+b for a, b in zip(origin, offset)])
-            # Faces podem duplicar vértices. Use igualdade exata no espaço
-            # local para preservar frestas reais, mesmo após a transformação.
-            vertex_ids = {}
-            ids = [vertex_ids.setdefault(tuple(point), index)
-                   for index, point in enumerate(model.mesh.vertices)]
-            edges = {}
-            for face in model.mesh.faces:
-                for i, j, k in _triangulate(model.mesh.vertices, face):
-                    a, b, c = points[i], points[j], points[k]
-                    triangle = [*a, 0, *b, 0, *c, 0, 0, 0, 0, 0]
-                    triangles.append(triangle)
-                    # O último componente marca arestas compartilhadas, onde
-                    # u, v ou 1-u-v se anulam.
-                    for x, y, bit in ((i, k, 1), (i, j, 2), (j, k, 4)):
-                        x, y = ids[x], ids[y]
-                        key = (x, y) if x < y else (y, x)
-                        if key in edges:
-                            other, other_bit = edges[key]
-                            other[15] |= other_bit
-                            triangle[15] |= bit
-                        else:
-                            edges[key] = triangle, bit
-            # Store the mesh box in unused components of its first triangle.
-            if start < len(triangles):
-                first = triangles[start]
-                for axis, values in enumerate(zip(*points)):
-                    first[axis*4+3] = min(values)
-                    first[12+axis] = max(values)
+            for i, j, k, edges in model.mesh._optical_triangles:
+                triangles.append([*points[i], 0, *points[j], 0, *points[k], 0, 0, 0, 0, edges])
+            if 0 < len(triangles) - start <= _GROUP_SIZE:
+                _store_box(triangles[start], points)
+        group_size = _GROUP_SIZE if len(triangles) - start > _GROUP_SIZE else 0
+        if group_size:
+            _store_bvh(triangles, start, group_size)
         models.append([*origin, radius, *_rgb(model.color), mat.metallic,
                        mat.roughness, mat.transmission, mat.ior, mat.reflectivity,
-                       start, len(triangles), mat.gloss, 0])
+                       start, len(triangles), mat.gloss, group_size])
     lights = []
     for light in scene.lights:
         if not isinstance(light, Light3D):
@@ -145,6 +180,15 @@ const float edgeEps=1.1920929e-7;
 vec4 row(int i,int j){return texelFetch(scene,ivec2(j,i),0);}
 mat2 rot(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
 
+bool intersectsBox(int index,vec3 o,vec3 inv,float limit){
+    vec3 lo=vec3(row(index,0).w,row(index,1).w,row(index,2).w);
+    vec3 hi=row(index,3).xyz;
+    vec3 aBox=(lo-eps-o)*inv, bBox=(hi+eps-o)*inv;
+    vec3 nearBox=min(aBox,bBox), farBox=max(aBox,bBox);
+    return max(max(nearBox.x,nearBox.y),max(nearBox.z,eps))<=
+           min(min(farBox.x,farBox.y),min(farBox.z,limit));
+}
+
 // Distância mais curta, com limite até a fonte nos raios de sombra.
 int hit(vec3 o,vec3 d,inout float limit,out vec3 normal){
     int id=-1;
@@ -166,28 +210,41 @@ int hit(vec3 o,vec3 d,inout float limit,out vec3 normal){
         }else{
             ivec2 bounds=ivec2(row(i,3).xy)+objects+lights;
             if(bounds.x>=bounds.y) continue;
-            vec3 lo=vec3(row(bounds.x,0).w,row(bounds.x,1).w,row(bounds.x,2).w);
-            vec3 hi=row(bounds.x,3).xyz;
-            vec3 aBox=(lo-eps-o)*inv, bBox=(hi+eps-o)*inv;
-            vec3 nearBox=min(aBox,bBox), farBox=max(aBox,bBox);
-            if(max(max(nearBox.x,nearBox.y),max(nearBox.z,eps))>
-               min(min(farBox.x,farBox.y),min(farBox.z,limit))) continue;
-            for(int j=bounds.x;j<bounds.y;j++){
-                vec3 a=row(j,0).xyz, e=row(j,1).xyz-a, f=row(j,2).xyz-a;
-                vec3 p=cross(d,f), q=o-a, r=cross(q,e);
-                float det=dot(e,p);
-                if(abs(det)<1e-8) continue;
-                float u=dot(q,p)/det,v=dot(d,r)/det,t=dot(f,r)/det;
-                if(!(u>=-edgeEps && v>=-edgeEps && u+v<=1.+edgeEps && t>eps && t<limit)) continue;
-                // Na borda livre, preserve frestas menores que a tolerância.
-                if(u<0. || v<0. || u+v>1.){
-                    int edges=int(row(j,3).w);
-                    if((u<0. && (edges & 1)==0) || (v<0. && (edges & 2)==0) ||
-                       (u+v>1. && (edges & 4)==0)) continue;
+            if(!intersectsBox(bounds.x,o,inv,limit)) continue;
+            int stride=int(row(i,3).w);
+            int node=bounds.x+1;
+            int base=bounds.x;
+            while(base<bounds.y){
+                if(stride>0){
+                    int leaves=int(row(node,3).w)>>3;
+                    if(!intersectsBox(node,o,inv,limit)){
+                        // Skip the entire subtree, including its triangle range.
+                        node+=2*leaves-1;
+                        base+=leaves*stride;
+                        continue;
+                    }
+                    node++;
+                    if(leaves>1) continue;
                 }
-                limit=t;
-                normal=normalize(cross(e,f));
-                id=i;
+                int endGroup=stride>0 ? min(base+stride,bounds.y) : bounds.y;
+                for(int j=base;j<endGroup;j++){
+                    vec3 a=row(j,0).xyz, e=row(j,1).xyz-a, f=row(j,2).xyz-a;
+                    vec3 p=cross(d,f), q=o-a, r=cross(q,e);
+                    float det=dot(e,p);
+                    if(abs(det)<1e-8) continue;
+                    float u=dot(q,p)/det,v=dot(d,r)/det,t=dot(f,r)/det;
+                    if(!(u>=-edgeEps && v>=-edgeEps && u+v<=1.+edgeEps && t>eps && t<limit)) continue;
+                    // Na borda livre, preserve frestas menores que a tolerância.
+                    if(u<0. || v<0. || u+v>1.){
+                        int edges=int(row(j,3).w);
+                        if((u<0. && (edges & 1)==0) || (v<0. && (edges & 2)==0) ||
+                           (u+v>1. && (edges & 4)==0)) continue;
+                    }
+                    limit=t;
+                    normal=normalize(cross(e,f));
+                    id=i;
+                }
+                base=endGroup;
             }
         }
     }

@@ -1,0 +1,35 @@
+{
+  "name": "Tiger",
+  "targets": {
+    "Tiger": {
+      "type": "application",
+      "platform": "iOS",
+      "deploymentTarget": "15.0",
+      "sources": ["main.m"],
+      "dependencies": [
+        {"sdk": "WebKit.framework"},
+        {"framework": "Python.xcframework", "embed": true, "codeSign": true}
+      ],
+      "settings": {
+        "PRODUCT_BUNDLE_IDENTIFIER": "org.example.pymtiger",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "INFOPLIST_KEY_UILaunchScreen_Generation": "YES",
+        "CLANG_ENABLE_OBJC_ARC": "YES",
+        "ENABLE_USER_SCRIPT_SANDBOXING": "NO",
+        "ENABLE_TESTABILITY": "YES",
+        "CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER": "NO",
+        "FRAMEWORK_SEARCH_PATHS": "$(inherited) \"$(PROJECT_DIR)\"",
+        "HEADER_SEARCH_PATHS": "$(inherited) \"$(BUILT_PRODUCTS_DIR)/Python.framework/Headers\"",
+        "LD_RUNPATH_SEARCH_PATHS": "$(inherited) @executable_path/Frameworks",
+        "TIGER_MODULE": "leitura"
+      },
+      "postCompileScripts": [{
+        "name": "Instalar Python e PyMTiger",
+        "shell": "/bin/bash",
+        "basedOnDependencyAnalysis": false,
+        "script": "set -e\ncd \"$PROJECT_DIR\"\npython3 bundle.py \"$TIGER_MODULE\" \"$CODESIGNING_FOLDER_PATH/app\"\nsource Python.xcframework/build/utils.sh\ninstall_python Python.xcframework app"
+      }],
+      "scheme": {}
+    }
+  }
+}

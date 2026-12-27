@@ -40,6 +40,37 @@ class SoftwareTests(unittest.TestCase):
         glass.material = replace(glass.material, ior=1.1)
         self.assertNotEqual(data, self.render())
 
+    def test_partition_preserves_pixels_against_exhaustive_search(self):
+        from pymtiger.optics import configuration
+        from pymtiger.software import SoftwareRenderer
+
+        # Dimensões ímpares incluem o raio central com a câmera alinhada.
+        self.scene.yaw = self.scene.pitch = 0
+        renderer = SoftwareRenderer(configuration(self.scene, 33, 21, 2, True, False))
+        actual = renderer.render(33, 21)
+        bounds = [(-1e15, 1e15)] * 3
+        renderer.nodes = [(bounds, i+1, mat, triangles)
+                          for i, (mat, _, triangles) in enumerate(renderer.meshes)]
+        self.assertEqual(actual, renderer.render(33, 21))
+
+    def test_shadow_uses_nearest_transmission_and_respects_light_distance(self):
+        from pymtiger import Material3D, Mesh, Scene3D
+        from pymtiger.optics import configuration
+        from pymtiger.software import SoftwareRenderer
+
+        scene = Scene3D()
+        scene.add(Mesh.sphere(1), position=(0, 0, 6))
+        scene.add(Mesh.sphere(1), position=(0, 0, 3),
+                  material=Material3D(transmission=.75))
+        origin, direction = (0, 0, 0), (0, 0, 1)
+        for transmission in (.75, 0):
+            scene.models[1].material = Material3D(transmission=transmission)
+            renderer = SoftwareRenderer(configuration(scene, 1, 1, 1, True, False))
+            self.assertIsNone(renderer.hit(origin, direction, 2, shadow=True))
+            blocker = renderer.hit(origin, direction, 10, shadow=True)
+            self.assertEqual(blocker[0][9], transmission)
+            self.assertEqual(renderer.hit(origin, direction)[1:], (2, (0, 0, -1)))
+
     def test_preview_keeps_shadows_and_first_bounce(self):
         from pymtiger.optics import configuration
         from pymtiger.software import SoftwareRenderer

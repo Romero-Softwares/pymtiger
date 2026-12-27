@@ -1,4 +1,4 @@
-# API 3.1.7
+# API 3.2.0
 
 Para converter tabelas CSV de `LivePlot` e cenas do Studio 3D para a
 versão 2 dos esquemas e voltar aos formatos 1.x, consulte o
@@ -856,7 +856,7 @@ True
     - `go(self, index, *, direction=None)`
     - `html(self, title='PyMTiger')`
     - `replace(self, index, content, *layers)`
-    - `show_pc(self, title='PyMTiger')`
+    - `show_pc(self, title='PyMTiger', *, force_motion=False)`
     - `step(self, delta=1)`
     - `svg(self)`
     - `toggle(self)`

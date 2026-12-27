@@ -40,4 +40,4 @@ if __name__ == "__main__":
         Path("slides.html").write_text(deck.html(), encoding="utf-8")
         Path("slides.svg").write_text(deck.svg(), encoding="utf-8")
     else:
-        deck.show_pc()
+        deck.show_pc(force_motion="--animate" in sys.argv)

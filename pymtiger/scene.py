@@ -1,5 +1,6 @@
 """Malhas com faces anti-horárias vistas de fora. Y para cima, câmera em +Z."""
 from dataclasses import dataclass
+from functools import cached_property
 from math import cos, sin, radians, tau, isfinite, hypot
 from re import fullmatch
 
@@ -30,6 +31,11 @@ class Mesh:
             raise ValueError("Faces inválidas")
         object.__setattr__(self, "vertices", points)
         object.__setattr__(self, "faces", faces)
+
+    @cached_property
+    def _optical_triangles(self):
+        from .optics import _topology
+        return _topology(self)
 
     @classmethod
     def box(cls, width=1, height=1, depth=1):
@@ -255,6 +261,18 @@ class Scene3D:
         from .pc import show
         return show(self, width, height, bounces, shadows, False, capture=True,
                     phase=phase, driver=driver, camera=camera)
+
+    def render_frames_pc(self, phases, *, width=320, height=200, bounces=4, shadows=True,
+                         driver="auto", camera=None, on_frame=None):
+        """Renderiza fases da luz em radianos com uma montagem da cena por lote.
+
+        Retorna uma lista de bytes RGBA de baixo para cima, na ordem de entrada.
+        Com on_frame(pixels), entrega cada quadro na mesma sessão e retorna None.
+        As fases são materializadas, mas os pixels já entregues não ficam na lista.
+        """
+        from .pc import show
+        return show(self, width, height, bounces, shadows, False, capture=True,
+                    phases=iter(phases), driver=driver, camera=camera, on_frame=on_frame)
 
     def html(self, *, width=800, height=500, bounces=4, shadows=True, animate=False):
         """Página WebGL 2 autônoma com iluminação por pixel."""

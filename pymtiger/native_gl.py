@@ -15,6 +15,7 @@ class View:
         self.phase = 0.
         self.last = monotonic()
         self.preview_until = 0.
+        self.next_frame = 0.
         self.running = self.dirty = True
 
     def move(self, x, y):
@@ -36,6 +37,16 @@ class View:
         self.dirty = True
         self.cfg["animate"] = not self.cfg["animate"]
         self.last = monotonic()
+
+    def frame_delay(self):
+        """Desconta desenho e troca de buffers do intervalo de 60 Hz."""
+        now = monotonic()
+        interval = 1 / 60
+        # Preserve a cadência após pequenos atrasos, sem acumular quadros perdidos.
+        if not 0 <= self.last - self.next_frame < interval:
+            self.next_frame = self.last
+        self.next_frame += interval
+        return max(0., self.next_frame - now)
 
     def paint(self, renderer, swap):
         active = self.cfg["animate"] and self.width and self.height
@@ -144,3 +155,77 @@ class Renderer:
         if self.error():
             raise RuntimeError("Falha ao ler pixels OpenGL")
         return buf.raw  # Cópia imutável para quadros ainda em apresentação.
+
+    def capture_batch(self, width, height, phases, on_frame=None):
+        frames = [] if on_frame is None else None
+        emit = frames.append if on_frame is None else on_frame
+        delivered = 0
+        if len(phases) >= 3:
+            stream = self._capture_buffered(width, height, phases)
+            try:
+                while True:
+                    try:
+                        pixels = next(stream)
+                    except StopIteration:
+                        return frames
+                    except RuntimeError:
+                        # Retome na primeira fase ainda não entregue.
+                        self.error()
+                        break
+                    emit(pixels)
+                    delivered += 1
+            finally:
+                stream.close()
+        for phase in phases[delivered:]:
+            self.draw(width, height, phase)
+            emit(self.read(width, height))
+        return frames
+
+    def _capture_buffered(self, width, height, phases):
+        """Alterna dois buffers para desenhar enquanto a CPU copia o quadro anterior."""
+        target = 0x88EB  # GL_PIXEL_PACK_BUFFER
+        size = width * height * 4
+        offset = c.c_ssize_t
+        generate = self.bind("glGenBuffers", None, I, P)
+        bind = self.bind("glBindBuffer", None, U, U)
+        allocate = self.bind("glBufferData", None, U, offset, P, U)
+        read = self.bind("glReadPixels", None, I, I, I, I, U, U, P)
+        map_range = self.bind("glMapBufferRange", P, U, offset, offset, U)
+        unmap = self.bind("glUnmapBuffer", c.c_ubyte, U)
+        delete = self.bind("glDeleteBuffers", None, I, P)
+        buffers = (U * 2)()
+
+        def collect(buffer):
+            bind(target, buffer)
+            data = map_range(target, 0, size, 1)  # GL_MAP_READ_BIT
+            if not data:
+                raise RuntimeError("Falha ao mapear pixels OpenGL")
+            try:
+                return c.string_at(data, size)
+            finally:
+                if not unmap(target):
+                    raise RuntimeError("Buffer OpenGL inválido")
+
+        generate(2, buffers)
+        try:
+            for buffer in buffers:
+                bind(target, buffer)
+                allocate(target, size, None, 0x88E1)  # GL_STREAM_READ
+                if self.error():
+                    raise RuntimeError("Falha ao alocar pixels OpenGL")
+            previous = None
+            for index, phase in enumerate(phases):
+                self.draw(width, height, phase)
+                current = buffers[index % 2]
+                bind(target, current)
+                read(0, 0, width, height, 0x1908, 0x1401, None)
+                if self.error():
+                    raise RuntimeError("Falha ao ler pixels OpenGL")
+                if previous is not None:
+                    yield collect(previous)
+                previous = current
+            if previous is not None:
+                yield collect(previous)
+        finally:
+            bind(target, 0)
+            delete(2, buffers)

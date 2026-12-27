@@ -1,6 +1,31 @@
 # PyMTiger Mobile
 
-## Ferramentas de desenvolvimento experimental
+## Estado das integrações
+
+O suporte Android da versão 3.2.0 cobre os fluxos validados abaixo. A API móvel compartilhada ainda pode mudar.
+
+| Integração | Estado | Evidência e pendências |
+|---|---|---|
+| Layout e multitoque | Experimental | Critérios locais atendidos. A API móvel ainda pode mudar. |
+| Android com Python | Estável no emulador API 34 x86_64 | Pinça, rotação, recriação da atividade e cancelamento de toque. Falta o aceite em aparelho ARM64. |
+| APK e AAB | Experimental | Pacotes de depuração gerados. Falta validar o AAB com assinatura de produção. |
+| Câmera | Experimental | Tiger Campo funcionou em celular. Falta registrar os resultados com permissão negada e revogada. |
+| iOS e IPA | **Em desenvolvimento** | Testes com ferramentas Apple simuladas. Faltam compilação no macOS com Xcode, exportação assinada e instalação em aparelho. |
+| API comum entre plataformas | Planejada | Falta validar o mesmo exemplo em todas as plataformas. |
+
+## Validação Android
+
+Use um emulador de testes Android 14 x86_64 com ADB no PATH. O script instala
+os dois exemplos e a instrumentação, reinicia a demonstração e grava uma
+ficha de teste no Tiger Campo. Troque o serial pelo indicado por `adb devices`.
+
+```powershell
+gradle -p exemplos/mobile/android assembleDebug assembleDebugAndroidTest
+gradle -p exemplos/mobile/android assembleDebug assembleDebugAndroidTest -Pcampo
+./tools/validar_android.ps1 -Serial emulator-5560
+```
+
+## Ferramentas de desenvolvimento
 
 Na raiz do projeto, com o ambiente Python ativo, execute apenas módulos
 locais de confiança. Tanto a inspeção quanto a prévia executam o módulo
@@ -35,9 +60,62 @@ Fábricas recebem uma pasta por módulo em `build/preview-data` ou em
 `--data`. O inspetor lista páginas, tipos, chaves e tamanho de paginação
 em JSON. Ainda não acompanha a árvore nativa em execução.
 
-O diagnóstico confere a presença das ferramentas, sem validar versões,
-certificados ou conexão de dispositivos. Para iOS, verifica apenas macOS,
-xcodebuild e xcrun. A geração de IPA continua pendente.
+No macOS, `python -m pymtiger doctor ios` verifica se `xcodebuild -version`
+identifica o Xcode ativo. Consulta o `xcrun` para conferir os diretórios
+dos SDKs de aparelho e simulador. Cada consulta tem limite de dez segundos.
+O comando retorna 1 se alguma verificação falhar. A ausência do SDK do
+simulador afeta o diagnóstico completo, sem determinar se é possível
+compilar para aparelho. O diagnóstico não valida certificados nem dispositivos.
+
+### Exportação de IPA para iOS em desenvolvimento
+
+No Mac, use um projeto Xcode de confiança com um aplicativo iOS já integrado,
+esquema compartilhado, assinatura configurada e um ExportOptions.plist
+para distribuição local compatível com o Xcode instalado. Consulte
+`xcodebuild -help` para as opções de exportação. Exemplo com arquivos próprios:
+
+```console
+python -m pymtiger build ipa --project MeuApp.xcodeproj --scheme MeuApp --export-options ExportOptions.plist
+```
+
+Também é possível passar um diretório `.xcworkspace` em `--project`.
+O comando usa Release para aparelho e segue o [fluxo de arquivamento e
+exportação da Apple](https://developer.apple.com/library/archive/technotes/tn2339/_index.html).
+Cada etapa tem limite de 30 minutos. O SDK do simulador é opcional.
+O comando recusa upload e exige um único IPA. Verifica a integridade do ZIP,
+o Info.plist, o executável e a presença de CodeResources antes de substituir
+um arquivo de mesmo nome em `build/ios`. O arquivo intermediário xcarchive
+é temporário. Essa conferência não autentica a assinatura.
+
+### Hospedeiro iOS em desenvolvimento
+
+O exemplo em `exemplos/mobile/ios` inicia o CPython dentro do aplicativo
+e exibe a sessão em WKWebView, sem servidor HTTP. O módulo padrão é
+`leitura.py`. Para usar outro arquivo Python independente da pasta
+`exemplos/mobile`, ajuste `TIGER_MODULE` em `project.json` para o nome sem
+extensão. Exponha `app` ou `create_app(data_dir)`. A fábrica recebe uma
+pasta privada em Application Support. Os callbacks rodam na thread da
+interface e devem ser curtos.
+
+No Mac, instale Xcode, Python 3 e [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+Coloque o [Python.xcframework do CPython 3.14](https://docs.python.org/3.14/using/ios.html)
+com suporte a aparelho e simulador e com `build/utils.sh` em
+`exemplos/mobile/ios/Python.xcframework`. Use apenas fontes confiáveis,
+pois a fase de instalação executa scripts sem sandbox do Xcode.
+
+```console
+cd exemplos/mobile/ios
+xcodegen generate --spec project.json
+open Tiger.xcodeproj
+```
+
+Selecione o esquema Tiger e um simulador iOS 15 ou superior. Execute,
+salve um título com a opção de leitura marcada e confira a Estante.
+Para aparelho, substitua o identificador de exemplo, configure a equipe
+de assinatura e use o comando de IPA acima com Tiger.xcodeproj e Tiger.
+Os testes no Windows cobrem o pacote Python isolado e os formulários.
+Faltam a compilação nativa, o teste no simulador, a exportação assinada
+e a instalação em aparelho para concluir o marco 3.6.0.
 
 ### Identidade Android
 
@@ -249,7 +327,7 @@ do Android Gradle Plugin.
 | 3.3.0 | Android com Python incorporado | Executar a tela offline em emulador e aparelho, receber toques reais, girar, suspender e retomar sem perder estado. Registrar versões e arquitetura usadas. |
 | 3.4.0 | CLI para APK e AAB | Gerar APK de teste, instalar e abrir. Validar AAB de release e assinatura com chaves externas ao repositório. Diagnosticar SDK ou credenciais ausentes. |
 | 3.5.0 | Hardware opcional | Exercitar câmera em aparelho com permissão concedida, negada e revogada. Preservar importação sem hardware. |
-| 3.6.0 | iOS e IPA | Repetir o fluxo em iOS e validar exportação assinada em macOS com Xcode e instalação em dispositivo habilitado. |
+| 3.6.0 | iOS e IPA em desenvolvimento | Repetir o fluxo em iOS e validar exportação assinada em macOS com Xcode e instalação em dispositivo habilitado. |
 | 4.0.0 | API comum | Rodar o mesmo exemplo em desktop, web, Android e iOS. Documentar diferenças e testar migração de aplicações 3.x. |
 
 Manter um marco ativo. Registrar teste, resultado e próxima ação antes de

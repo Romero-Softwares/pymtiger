@@ -43,8 +43,11 @@ def main():
         dev.add_argument("--data", type=Path, default=Path("build/preview-data"))
         if action == "preview":
             dev.add_argument("--port", type=int, default=8000)
-    build = commands.add_parser("build", help="Empacotar aplicativo Android")
-    build.add_argument("format", choices=("apk", "aab"))
+    build = commands.add_parser("build", help="Empacotar aplicativo Android ou iOS")
+    build.add_argument("format", choices=("apk", "aab", "ipa"))
+    build.add_argument("--project", type=Path, help="Projeto .xcodeproj ou .xcworkspace")
+    build.add_argument("--scheme", help="Esquema compartilhado do Xcode")
+    build.add_argument("--export-options", type=Path, help="ExportOptions.plist para IPA local")
     build.add_argument("--release", action="store_true", help="Exigir assinatura de release")
     build.add_argument("--offline", action="store_true", help="Usar o cache do Gradle")
     target = build.add_mutually_exclusive_group()
@@ -81,8 +84,19 @@ def main():
             parser.error(str(error))
         return
     if args.action == "build":
-        from .mobile.build import build_android
         try:
+            ios = (args.project, args.scheme, args.export_options)
+            if args.format == "ipa":
+                if not all(ios):
+                    parser.error("IPA exige --project, --scheme e --export-options")
+                if any((args.release, args.offline, args.campo, args.abi, args.app, args.config)):
+                    parser.error("IPA usa Release e não aceita opções Android")
+                from .mobile.ios import build_ipa
+                print(build_ipa(*ios))
+                return
+            if any(value is not None for value in ios):
+                parser.error("--project, --scheme e --export-options exigem IPA")
+            from .mobile.build import build_android
             print(build_android(args.format, args.release, args.offline,
                                 campo=args.campo, abi=args.abi, app=args.app, config=args.config))
         except (OSError, RuntimeError, ValueError) as error:

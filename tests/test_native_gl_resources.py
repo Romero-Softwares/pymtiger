@@ -33,3 +33,48 @@ class NativeResources(unittest.TestCase):
             Renderer(self.bind, dict(rows=[[0] * 16] * 65), "", "")
         self.assertEqual(self.calls["glCreateProgram"], 0)
         self.assertEqual(self.calls["glGenTextures"], 0)
+
+    def test_buffered_capture_retries_after_mapping_failure(self):
+        bindings = []
+
+        def bind(name, *signature):
+            if name == "glBindBuffer":
+                return lambda target, buffer: bindings.append(buffer)
+            if name == "glGenBuffers":
+                def generate(count, buffers):
+                    buffers[0], buffers[1] = 11, 12
+                return generate
+            if name == "glMapBufferRange":
+                return lambda *args: None
+            return self.bind(name, *signature)
+
+        cfg = dict(rows=[[0] * 16], yaw=0, pitch=0, distance=1, shadows=True)
+        renderer = Renderer(bind, cfg, "vertex", "fragment")
+        renderer.read = lambda w, h: self.calls["glDrawArrays"]
+        self.assertEqual(renderer.capture_batch(4, 3, (0, 1, 2)), [3, 4, 5])
+        self.assertEqual(bindings[-1], 0)
+        self.assertEqual(self.calls["glDeleteBuffers"], 1)
+        self.assertEqual(self.calls["glBufferData"], 2)
+
+    def test_short_batch_skips_pixel_buffers(self):
+        cfg = dict(rows=[[0] * 16], yaw=0, pitch=0, distance=1, shadows=True)
+        renderer = Renderer(self.bind, cfg, "vertex", "fragment")
+        self.assertEqual(renderer.capture_batch(3, 1, (0, 1)), [bytes(12)] * 2)
+        self.assertEqual(self.calls["glGenBuffers"], 0)
+
+    def test_stream_resumes_after_partial_read(self):
+        data = ctypes.create_string_buffer(b"abcd")
+        addresses = iter((ctypes.addressof(data), None))
+
+        def bind(name, *signature):
+            if name == "glMapBufferRange":
+                return lambda *args: next(addresses)
+            return self.bind(name, *signature)
+
+        renderer = Renderer(bind, dict(rows=[[0] * 16]), "vertex", "fragment")
+        renderer.draw = lambda w, h, phase: setattr(renderer, "phase", phase)
+        renderer.read = lambda w, h: renderer.phase
+        received = []
+        renderer.capture_batch(1, 1, (0, 1, 2, 3), received.append)
+        self.assertEqual(received, [b"abcd", 1, 2, 3])
+        self.assertEqual(self.calls["glDeleteBuffers"], 1)

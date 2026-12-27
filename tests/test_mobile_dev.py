@@ -1,5 +1,6 @@
 import json
 import os
+import subprocess
 from pathlib import Path
 import sys
 import tempfile
@@ -35,6 +36,39 @@ class MobileToolsTests(unittest.TestCase):
             self.assertFalse(checks["gradle"])
             self.assertFalse(checks["PYMTIGER_KEYSTORE"])
             self.assertFalse(doctor("ios")["xcrun"])
+
+    @patch("subprocess.run")
+    @patch("shutil.which", side_effect=lambda name: name)
+    def test_ios_doctor_outside_mac(self, which, run):
+        with patch.object(sys, "platform", "win32"):
+            checks = doctor("ios")
+        run.assert_not_called()
+        self.assertFalse(checks["SDK iphoneos"])
+        self.assertFalse(checks["Xcode ativo"])
+
+    @patch("shutil.which", side_effect=lambda name: name)
+    def test_ios_doctor_sdks(self, which):
+        with tempfile.TemporaryDirectory() as folder:
+            outputs = [subprocess.CompletedProcess([], 0, value)
+                       for value in ("Xcode 16\nBuild version 1", folder + "\n", folder)]
+            with patch.object(sys, "platform", "darwin"), patch("subprocess.run", side_effect=outputs) as run:
+                self.assertTrue(all(doctor("ios").values()))
+            self.assertEqual([c.args[0] for c in run.call_args_list], [
+                ("xcodebuild", "-version"),
+                ("xcrun", "--sdk", "iphoneos", "--show-sdk-path"),
+                ("xcrun", "--sdk", "iphonesimulator", "--show-sdk-path"),
+            ])
+
+    @patch("shutil.which", side_effect=lambda name: name)
+    def test_ios_doctor_broken_tools(self, which):
+        failures = [subprocess.CalledProcessError(1, "xcodebuild"),
+                    subprocess.TimeoutExpired("xcrun", 10),
+                    subprocess.CompletedProcess([], 0, "")]
+        with patch.object(sys, "platform", "darwin"), patch("subprocess.run", side_effect=failures):
+            checks = doctor("ios")
+        self.assertFalse(checks["Xcode ativo"])
+        self.assertFalse(checks["SDK iphoneos"])
+        self.assertFalse(checks["SDK iphonesimulator"])
 
     def test_history(self):
         app = App("Demo", Page("A"), Page("B"), Page("C"))

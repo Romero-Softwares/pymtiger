@@ -26,7 +26,7 @@ class ReleaseDocsTests(unittest.TestCase):
                     self.assertTrue((root / "docs/galeria/fluxos.gif").is_file())
                 elif link.startswith(docs):
                     path = link.removeprefix(docs)
-                    self.assertRegex(path, r"^(docs/[a-z_0-9]+|CHANGELOG|CONTRIBUTING)\.md$")
+                    self.assertRegex(path, r"^(docs/[a-z_0-9-]+|CHANGELOG|CONTRIBUTING)\.md$")
                     self.assertTrue((root / path).is_file(), link)
                 else:
                     self.assertIn(f"/v{version}/", link + "/", link)

@@ -1,5 +1,11 @@
 # PyMTiger • roteiro de engenharia
 
+## Expansão móvel 3.2 a 4.0
+
+O [roteiro móvel](docs/roteiro-mobile.md) registra os critérios de cada marco.
+Android tem suporte estável para gestos e rotação no emulador API 34 x86_64. O aceite em ARM64 e a assinatura de produção seguem pendentes. O suporte a iOS está **em desenvolvimento**.
+Os números dos marcos indicam metas de engenharia, sem garantir uma versão publicada.
+
 ## Execução contínua 1.7 a 3.0
 
 Base 1.6.3. Seguir a questão indicada pelo executor local. Conferir o diff e

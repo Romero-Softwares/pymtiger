@@ -50,9 +50,18 @@ class Slides:
             raise IndexError(index)
         if index == self.index:
             return
-        self._direction = direction or (1 if index > self.index else -1)
+        direction = direction or (1 if index > self.index else -1)
+        now = self.clock()
+        start = now
+        if (index == self._old and direction == -self._direction
+                and self._start is not None and not self.reduced_motion):
+            # A curva é simétrica. Espelhar o tempo preserva a posição das páginas.
+            elapsed = now - self._start
+            if 0 <= elapsed < self.duration:
+                start -= self.duration - elapsed
+        self._direction = direction
         self._old, self.index = self.index, index
-        self._start = self.clock()
+        self._start = start
 
     def step(self, delta=1):
         if self._pages:
@@ -78,7 +87,8 @@ class Slides:
             self._start = now
         duration = 0 if reduced or self._old == self.index else self.duration
         elapsed = now - self._start
-        if not reduced and not self.paused and self.interval and elapsed >= duration + self.interval:
+        autoplay = not reduced and not self.paused and self.interval and len(self._pages) > 1
+        if autoplay and elapsed >= duration + self.interval:
             self.step()
             elapsed, duration = 0, self.duration
         t = min(1., max(0., elapsed / duration)) if duration else 1.
@@ -96,7 +106,6 @@ class Slides:
             self._offset = target
         frame = Drawing(w, h)
         live = any(not isinstance(source, Drawing) for source, _ in self._pages[self.index])
-        autoplay = self.interval and not self.paused and len(self._pages) > 1
         active = moving or t < 1 or live
         frame.animated_slides = not reduced and bool(active or autoplay)
         frame.slide_wait = max(0, duration + self.interval - elapsed) if autoplay and not active else 0
@@ -113,10 +122,12 @@ class Slides:
                             y + (h-layer.height)//2 + round(depth*self._offset[1]), layer)
         return frame
 
-    def show_pc(self, title="PyMTiger"):
+    def show_pc(self, title="PyMTiger", *, force_motion=False):
         from .native_ui import show_window
         from .slide_window import SlideWindow
-        return show_window(SlideWindow(self, title))
+        view = SlideWindow(self, title)
+        view.force_slide_motion = bool(force_motion) and not self.reduced_motion
+        return show_window(view)
 
     def show_qt(self, title="PyMTiger"):
         return self.show_pc(title)

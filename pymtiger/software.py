@@ -82,6 +82,19 @@ def _mesh_tree(meshes):
     return nodes
 
 
+def _surface(m):
+    """Coeficientes independentes do raio e da posição das luzes."""
+    base = m[4:7]
+    metal, rough, transmission, ior, mirror = m[7:12]
+    rough = max(.045, rough)
+    f = ((ior-1)/(ior+1))**2
+    f0 = tuple(f*(1-metal)+c*metal for c in base)
+    diffuse = tuple(c*(1-metal)*(1-transmission) for c in base)
+    a2 = rough**4
+    return (base, f0, diffuse, transmission*(1-metal), ior, mirror*(1-metal),
+            1-rough*rough, a2-1, m[14]*a2, (rough+1)**2/8)
+
+
 class SoftwareRenderer:
     def __init__(self, cfg):
         self.cfg = cfg
@@ -89,6 +102,8 @@ class SoftwareRenderer:
         count = cfg["models"]
         offset = count + cfg["lights"]
         self.lights = rows[count:offset]
+        self._surfaces = {id(m): _surface(m) for m in rows[:count]}
+        self._opaque = all(not m[9] or m[7] == 1 for m in rows[:count])
         self.spheres = []
         self.meshes = []
         for m in rows[:count]:
@@ -110,7 +125,7 @@ class SoftwareRenderer:
     def _partition(self, material, mesh, triangles):
         axes = ([v for row in mesh for v in row[i:12:4]] for i in RGB)
         bounds = [(min(axis)-EPS, max(axis)+EPS) for axis in axes]
-        if len(mesh) <= 16:
+        if len(mesh) <= 4:
             self.meshes.append((material, bounds, triangles))
             return
         axis = max(RGB, key=lambda i: bounds[i][1]-bounds[i][0])
@@ -119,12 +134,16 @@ class SoftwareRenderer:
         for group in (order[:mid], order[mid:]):
             self._partition(material, [mesh[j] for j in group], [triangles[j] for j in group])
 
-    def hit(self, o, d, limit=1e15):
+    def hit(self, o, d, limit=1e15, *, shadow=False):
         nearest = None
+        # Com vidro, a transmissão depende do bloqueador mais próximo.
+        any_hit = shadow and self._opaque
+        ox, oy, oz = o
+        dx, dy, dz = d
         for mat, center, radius2 in self.spheres:
-            q = advance(o, center, -1)
-            b = dot(q, d)
-            delta = b*b-dot(q, q)+radius2
+            x, y, z = ox-center[0], oy-center[1], oz-center[2]
+            b = x*dx + y*dy + z*dz
+            delta = b*b-(x*x + y*y + z*z)+radius2
             if delta < 0:
                 continue
             root = sqrt(delta)
@@ -132,10 +151,12 @@ class SoftwareRenderer:
             if t < EPS:
                 t = -b+root
             if EPS < t < limit:
+                if any_hit:
+                    return mat, t, None
                 limit = t
-                nearest = mat, t, unit(advance(q, d, t))
-        ox, oy, oz = o
-        dx, dy, dz = d
+                nearest = mat, t, None if shadow else unit((x+t*dx, y+t*dy, z+t*dz))
+        if not self.nodes:
+            return nearest
         if dx and dy and dz:
             ix, iy, iz = 1/dx, 1/dy, 1/dz
             sx, sy, sz = dx < 0, dy < 0, dz < 0
@@ -144,7 +165,8 @@ class SoftwareRenderer:
         best_rank = -1
         index = 0
         nodes = self.nodes
-        while index < len(nodes):
+        node_count = len(nodes)
+        while index < node_count:
             bounds, skip, mat, triangles = nodes[index]
             if ix is None:
                 if not intersects(bounds, o, d, limit):
@@ -172,22 +194,25 @@ class SoftwareRenderer:
             index += 1
             if mat is None:
                 continue
-            for a, e, f, normal, rank in triangles:
-                p = cross(d, f)
-                det = dot(e, p)
+            # Möller-Trumbore em escalares para evitar vetores temporários por teste.
+            for (ax, ay, az), (ex, ey, ez), (fx, fy, fz), normal, rank in triangles:
+                px, py, pz = dy*fz-dz*fy, dz*fx-dx*fz, dx*fy-dy*fx
+                det = ex*px + ey*py + ez*pz
                 if abs(det) < 1e-8:
                     continue
-                q = advance(o, a, -1)
-                u = dot(q, p)/det
+                qx, qy, qz = ox-ax, oy-ay, oz-az
+                u = (qx*px + qy*py + qz*pz)/det
                 if not 0 <= u <= 1:
                     continue
-                r = cross(q, e)
-                v = dot(d, r)/det
+                rx, ry, rz = qy*ez-qz*ey, qz*ex-qx*ez, qx*ey-qy*ex
+                v = (dx*rx + dy*ry + dz*rz)/det
                 if v < 0 or u+v > 1:
                     continue
-                t = dot(f, r)/det
+                t = (fx*rx + fy*ry + fz*rz)/det
                 # Preserve the original face order for coincident surfaces.
                 if t > EPS and (t < limit or (t == limit and rank < best_rank)):
+                    if any_hit:
+                        return mat, t, None
                     best_rank = rank
                     limit = t
                     nearest = mat, t, normal
@@ -205,61 +230,59 @@ class SoftwareRenderer:
                 break
             m, t, n = hit
             p = advance(o, d, t)
-            entering = dot(n, d) < 0
+            cosine = -dot(n, d)
+            entering = cosine > 0
             if not entering:
-                n = tuple(-x for x in n)
-            base = m[4:7]
-            metal, rough, transmission, ior, mirror = m[7:12]
-            rough = max(.045, rough)
-            trans = transmission*(1-metal)
-            nv = max(.0001, -dot(n, d))
-            f = ((ior-1)/(ior+1))**2
-            f0 = [f*(1-metal)+c*metal for c in base]
-            diffuse = [c*(1-metal)*(1-transmission) for c in base]
+                n = -n[0], -n[1], -n[2]
+                cosine = -cosine
+            (base, f0, diffuse, trans, ior, mix, gloss,
+             a2_minus_one, numerator, k) = self._surfaces[id(m)]
+            nv = max(.0001, cosine)
+            geometry_v = nv*(1-k)+k
+            shadow_origin = advance(p, n, EPS) if self.cfg["shadows"] else None
             for i in RGB:
                 result[i] += weight[i]*.055*diffuse[i]
             for light in lights:
-                delta = advance(light, p, -1)
-                dist = max(EPS, sqrt(dot(delta, delta)))
-                l = tuple(x/dist for x in delta)
+                x, y, z = light[0]-p[0], light[1]-p[1], light[2]-p[2]
+                dist = max(EPS, sqrt(x*x+y*y+z*z))
+                l = x/dist, y/dist, z/dist
                 nl = dot(n, l)
                 if nl <= 0:
                     continue
                 power = light[3]*nl/(dist*dist)
-                if self.cfg["shadows"]:
-                    blocker = self.hit(advance(p, n, EPS), l, dist-EPS)
+                if shadow_origin is not None:
+                    blocker = self.hit(shadow_origin, l, dist-EPS, shadow=True)
                     if blocker:
                         power *= blocker[0][9]*(1-blocker[0][7])
                         if not power:
                             continue
                 # GGX e geometria de Smith com os fatores nl e nv cancelados.
                 h = unit(advance(l, d, -1))
-                a2 = rough**4
-                den = max(0, dot(n, h))**2*(a2-1)+1
-                k = (rough+1)**2/8
-                spec = m[14]*a2/(4*pi*den*den*(nl*(1-k)+k)*(nv*(1-k)+k))
+                den = max(0, dot(n, h))**2*a2_minus_one+1
+                spec = numerator/(4*pi*den*den*(nl*(1-k)+k)*geometry_v)
                 falloff = min(1, max(0, 1-dot(h, l)))**5
                 for i in RGB:
                     fresnel = f0[i]+(1-f0[i])*falloff
                     brdf = (1-fresnel)*diffuse[i]/pi + spec*fresnel
                     result[i] += weight[i]*power*light[4+i]*brdf
 
-            reflected = advance(d, n, -2*dot(d, n))
-            eta = 1/ior if entering else ior
-            cosine = -dot(n, d)
-            discriminant = 1-eta*eta*(1-cosine*cosine)
-            fresnel = [c+(1-c)*(1-nv)**5 for c in f0]
+            reflected = advance(d, n, 2*cosine)
+            falloff = (1-nv)**5
+            if trans:
+                eta = 1/ior if entering else ior
+                discriminant = 1-eta*eta*(1-cosine*cosine)
             if trans and discriminant >= 0:
                 ambient = sky(reflected)
                 for i in RGB:
-                    result[i] += weight[i]*fresnel[i]*ambient[i]
-                    weight[i] *= (1-fresnel[i])*trans*(base[i] if entering else 1)
-                d = advance(tuple(x*eta for x in d), n, eta*cosine-sqrt(discriminant))
+                    fresnel = f0[i]+(1-f0[i])*falloff
+                    result[i] += weight[i]*fresnel*ambient[i]
+                    weight[i] *= (1-fresnel)*trans*(base[i] if entering else 1)
+                d = advance((d[0]*eta, d[1]*eta, d[2]*eta), n, eta*cosine-sqrt(discriminant))
             else:
                 if not trans:
-                    mix = mirror*(1-metal)
                     for i in RGB:
-                        weight[i] *= (fresnel[i]*(1-mix)+base[i]*mix)*(1-rough*rough)
+                        fresnel = f0[i]+(1-f0[i])*falloff
+                        weight[i] *= (fresnel*(1-mix)+base[i]*mix)*gloss
                 d = reflected
             if max(weight) < .002:
                 return result

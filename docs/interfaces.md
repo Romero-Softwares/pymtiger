@@ -93,6 +93,10 @@ Execute `python -m exemplos.interface.exemplo_fontes` no desktop ou `python -m e
 
 No código-fonte local, execute `python -m exemplos.interface.exemplo_slides` para abrir a apresentação
 no PC. Use `--web` para gerar `slides.html` e `slides.svg`.
+Se o Windows estiver com as animações desativadas, a troca será imediata.
+Para animar apenas esta janela, execute `python -m exemplos.interface.exemplo_slides --animate`
+ou use `slides.show_pc(force_motion=True)`. A opção `reduced_motion=True`
+da apresentação continua tendo prioridade.
 As setas e os cliques nas metades da tela mudam de slide. Espaço pausa ou
 retoma o avanço automático. Na web, clique na apresentação para dar foco
 ao teclado ou arraste para navegar.
