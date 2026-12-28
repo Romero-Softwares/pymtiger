@@ -1,0 +1,14 @@
+[project]
+name = "pymtiger-galeria"
+version = "1.0"
+authors = [{name = "MTD Softwares"}]
+
+[tool.pymtiger.android]
+app = "exemplos.mobile.galeria"
+name = "PyMTiger Galeria"
+application_id = "org.pymtiger.galeria"
+version_code = 1
+min_sdk = 24
+compile_sdk = 35
+target_sdk = 35
+background = "#10192D"

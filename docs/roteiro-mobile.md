@@ -444,7 +444,7 @@ Passe coordenadas físicas da tela inteira a `touch()`. O início fora da
 
 ## Projeto Android
 
-Para compilar a versão 3.3.0, use o [repositório na tag v3.3.0](https://github.com/Romero-Softwares/pymtiger/tree/v3.3.0).
+Para compilar a versão 3.3.1, use o [repositório na tag v3.3.1](https://github.com/Romero-Softwares/pymtiger/tree/v3.3.1).
 O wheel e o pacote de fontes do PyPI dessa versão não incluem os arquivos
 Java e C necessários para construir a ponte.
 
@@ -458,7 +458,7 @@ a área de conteúdo que o Android reserva dentro das barras do sistema.
 O APK inclui x86_64 e arm64-v8a, sem permissão de internet.
 
 Para reproduzir, use JDK 21, Gradle 8.7 no PATH, Python 3.10+ no computador
-e ANDROID_HOME com SDK 34 e NDK 28.2.13676358. O projeto usa Android Gradle
+e ANDROID_HOME com SDK 35 e NDK 28.2.13676358. O projeto usa Android Gradle
 Plugin 8.5.2 e API mínima 24. Se necessário, use `-PtigerPython=python3`.
 Na primeira compilação, `runtime.py` baixa os arquivos oficiais do CPython
 para as arquiteturas selecionadas e verifica SHA-256 antes de usá-los.

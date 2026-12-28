@@ -1,4 +1,6 @@
+import json
 import os
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -18,7 +20,7 @@ class AndroidBuildTests(unittest.TestCase):
         self.project = Path("exemplos/mobile/android")
         self.project.mkdir(parents=True)
         (self.project / "build.gradle").touch()
-        self.jar = Path("platforms/android-34/android.jar")
+        self.jar = Path("platforms/android-35/android.jar")
         self.jar.parent.mkdir(parents=True)
         self.jar.touch()
         env = patch.dict(os.environ, {"ANDROID_HOME": str(self.root)}, clear=True)
@@ -31,6 +33,94 @@ class AndroidBuildTests(unittest.TestCase):
         self.run_gradle = runner.start()
         self.addCleanup(runner.stop)
         self.run_gradle.return_value.returncode = 0
+
+    @unittest.skipIf(sys.version_info < (3, 11), "tomllib")
+    def test_default_android_profile(self):
+        from pymtiger.mobile.build import _profile
+        profile = Path("pyproject.toml")
+        profile.write_text("""[project]
+name = "Galeria"
+version = "1.0"
+authors = [{name = "Tiger"}]
+[tool.pymtiger.android]
+app = "app"
+application_id = "org.tiger.app"
+version_code = 1
+""", encoding="utf-8")
+        data = _profile(profile)
+        self.assertEqual((data["min_sdk"], data["target_sdk"], data["compile_sdk"]), (24, 35, 35))
+        with profile.open("a", encoding="utf-8") as stream:
+            stream.write("compile_sdk = 34\n")
+        self.assertEqual(_profile(profile)["target_sdk"], 34)
+
+    @unittest.skipIf(sys.version_info < (3, 11), "tomllib")
+    def test_pyproject(self):
+        source = """[project]
+name = "loja"
+version = "2.1.3"
+authors = [{name = "José & Cia", email = "privado@example.org"}]
+[tool.pymtiger.android]
+app = "loja"
+application_id = "br.exemplo.loja"
+version_code = 42
+min_sdk = 26
+compile_sdk = 37
+target_sdk = 36
+"""
+        config = Path("pyproject.toml")
+        config.write_text(source, "utf8")
+        Path("loja.py").touch()
+        with self.assertRaisesRegex(RuntimeError, "Android 37"):
+            build_android("apk")
+        jar = Path("platforms/android-37.0/android.jar")
+        jar.parent.mkdir()
+        jar.touch()
+        props = jar.with_name("source.properties")
+        props.write_bytes(b"AndroidVersion.ApiLevel=37.0\n")
+        jar.with_name("package.xml").touch()
+        Path("build-tools/34.0.0").mkdir(parents=True)
+        with self.assertRaisesRegex(RuntimeError, "AAPT2 37"):
+            build_android("apk")
+        aapt = self.root / "build-tools/37.0.0" / ("aapt2.exe" if os.name == "nt" else "aapt2")
+        aapt.parent.mkdir()
+        aapt.touch()
+        (self.project / "src/main/res").mkdir(parents=True)
+
+        def inspect(command, **kwargs):
+            env = kwargs["env"]
+            self.assertEqual(env["ANDROID_HOME"], env["ANDROID_SDK_ROOT"])
+            platform = Path(env["ANDROID_HOME"]) / "platforms/android-37"
+            self.assertTrue((platform / "android.jar").is_file())
+            self.assertFalse((platform / "package.xml").exists())
+            self.assertEqual((platform / props.name).read_bytes(), b"AndroidVersion.ApiLevel=37\n")
+            self.assertIn(f"-Pandroid.aapt2FromMavenOverride={aapt}", command)
+            for flag in ("appModule=loja", "tigerId=br.exemplo.loja", "tigerCode=42",
+                         "tigerVersion=2.1.3", "tigerName=loja", "tigerMinSdk=26",
+                         "tigerCompileSdk=37", "tigerTargetSdk=36"):
+                self.assertIn("-P" + flag, command)
+            assets = next(x.split("=", 1)[1] for x in command if x.startswith("-PtigerIdentity="))
+            data = (Path(assets) / "pymtiger-app.json").read_text("utf8")
+            self.assertEqual(json.loads(data)["owner"], "José & Cia")
+            self.assertNotIn("privado", data)
+            return self.run_gradle.return_value
+
+        self.run_gradle.side_effect = inspect
+        with self.assertRaisesRegex(RuntimeError, "Artefato ausente"):
+            build_android("apk")
+        self.assertEqual(props.read_bytes(), b"AndroidVersion.ApiLevel=37.0\n")
+        self.assertFalse(Path(self.run_gradle.call_args.kwargs["env"]["ANDROID_HOME"]).exists())
+        jar.parent.rename("platforms/android-37")
+        self.run_gradle.side_effect = None
+        with self.assertRaisesRegex(RuntimeError, "Artefato ausente"):
+            build_android("aab", offline=True)
+        self.assertEqual(self.run_gradle.call_args.kwargs["env"]["ANDROID_HOME"], str(self.root))
+        self.assertIn(f"-Pandroid.aapt2FromMavenOverride={aapt}", self.run_gradle.call_args.args[0])
+        for field in ("target_sdk = 38", "version_code = false", 'owner = ""'):
+            key = field.split()[0]
+            lines = [line for line in source.splitlines() if not line.startswith(key)]
+            config.write_text("\n".join(lines + [field]), "utf8")
+            with self.assertRaisesRegex(ValueError, key):
+                build_android("apk")
 
     def test_external_host(self):
         from pymtiger.mobile.dev import doctor

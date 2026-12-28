@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## v3.3.1
+
+- Android usa API 35 para compilar e como alvo, com API 24 como requisito mínimo. O APK inclui ARM64 e x86_64 por padrão.
+- O [perfil Android](docs/perfil-android.md) permite configurar a API 37 e a identidade do aplicativo.
+
 ## v3.3.0
 
 - A API `pymtiger.mobile.hardware` expõe dez funções para consultar capacidades, sensores, GPS, dispositivos pareados e USB, iniciar operações de GPS, RFCOMM, BLE GATT e USB Bulk e consultar o resultado por ticket.

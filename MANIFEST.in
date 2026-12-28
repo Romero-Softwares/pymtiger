@@ -1,6 +1,6 @@
 include backend.py pyproject.toml README.md LICENSE CHANGELOG.md CONTRIBUTING.md
 include app.py exemplos/**/*.py exemplos/README.md
-include exemplos/mobile/galeria.json
+include exemplos/mobile/galeria.json exemplos/mobile/pyproject.toml
 include exemplos/mobile/ios/project.json
 exclude exemplos/mobile/android/runtime.py
 exclude exemplos/mobile/android/build/**/*.py

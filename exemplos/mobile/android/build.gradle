@@ -42,6 +42,7 @@ android {
             manifest.srcFile 'src/app/AndroidManifest.xml'
             java.srcDir 'src/app/java'
             if (project.hasProperty("tigerRes")) res.setSrcDirs([project.property("tigerRes")])
+            if (project.hasProperty("tigerIdentity")) assets.srcDir(project.property("tigerIdentity"))
         }
     }
     if (campo) {
@@ -53,7 +54,7 @@ android {
         }
     }
     namespace 'org.pymtiger.demo'
-    compileSdk 34
+    compileSdk = (project.findProperty("tigerCompileSdk") ?: '35').toInteger()
     defaultConfig {
         if (diagnostic) applicationId 'org.pymtiger.diagnostico'
         if (campo) applicationId 'org.pymtiger.campo'
@@ -65,8 +66,8 @@ android {
         }
         versionCode = (project.findProperty("tigerCode") ?: '1').toInteger()
         versionName (project.findProperty("tigerVersion") ?: '1.0')
-        minSdk 24
-        targetSdk 34
+        minSdk = (project.findProperty("tigerMinSdk") ?: '24').toInteger()
+        targetSdk = (project.findProperty("tigerTargetSdk") ?: '35').toInteger()
         testInstrumentationRunner campo ? 'org.pymtiger.demo.CampoCheck' : 'org.pymtiger.demo.PinchCheck'
         ndk { abiFilters.addAll(abi ? [abi] : supportedAbis) }
     }
@@ -90,7 +91,7 @@ def runtime = tasks.register("tigerRuntime", Exec) {
     inputs.property("targets", targets)
     outputs.dirs(new File(tiger, "jni"), new File(tiger, "assets"))
     commandLine([project.findProperty("tigerPython") ?: "python", "runtime.py",
-        new File(android.sdkDirectory, "ndk/28.2.13676358"), tiger] + targets +
+        new File(project.findProperty("tigerNdkRoot") ?: new File(android.sdkDirectory, "ndk"), "28.2.13676358"), tiger] + targets +
         (gradle.startParameter.offline ? ["--offline"] : []))
 }
 def sources = tasks.register("tigerSources", Zip) {

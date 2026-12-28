@@ -32,18 +32,21 @@ def doctor(target, release=False):
             path = mac and run and _apple_output(run, "--sdk", name, "--show-sdk-path")
             checks[f"SDK {name}"] = bool(path and Path(path).is_absolute() and Path(path).is_dir())
         return checks
-    from .build import android_project
+    from .build import aapt2_path, android_project, has_platform, project_profile
+    api = (project_profile() or {}).get("compile_sdk", 35)
     sdk = os.getenv("ANDROID_HOME") or os.getenv("ANDROID_SDK_ROOT")
     tools = Path(sdk) / "build-tools/34.0.0" if sdk else None
     java = os.getenv("JAVA_HOME")
     search = str(Path(java) / "bin") if java else None
     checks = {
         "build.gradle": (android_project() / "build.gradle").is_file(),
-        "Android 34": bool(sdk and (Path(sdk) / "platforms/android-34/android.jar").is_file()),
-        "aapt2": bool(tools and shutil.which("aapt2", path=str(tools))),
+        f"Android {api}": has_platform(sdk, api),
+        "aapt2": bool(sdk and aapt2_path(sdk, api).is_file()),
         "gradle": bool(shutil.which("gradle")),
         "javac": bool(shutil.which("javac", path=search)),
     }
+    if api == 37:
+        checks["Build Tools 34.0.0"] = bool(tools and tools.is_dir())
     if release:
         checks["apksigner"] = bool(tools and shutil.which("apksigner", path=str(tools)))
         checks["jarsigner"] = bool(shutil.which("jarsigner", path=search))

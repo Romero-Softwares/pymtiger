@@ -51,7 +51,7 @@ def sources():
             else:
                 continue
             for name in names:
-                if path.name == "backend.py" and name == "tomllib":
+                if path in (ROOT / "backend.py", ROOT / "pymtiger/mobile/build.py") and name == "tomllib":
                     continue  # Importação condicional apenas no Python 3.11+
                 if name.split(".")[0] not in sys.stdlib_module_names | {"pymtiger"}:
                     raise ValueError(f"{path}:{node.lineno}: importação externa {name}")

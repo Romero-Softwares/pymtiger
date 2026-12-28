@@ -1,6 +1,6 @@
 # Tiger Diagnóstico
 
-Na raiz do repositório, com JDK 21, Gradle 8.7 e SDK Android 34, execute
+Na raiz do repositório, com JDK 21, Gradle 8.7 e SDK Android 35, execute
 
 ```sh
 gradle -p exemplos/mobile/android -Pdiagnostico assembleDebug

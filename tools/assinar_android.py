@@ -25,7 +25,7 @@ def preparar():
     os.environ["PATH"] = os.pathsep.join(paths + [os.environ["PATH"]])
     sdk = Path(os.getenv("ANDROID_HOME") or os.getenv("ANDROID_SDK_ROOT") or ".")
     signer = sdk / "build-tools/34.0.0/apksigner.bat"
-    for file in (Path("chave.keystore"), signer, sdk / "platforms/android-34/android.jar",
+    for file in (Path("chave.keystore"), signer, sdk / "platforms/android-35/android.jar",
                  java / "bin/keytool.exe", java / "bin/jarsigner.exe"):
         if not file.is_file():
             raise RuntimeError(f"Arquivo ausente: {file}")

@@ -53,7 +53,7 @@ def main():
     build.add_argument("--offline", action="store_true", help="Usar o cache do Gradle")
     target = build.add_mutually_exclusive_group()
     target.add_argument("--campo", action="store_true", help="Empacotar Tiger Campo")
-    target.add_argument("--config", type=Path, help="Perfil Android JSON")
+    target.add_argument("--config", type=Path, help="Perfil Android JSON ou pyproject.toml")
     target.add_argument("--app", metavar="MODULO", help="Módulo Python com app ou create_app(data_dir)")
     build.add_argument("--abi", choices=("arm64-v8a", "x86_64"), help="Limitar o APK a uma arquitetura")
     args = parser.parse_args()
