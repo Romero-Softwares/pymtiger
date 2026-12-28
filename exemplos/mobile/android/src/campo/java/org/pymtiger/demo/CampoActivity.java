@@ -246,7 +246,11 @@ public class CampoActivity extends Activity implements SensorEventListener {
     }
     @Override protected void onResume() { super.onResume(); iniciar(); }
     @Override protected void onPause() { manager.unregisterListener(this); super.onPause(); }
-    @Override protected void onDestroy() { db.close(); super.onDestroy(); }
+    @Override protected void onDestroy() {
+        if (movimento != null) movimento.close();
+        if (db != null) db.close();
+        super.onDestroy();
+    }
     void zerar() {
         movimento.callAttr("reset");
         pico=-1;

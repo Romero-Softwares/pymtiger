@@ -13,12 +13,29 @@ if (abi != null && !supportedAbis.contains(abi)) {
     throw new GradleException("ABI inválida para PyMTiger")
 }
 def output = campo ? "build/campo" : (appModule ? "build/app" : "build")
+def stability = project.hasProperty("tigerStability")
+def diagnostic = project.hasProperty("diagnostico")
+if (diagnostic) {
+    if (campo || appModule || stability) throw new GradleException("Use -Pdiagnostico separadamente")
+    output = "build/diagnostico"
+}
+if (stability) output += "/stability"
 if (project.hasProperty("pymtigerSigningBuild")) {
     output = output + "/signing"
 }
 layout.buildDirectory.set(file(abi ? "${output}/${abi}" : output))
 
 android {
+    if (diagnostic) {
+        sourceSets.main {
+            manifest.srcFile 'src/diagnostico/AndroidManifest.xml'
+            java.srcDir 'src/diagnostico/java'
+            java.include '**/AndroidHardware.java', '**/HardwareIO.java', '**/DiagnosticoActivity.java'
+        }
+    }
+    if (stability && !campo && project.hasProperty("tigerGpsTest")) {
+        sourceSets.debug.manifest.srcFile 'src/gpsTest/AndroidManifest.xml'
+    }
     if (appModule) {
         buildFeatures { buildConfig true }
         sourceSets.main {
@@ -38,7 +55,9 @@ android {
     namespace 'org.pymtiger.demo'
     compileSdk 34
     defaultConfig {
+        if (diagnostic) applicationId 'org.pymtiger.diagnostico'
         if (campo) applicationId 'org.pymtiger.campo'
+        if (stability) applicationIdSuffix ".stability"
         if (appModule) {
             applicationId (project.findProperty("tigerId") ?: (appModule == 'exemplos.mobile.galeria' ? 'org.pymtiger.galeria' : 'org.pymtiger.preview'))
             manifestPlaceholders = [tigerName: project.findProperty("tigerName") ?: 'PyMTiger Preview']
@@ -97,4 +116,4 @@ android.sourceSets.main {
     assets.srcDirs(new File(tiger, "assets"), new File(tiger, "sources"))
     jniLibs.srcDir(new File(tiger, "jni"))
 }
-tasks.named("preBuild") { dependsOn(runtime, sources) }
+if (!diagnostic) tasks.named("preBuild") { dependsOn(runtime, sources) }

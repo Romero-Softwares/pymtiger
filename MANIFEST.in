@@ -7,6 +7,7 @@ exclude exemplos/mobile/android/build/**/*.py
 include exemplos/mobile/android/src/main/AndroidManifest.xml
 include exemplos/mobile/android/src/main/res/**/*.xml exemplos/mobile/android/src/main/res/**/*.png
 include exemplos/mobile/android/src/app/AndroidManifest.xml
+include exemplos/mobile/android/DIAGNOSTICO.md exemplos/mobile/android/src/diagnostico/AndroidManifest.xml
 include exemplos/mobile/android/CAMPO.md exemplos/mobile/android/src/campo/AndroidManifest.xml
 include exemplos/mobile/android/src/campo/res/**/*.xml
 include docs/android-*.png docs/mobile-*.png

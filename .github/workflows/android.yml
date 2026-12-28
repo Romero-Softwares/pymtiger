@@ -1,0 +1,79 @@
+name: Estabilidade Android
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'exemplos/mobile/android/**'
+      - 'pymtiger/**'
+      - 'tools/estabilidade_android.py'
+      - '.github/workflows/android.yml'
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+          cache-disabled: true
+      - run: sdkmanager 'platforms;android-34' 'build-tools;34.0.0' 'build-tools;35.0.0' 'ndk;28.2.13676358'
+      - name: Compilar painel e Campo para x86_64 e arm64-v8a
+        run: |
+          gradle --version
+          python --version
+          export GRADLE_USER_HOME="$RUNNER_TEMP/gradle-clean"
+          gradle -p exemplos/mobile/android --no-build-cache -PtigerStability assembleDebug assembleDebugAndroidTest
+          gradle -p exemplos/mobile/android --no-build-cache -PtigerStability -Pcampo assembleDebug assembleDebugAndroidTest
+      - name: Verificar alinhamento de 16 KiB nos dois APKs
+        run: |
+          for dir in stability campo/stability; do
+            "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 "exemplos/mobile/android/build/$dir/outputs/apk/debug/PyMTigerMobile-debug.apk"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-estabilidade
+          path: exemplos/mobile/android/build/**/stability/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 7
+  dispositivo:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 34]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk-estabilidade
+          path: exemplos/mobile/android/build
+      - name: Habilitar KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          script: python3 tools/estabilidade_android.py --expect-api ${{ matrix.api }} --cameras 3 --batches 15
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: relatorio-api-${{ matrix.api }}
+          path: build/estabilidade/*.json

@@ -7,11 +7,19 @@ import android.os.Bundle;
 import java.io.ByteArrayOutputStream;
 
 public final class CampoCheck extends Instrumentation {
-    @Override public void onCreate(Bundle args) { super.onCreate(args); start(); }
+    private int batches;
+
+    @Override public void onCreate(Bundle args) {
+        super.onCreate(args);
+        batches = BridgeCheck.batches(args);
+        start();
+    }
 
     @Override public void onStart() {
         Bundle result = new Bundle();
         try {
+            waitForIdleSync();
+            result.putString("bridge", BridgeCheck.run(batches));
             CampoActivity a = (CampoActivity)startActivitySync(new Intent(getTargetContext(),
                     CampoActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             runOnMainSync(() -> {
@@ -39,6 +47,8 @@ public final class CampoCheck extends Instrumentation {
                 if (!s.contains("\"Motor-07\";Sim;Sim;Não;") || !s.contains("\"Teste; campo\""))
                     throw new AssertionError("CSV");
             }
+            runOnMainSync(a::finish);
+            BridgeCheck.awaitRelease(this);
             result.putString("campo", "OK monitor Python + SQLite + filtro + CSV");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable e) {

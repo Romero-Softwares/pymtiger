@@ -25,7 +25,9 @@ public class MainActivity extends Activity {
         setTheme(android.R.style.Theme_Material_NoActionBar);
         super.onCreate(state);
         double zoom = state == null ? 1 : state.getDouble("zoom", 1);
-        panel = PyObject.module("painel").callAttr("Painel", zoom);
+        try (PyObject module = PyObject.module("painel")) {
+            panel = module.callAttr("Painel", zoom);
+        }
         surface = new Surface();
         camera = new Button(this);
         camera.setOnClickListener(v -> openCamera());
@@ -44,8 +46,15 @@ public class MainActivity extends Activity {
         boolean available = getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY);
         boolean blocked = getPreferences(MODE_PRIVATE).getBoolean("blocked", false)
                 && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA);
-        return PyObject.module("pymtiger.mobile.camera")
-                .callAttr("camera_action", available, granted(), blocked).toString();
+        try (PyObject module = PyObject.module("pymtiger.mobile.camera")) {
+            return module.callAttr("camera_action", available, granted(), blocked).toString();
+        }
+    }
+
+    @Override protected void onDestroy() {
+        if (panel != null) panel.close();
+        panel = null;
+        super.onDestroy();
     }
 
     @Override protected void onResume() {
@@ -118,12 +127,16 @@ public class MainActivity extends Activity {
         }
 
         @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) {
-            if (w > 0 && h > 0) panel.callAttr("resize", w, h, density);
+            if (panel != null && w > 0 && h > 0) panel.callAttr("resize", w, h, density);
         }
 
         @Override protected void onDraw(Canvas canvas) {
+            if (panel == null) return;
+            float scale;
+            try (PyObject screen = panel.get("screen")) {
+                scale = screen.get("density").toFloat();
+            }
             canvas.save();
-            float scale = panel.get("screen").get("density").toFloat();
             canvas.scale(scale, scale);
             panel.callAttr("draw", canvas, paint);
             canvas.restore();
@@ -134,6 +147,8 @@ public class MainActivity extends Activity {
         }
 
         @Override public boolean onTouchEvent(MotionEvent e) {
+            // A remoção da janela pode enviar ACTION_CANCEL após onDestroy.
+            if (panel == null) return false;
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     panel.callAttr("cancel");

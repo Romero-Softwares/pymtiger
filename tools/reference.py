@@ -6,6 +6,7 @@ import re
 import backend
 import pymtiger
 from pymtiger import connectors, insights, studio, offline, ui
+from pymtiger.mobile import hardware
 
 
 def describe(name, obj):
@@ -21,7 +22,7 @@ def describe(name, obj):
 def main():
     lines = ["# API " + backend.config()["version"], "", "Assinaturas públicas e descrições disponíveis no código. "
              "Veja também o [guia de uso](v1.md)."]
-    for module in (pymtiger, ui, connectors, insights, studio, offline):
+    for module in (pymtiger, ui, connectors, insights, studio, offline, hardware):
         lines.extend(["", "## " + module.__name__, ""])
         names = getattr(module, "__all__", None)
         if names is None:

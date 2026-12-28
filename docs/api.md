@@ -1,4 +1,4 @@
-# API 3.2.4
+# API 3.3.0
 
 Para converter tabelas CSV de `LivePlot` e cenas do Studio 3D para a
 versão 2 dos esquemas e voltar aos formatos 1.x, consulte o
@@ -1497,3 +1497,16 @@ True
 - `load_mesh(path, trimesh)` — Importa geometria OBJ ou glTF 2 com transformações de cena aplicadas.
 - `render(scene, mi, *, hdri=None, textures=None, radius=0.25, width=640, height=400, spp=32)` — Renderiza em RGB linear com luzes esféricas. Escolha a variante Mitsuba antes.
 - `tween(start, end, fraction)` — Interpolação suave de vetores para posição, rotação, escala ou câmera.
+
+## pymtiger.mobile.hardware
+
+- `android_ble(address, service, characteristic, data=None, *, timeout_ms=10000) -> dict | None` — Lê uma característica GATT ou escreve até 20 bytes com confirmação.
+- `android_bluetooth(address, read=0, *, data=b'', timeout_ms=10000, service='00001101-0000-1000-8000-00805f9b34fb') -> dict | None` — Envia bytes via RFCOMM e opcionalmente lê um bloco de até read bytes.
+- `android_features() -> dict[str, bool] | None` — Retorna uma cópia das capacidades ou None sem uma ponte compatível.
+- `android_gps_fix(timeout_ms=30000) -> dict | None` — Solicita uma nova posição GPS em primeiro plano.
+- `android_last_gps() -> dict | None` — Consulta a última posição GPS conhecida, sem solicitar uma nova fixação.
+- `android_paired_devices() -> dict | None` — Lista dispositivos Bluetooth pareados, incluindo BLE, sem iniciar busca.
+- `android_result(ticket: str) -> dict | None` — Consulta uma operação. O primeiro resultado final consome o ticket.
+- `android_sensor(name: str) -> dict | None` — Inicia ou consulta um sensor sem bloquear. Para após 5 s sem consultas.
+- `android_usb_bulk(device_id, interface, endpoint, read=0, *, data=b'', timeout_ms=5000) -> dict | None` — Transfere um bloco USB bulk pelo índice de interface e endereço de endpoint.
+- `android_usb_devices() -> dict | None` — Lista periféricos USB conectados e a permissão de acesso a cada um.

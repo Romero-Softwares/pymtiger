@@ -1,6 +1,7 @@
 package org.pymtiger.demo;
 
 import android.app.Application;
+import android.content.pm.PackageManager;
 import android.os.Build;
 import android.util.Base64;
 import java.io.*;
@@ -11,12 +12,14 @@ import java.util.zip.*;
 import org.json.*;
 
 public final class TigerApp extends Application {
+    private static AndroidHardware hardware;
     private static native void boot(String root);
     private static native byte[] send(byte[] request);
     private static final ThreadLocal<List<Object>> scope = new ThreadLocal<>();
 
     @Override public void onCreate() {
         super.onCreate();
+        hardware = new AndroidHardware(this);
         System.loadLibrary("tiger");
         try {
             File home = new File(getCodeCacheDir(), "tiger-" +
@@ -33,9 +36,27 @@ public final class TigerApp extends Application {
                 ready.createNewFile();
             }
             boot(home.getAbsolutePath());
+            try (PyObject bridge = PyObject.module("tiger_bridge")) {
+                bridge.put("android_features", features(getPackageManager()).toString());
+            }
         } catch (Exception e) {
             throw new IllegalStateException("Inicialização Python", e);
         }
+    }
+
+    private static JSONObject features(PackageManager pm) throws JSONException {
+        return new JSONObject()
+                .put("bluetooth", pm.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH))
+                .put("ble", pm.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE))
+                .put("usb_host", pm.hasSystemFeature(PackageManager.FEATURE_USB_HOST))
+                .put("gps", pm.hasSystemFeature(PackageManager.FEATURE_LOCATION_GPS))
+                .put("nfc", pm.hasSystemFeature(PackageManager.FEATURE_NFC))
+                .put("accelerometer", pm.hasSystemFeature(PackageManager.FEATURE_SENSOR_ACCELEROMETER))
+                .put("gyroscope", pm.hasSystemFeature(PackageManager.FEATURE_SENSOR_GYROSCOPE))
+                .put("compass", pm.hasSystemFeature(PackageManager.FEATURE_SENSOR_COMPASS))
+                .put("light", pm.hasSystemFeature(PackageManager.FEATURE_SENSOR_LIGHT))
+                .put("proximity", pm.hasSystemFeature(PackageManager.FEATURE_SENSOR_PROXIMITY))
+                .put("barometer", pm.hasSystemFeature(PackageManager.FEATURE_SENSOR_BAROMETER));
     }
 
     private void extract(File root, String name) throws IOException {
@@ -79,7 +100,8 @@ public final class TigerApp extends Application {
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         } finally {
-            scope.set(previous);
+            if (previous == null) scope.remove();
+            else scope.set(previous);
         }
     }
 
@@ -104,6 +126,8 @@ public final class TigerApp extends Application {
     }
 
     private static Object perform(JSONArray data) throws Exception {
+        if (data.getInt(0) == -1 && data.getString(1).equals("hardware"))
+            return hardware.query(data.getString(2), data.getJSONArray(3)).toString();
         Object target = scope.get().get(data.getInt(0));
         String op = data.getString(1), name = data.getString(2);
         JSONArray params = data.getJSONArray(3);
@@ -139,7 +163,7 @@ public final class TigerApp extends Application {
     }
 }
 
-final class PyObject {
+final class PyObject implements AutoCloseable {
     final Object value;
     private final int id;
     PyObject(Object value) {
@@ -162,7 +186,12 @@ final class PyObject {
             array[i] = cls == String[].class ? items.optString(i) : new PyObject(items.opt(i));
         return cls.cast(array);
     }
-    @Override protected void finalize() {
-        if (id != 0) TigerApp.request(id, "release", "");
+    private boolean closed;
+    @Override public synchronized void close() {
+        if (id != 0 && !closed) {
+            TigerApp.request(id, "release", "");
+            closed = true;
+        }
     }
+    @Override protected void finalize() { close(); }
 }

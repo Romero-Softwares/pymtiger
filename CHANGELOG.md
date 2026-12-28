@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## v3.3.0
+
+- A API `pymtiger.mobile.hardware` expõe dez funções para consultar capacidades, sensores, GPS, dispositivos pareados e USB, iniciar operações de GPS, RFCOMM, BLE GATT e USB Bulk e consultar o resultado por ticket.
+- O [Tiger Diagnóstico](exemplos/mobile/android/DIAGNOSTICO.md) permite testar a camada Java no celular. O [guia mobile](docs/roteiro-mobile.md#validação-de-hardware) distingue os resultados do emulador e os testes em aparelho físico.
+- O wheel continua sem dependências externas. Para compilar a ponte Android, use o projeto completo do repositório.
+
 ## v3.2.4
 
 - A API pública carrega módulos sob demanda. A leitura de séries e o acesso a amostras arquivadas receberam melhorias de desempenho.

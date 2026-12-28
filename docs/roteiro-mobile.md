@@ -68,6 +68,73 @@ gradle -p exemplos/mobile/android assembleDebug assembleDebugAndroidTest -Pcampo
 python tools/validar_android.py --serial emulator-5560
 ```
 
+### Estabilidade da ponte JNI
+
+Use as variantes com sufixo `.stability` para manter a ficha de teste e
+as permissões separadas dos aplicativos normais. Execute na raiz do projeto.
+
+```powershell
+gradle -p exemplos/mobile/android -PtigerStability assembleDebug assembleDebugAndroidTest
+gradle -p exemplos/mobile/android -PtigerStability -Pcampo assembleDebug assembleDebugAndroidTest
+python tools/estabilidade_android.py --serial emulator-5560 --cameras 5
+```
+
+O executor instala os dois aplicativos e seus APKs de instrumentação.
+Com `--cameras`, concede a permissão de câmera ao painel de teste e verifica
+abertura, pausa, retomada e fechamento da sessão. A pausa e a retomada
+são chamadas da instrumentação. Sem a opção, pula a câmera. Para comparar
+aparelhos de teste, repita com cada serial mostrado por `adb devices`.
+
+Cada aplicativo executa quatro threads, com 400 ciclos por lote, um lote
+de aquecimento e, por padrão, cinco de medição. Os testes provocam erros Python e Java,
+reutilizam o transporte após os erros e verificam referências expiradas.
+O teste também exige que a tabela Python fique vazia ao fechar a atividade.
+
+Para prolongar a execução no mesmo processo de cada aplicativo, use
+`--batches` com 5 a 500 lotes de medição. Recompile os APKs de instrumentação
+antes de usar a opção. O exemplo abaixo executa 24.800 ciclos no total,
+incluindo os dois lotes de aquecimento.
+
+```powershell
+python tools/estabilidade_android.py --serial emulator-5560 --batches 30 --cameras 5
+```
+
+Os relatórios em `build/estabilidade/` registram fabricante, modelo, API,
+ABI, duração em milissegundos, coletas, heap Java e memória nativa em bytes.
+O executor sinaliza falta de coleta entre lotes e crescimento estritamente
+contínuo acima de 1 MiB acumulado após o aquecimento. A partir de 15 lotes
+de medição, também divide as amostras em cinco intervalos consecutivos
+e aplica a mesma regra às medianas. Assim, pequenas quedas isoladas não
+ocultam uma tendência de alta. Esses alertas são heurísticos.
+A contagem mede objetos na tabela Python da ponte. Referências
+globais da JVM, vazamentos lentos e uso prolongado requerem análise adicional.
+
+O fluxo `.github/workflows/android.yml` usa cache Gradle vazio, compila
+para ARM64 e x86-64 e agenda 15 lotes por aplicativo nas APIs 29 e 34 em x86-64.
+O campo `device` de cada JSON inclui a versão do Android e o tamanho da página
+em bytes (`page_size`). Para exigir uma configuração específica antes da
+instalação, use, por exemplo, em um emulador da API 37 com páginas de 16 KiB:
+
+```sh
+python tools/estabilidade_android.py --serial emulator-5572 --expect-api 37 --expect-page-size 16384 --batches 15 --cameras 3
+```
+
+Na validação local do Android 17 (API 37, x86_64, páginas de 16 KiB),
+o painel e o Tiger Campo passaram com 15 lotes de medição e um de
+aquecimento por aplicativo. Os 12.800 ciclos da ponte terminaram sem
+referências pendentes. O painel completou três ciclos de câmera emulada.
+
+Para reproduzir a rodada, confira se o arquivo `.ini` do AVD aponta para
+`target=android-37.0`. As ferramentas de linha de comando 19.0 geraram
+`target=android-0` neste ambiente. A rodada aprovada usou a imagem
+`google_apis_ps16k`, 4 GiB de RAM, partição de dados de 6 GiB e
+`-gpu swiftshader_indirect -feature -Vulkan`. Antes de iniciar, aguarde
+a estabilização do sistema e confira o foco com `adb -s emulator-5572 shell
+dumpsys window`. Avisos de aplicativos do sistema sem resposta impediram
+o painel de receber foco em uma tentativa anterior.
+
+O resultado em emuladores cobre somente os ambientes executados.
+
 ## Ferramentas de desenvolvimento
 
 Na raiz do projeto, com o ambiente Python ativo, execute apenas módulos
@@ -377,6 +444,10 @@ Passe coordenadas físicas da tela inteira a `touch()`. O início fora da
 
 ## Projeto Android
 
+Para compilar a versão 3.3.0, use o [repositório na tag v3.3.0](https://github.com/Romero-Softwares/pymtiger/tree/v3.3.0).
+O wheel e o pacote de fontes do PyPI dessa versão não incluem os arquivos
+Java e C necessários para construir a ponte.
+
 O [projeto Android](../exemplos/mobile/android) incorpora CPython 3.14.11
 com a ponte JNI da PyMTiger (`bridge.c`, `TigerApp.java` e `tiger_bridge.py`).
 Ela atende às chamadas usadas pelo painel, pelo Campo e por `android_ui`.
@@ -460,8 +531,11 @@ para QR Code, EAN-13, EAN-8, UPC-A, Code 128 e Code 39. O resultado aparece no t
 Use iluminação uniforme e mantenha as barras horizontais ou verticais.
 O QR Model 2 aceita versões 1 a 40, modos numérico, alfanumérico e bytes
 UTF-8, com correção Reed–Solomon e uma segunda tentativa com contraste
-local. Mantenha a câmera paralela ao código. Ainda faltam compensação de perspectiva
-e suporte completo aos caracteres de controle de Code 128.
+local. O leitor compensa a perspectiva de QR Codes inclinados. O teste
+`ScannerCheck` cobre um QR de versão 8 em uma imagem sintética com
+perspectiva. Se a leitura falhar, aproxime a câmera da posição paralela
+ao código e mantenha os quatro cantos visíveis.
+O suporte aos caracteres de controle de Code 128 ainda é parcial.
 EAN-13 com zero inicial é apresentado como UPC-A.
 
 Para testar sem Android, na pasta `exemplos/mobile/android`, execute
@@ -481,3 +555,165 @@ java -cp build/scan org.pymtiger.demo.ScannerCheck
 4. Revogue a permissão nos ajustes e reabra o app. A prévia deve exigir
    nova autorização. O sistema pode encerrar o processo durante a revogação.
 5. Sem câmera, confira se o botão fica indisponível e o painel aceita toques.
+
+## Prioridades de validação e evolução
+
+Antes de ampliar a ponte JNI, priorize estas verificações no Tiger Campo e no painel.
+
+1. Automatizar a compilação do APK e dos testes instrumentados em um ambiente
+   limpo, sem caches locais. Registrar as versões das ferramentas e as ABIs.
+2. Repetir abertura e fechamento da câmera, rotação, suspensão e retomada.
+   Exercitar chamadas concorrentes e exceções dos dois lados da ponte.
+   Verificar se a próxima chamada funciona e se referências expiradas são rejeitadas.
+3. Medir memória nativa, heap Java e referências JNI após o aquecimento e
+   ao fim de cada lote de ciclos. Investigar crescimento persistente após
+   liberar a câmera e deixar o aplicativo ocioso.
+4. Repetir em aparelhos de fabricantes e versões do Android diferentes.
+   Publicar modelo, versão, ABI, número de ciclos, falhas e tempos de leitura.
+   Repetir a comparação ao atualizar o Android ou o CPython.
+
+### Consulta de hardware no Android
+
+O host registra os recursos declarados pelo Android ao iniciar o processo.
+O aplicativo Python pode consultar uma cópia desses dados sem solicitar
+permissões ou manter referências Java.
+
+```python
+from pymtiger.mobile.hardware import android_features
+
+recursos = android_features()
+if recursos is not None and recursos["ble"]:
+    print("O aparelho declara suporte a Bluetooth LE")
+```
+
+Sem a ponte atualizada, a função retorna `None`. No Android, as chaves
+booleanas são `bluetooth`, `ble`, `usb_host`, `gps`, `nfc`, `accelerometer`,
+`gyroscope`, `compass`, `light`, `proximity` e `barometer`. A presença de
+`usb_host` não confirma um periférico conectado. Os demais indicadores
+também não verificam permissões, estado ativo ou disponibilidade de leituras.
+O teste instrumentado PinchCheck compara os valores com o PackageManager.
+
+### Leituras no Android
+
+Use as consultas em callbacks do host Android. Sem a ponte compatível elas
+retornam `None`. Exemplo para um temporizador da interface a cada 250 ms
+
+```python
+from pymtiger.mobile.hardware import android_sensor
+
+def atualizar():
+    amostra = android_sensor("accelerometer")
+    if amostra and amostra["status"] == "ok":
+        x, y, z = amostra["values"]
+        print(x, y, z, amostra["unit"])
+```
+
+A primeira consulta inicia a coleta. Enquanto não houver amostra, o estado
+é `pending`. Evite esperar em loop na interface. A leitura mais recente
+pode se repetir. Compare `timestamp_ns` (tempo monotônico) e consulte
+`accuracy` para obter o nível de precisão informado pelo Android.
+Após cinco segundos sem consultas ao sensor, o host remove o listener.
+
+| Sensor | Valores |
+| --- | --- |
+| `accelerometer` | X, Y, Z em m/s², incluindo gravidade |
+| `gyroscope` | X, Y, Z em rad/s |
+| `compass` | Campo magnético X, Y, Z em µT, sem cálculo de azimute |
+| `light` | Iluminância em lx |
+| `proximity` | Distância em cm, possivelmente binária |
+| `barometer` | Pressão em hPa |
+
+No mesmo módulo, `android_usb_devices()` lista em `devices` os periféricos
+USB com `id`, `vendor_id`, `product_id` e `permission`. A função
+`android_paired_devices()` lista os dispositivos Bluetooth pareados com
+endereço, tipo Android e nome quando disponível. Requer BLUETOOTH_CONNECT
+no Android 12 ou superior e BLUETOOTH nas versões anteriores.
+`android_last_gps()` requer localização precisa e retorna `latitude`,
+`longitude`, `time_ms` (Unix) e, quando disponível, `accuracy_m`.
+Confira a idade da posição em cache antes de usá-la. Sem posição, retorna
+`no_fix`. O app hospedeiro gerencia as permissões. Nenhuma dessas funções
+abre diálogos. Trate também `unavailable`, `permission_denied` e `disabled`.
+
+### Operações assíncronas de hardware
+
+A ponte aceita uma operação por vez no processo. Inicie uma única vez e
+guarde o `ticket` retornado com `pending`. Consulte-o em um temporizador
+da interface, sem bloquear a thread principal.
+
+```python
+from pymtiger.mobile.hardware import android_gps_fix, android_result
+
+pedido = android_gps_fix(timeout_ms=30000)
+
+def consultar():
+    global pedido
+    if pedido and pedido["status"] == "pending":
+        resposta = android_result(pedido["ticket"])
+        if resposta and resposta["status"] != "pending":
+            pedido = resposta
+    return pedido
+```
+
+O GPS aguarda uma posição medida após a chamada e usa os mesmos campos de
+`android_last_gps()`. Requer localização precisa em primeiro plano. O app
+deve declarar e solicitar as permissões de localização aproximada e precisa.
+O manifesto opcional de teste é ativado por `-PtigerStability -PtigerGpsTest`
+no debug da demonstração. O parâmetro de instrumentação `-e gpsTest 1`
+espera permissões concedidas e injeção de `adb emu geo fix -46.63 -23.55`
+durante a leitura.
+
+Outras operações do mesmo módulo usam o mesmo fluxo de consulta.
+
+- `android_bluetooth(endereco, data=b"PING", read=64)` abre RFCOMM seguro
+  com dispositivo pareado, envia os bytes e lê um único bloco de até 64
+  bytes. O padrão é SPP. Para outro serviço, informe `service` como UUID.
+- `android_ble(endereco, servico, caracteristica)` lê uma característica
+  GATT por endereço conhecido e UUIDs completos. Com `data=b"\x01"`,
+  escreve com confirmação, até 20 bytes. As duas APIs Bluetooth usam as
+  permissões descritas acima para dispositivos pareados.
+- `android_usb_bulk(id, 0, 0x81, read=64)` lê de um endpoint IN.
+  `android_usb_bulk(id, 0, 0x02, data=b"PING")` escreve em OUT. Use o índice
+  da interface e o endereço do endpoint indicados pelo periférico. O app
+  precisa obter permissão para esse dispositivo via UsbManager. O limite
+  por bloco é 16 KiB para USB e RFCOMM.
+
+Cada conexão termina após a operação. Em sucesso, use `bytes.fromhex(resposta["hex"])`
+e `resposta["written"]` para os dados recebidos e a contagem enviada.
+O primeiro resultado final consome o ticket. Após 60 segundos sem retirada,
+o resultado expira. Trate `busy`, `unknown`, `timeout`, `io_error`, `partial`,
+`not_paired`, `not_found`, `invalid`, `unsupported` e os estados de permissão e
+disponibilidade anteriores. Uma ponte antiga retorna `None`. O prazo
+`timeout_ms` aceita de 1 a 60000 ms. Se ocorrer erro ou expirar o prazo após
+uma escrita, confirme o estado do periférico antes de repetir a operação.
+
+### Validação de hardware
+
+O usuário relatou sucesso nos testes práticos do Tiger Campo e do
+[Tiger Diagnóstico](../exemplos/mobile/android/DIAGNOSTICO.md). O Diagnóstico
+chama a camada Java diretamente. Para verificar também a API Python, repita
+a operação em um aplicativo que carregue a ponte JNI.
+
+| Recurso | Evidência no emulador Android 14 | Confirmação em aparelho físico |
+|---|---|---|
+| Sensores | Leitura do acelerômetro em m/s² | Sensores individuais não informados |
+| GPS | Posição simulada e tratamento de permissão negada | Fixação real não detalhada |
+| Bluetooth clássico | Detecção e tratamento de permissão negada | Leitura e escrita RFCOMM não detalhadas |
+| BLE | Detecção de suporte | Leitura e escrita GATT não detalhadas |
+| USB OTG | USB Host ausente | Transferências Bulk IN e OUT não detalhadas |
+
+Para registrar uma confirmação por operação, anote o modelo do celular,
+a versão do Android, o app e sua versão, o modelo do periférico, o sentido
+da transferência e o resultado esperado e observado. Omita endereços de
+dispositivos, coordenadas e dados pessoais.
+
+### Próximos passos
+
+Permanecem
+em avaliação conexões persistentes, notificações GATT, drivers seriais,
+NFC, notificações do sistema e serviços em segundo plano.
+
+Também estão em avaliação uma CLI unificada para criar projetos, listar
+dispositivos, executar no Android e gerar APK, AAB e builds para Windows
+e iOS, além de 3D acelerado no Android, expansão do suporte iOS e um
+designer mobile. Ao substituir dependências, comparar desempenho, tamanho
+do aplicativo, confiabilidade e custo de manutenção.

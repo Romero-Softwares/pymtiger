@@ -14,6 +14,12 @@ final class Registro extends SQLiteOpenHelper {
     final String pending = "(itens & " + mask + ") <> " + mask;
     Registro(Context c) { super(c, "campo.db", null, 1); }
 
+    @Override public void close() {
+        super.close();
+        checklist.close();
+        app.close();
+    }
+
     public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE ronda(id INTEGER PRIMARY KEY, instante INTEGER, ativo TEXT,"
                 + " nota TEXT, itens INTEGER, pico REAL)");
