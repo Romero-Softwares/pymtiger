@@ -7,10 +7,71 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from exemplos.dados.exemplo_analytics import amostras, painel
-from pymtiger import Sample, SampleArchive, read_samples
+from pymtiger import LivePlot, Sample, SampleArchive, read_samples, write_samples
 
 
 class ArchiveTests(unittest.TestCase):
+    def test_value_blocks_match_stream_across_ring_and_gaps(self):
+        with SampleArchive(":memory:") as archive:
+            archive.append(Sample(i, i if i % 11 else None, "A") for i in range(902))
+            expected = LivePlot("A", "V", 0, 1000, capacity=256)
+            expected.extend(archive.read_values("A", start=1, end=900))
+            for size in (1, 64, 129, 4096):
+                plot = LivePlot("A", "V", 0, 1000, capacity=256)
+                for block in archive.read_value_blocks("A", start=1, end=900, block_size=size):
+                    self.assertTrue(0 < len(block) <= size)
+                    self.assertEqual(block.typecode, "d")
+                    plot.extend(block)
+                self.assertEqual(plot.count, 899)
+                for width in (1, 17, 256):
+                    self.assertEqual(list(plot.envelope(width, preserve_runs=True)),
+                                     list(expected.envelope(width, preserve_runs=True)))
+            for size in (0, -1, True, 1.5):
+                with self.assertRaises(ValueError):
+                    next(archive.read_value_blocks("A", block_size=size))
+            self.assertEqual(list(archive.read_value_blocks("B")), [])
+            blocks = archive.read_value_blocks("A", block_size=64)
+            next(blocks)
+            blocks.close()
+            self.assertFalse(archive._readers)
+
+    def test_regional_csv_to_archive_and_plot(self):
+        source = "Nível; A"
+        samples = [Sample(1.5, -2.25, source), Sample(2, None, source, "bad"),
+                   Sample(3, 0, source, "uncertain"), Sample(4, 9, source, "bad")]
+        csv = StringIO()
+        write_samples(csv, [*reversed(samples), Sample(2, 8, "B"), samples[0]],
+                      delimiter=";", decimal=",")
+        with SampleArchive(":memory:") as archive:
+            rows = read_samples(StringIO("\ufeff" + csv.getvalue()), delimiter=";", decimal=",")
+            self.assertEqual(archive.append(rows), 5)
+            self.assertEqual(list(archive.read(source)), samples)
+            self.assertEqual(list(archive.read_values(source, start=1.5, end=4)),
+                             [-2.25, None, 0])
+            plot = LivePlot(source, "m", -10, 10, capacity=4)
+            plot.extend(archive.read_values(source))
+            self.assertEqual(list(plot.envelope(4)), [(0, -2.25), None, (2, 0), (3, 9)])
+
+    def test_invalid_regional_csv_rolls_back_partial_import(self):
+        csv = StringIO("timestamp;value;source;quality\n1;2,5;A;good\n2;3.5;A;good\n")
+        with SampleArchive(":memory:") as archive:
+            archive.append([Sample(0, 1, "A")])
+            with self.assertRaisesRegex(ValueError, "linha 3"):
+                archive.append(read_samples(csv, delimiter=";", decimal=","))
+            self.assertEqual(list(archive.read_values("A")), [1])
+
+    def test_value_reader_bounds_and_cleanup(self):
+        with SampleArchive(":memory:") as archive:
+            archive.append([Sample(i, i, "A") for i in range(3)])
+            for start, end in [(2, 1), (float("nan"), None), (0, float("inf"))]:
+                with self.assertRaises(ValueError):
+                    list(archive.read_values("A", start=start, end=end))
+            self.assertEqual(list(archive.read_values("B")), [])
+            values = archive.read_values("A", start=1)
+            self.assertEqual(next(values), 1)
+            values.close()
+            self.assertFalse(archive._readers)
+
     def test_read_only_rejects_writes_and_never_creates_a_database(self):
         import sqlite3
 

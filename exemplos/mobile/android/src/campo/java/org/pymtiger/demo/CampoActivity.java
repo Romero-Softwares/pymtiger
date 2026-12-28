@@ -12,7 +12,6 @@ import android.view.*;
 import android.widget.*;
 import java.io.IOException;
 import java.util.Locale;
-import com.chaquo.python.PyObject;
 
 public class CampoActivity extends Activity implements SensorEventListener {
     public static final int BG=0xff091722, CARD=0xff132b3b, GREEN=0xff60e5be,

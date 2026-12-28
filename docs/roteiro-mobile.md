@@ -1,5 +1,59 @@
 # PyMTiger Mobile
 
+## Android com SDK
+
+O wheel e o pacote de fontes da biblioteca não incluem o JDK, Gradle,
+fontes Java, código C ou binários da ponte. Para compilar, use o JDK 21,
+Gradle 8.7, SDK e NDK instalados no computador. O APK continua contendo
+CPython e a ponte compilada do projeto Android.
+
+Para usar a biblioteca instalada em outro projeto, abra o PowerShell na
+raiz do repositório completo e configure a sessão com
+`$env:PYMTIGER_ANDROID_HOST = (Resolve-Path exemplos/mobile/android).Path`.
+Na pasta do aplicativo, execute `python -m pymtiger build apk --app leitura`
+se o arquivo de entrada for `leitura.py`. Use uma cópia confiável do projeto
+Android da mesma revisão da biblioteca. O Gradle executa nessa pasta e
+grava a saída em `build/app` dentro dela. Sem a variável, o comando procura
+`exemplos/mobile/android` na pasta atual.
+
+Para gerar o APK, use `python -m pymtiger build apk --app exemplos.mobile.leitura`
+com o SDK, NDK e Gradle configurados. O Gradle empacota `tiger_bridge.py`
+como fonte Python. A função `connect` recebe o transporte e cria uma sessão
+para despachar chamadas e gerenciar referências sem importar `_tiger`.
+O transporte do APK continua em C/JNI e Java. O SDK não inicia arquivos
+Python diretamente.
+
+## Aplicativo portátil opcional em Python puro
+
+Na raiz do projeto, gere e execute o exemplo com Python 3.10 ou superior.
+
+```sh
+python -m pymtiger build pyz --app exemplos.mobile.leitura
+python build/portable/exemplos.mobile.leitura.pyz
+```
+
+O arquivo inclui a PyMTiger, seus ícones e o módulo indicado. Pode ser copiado
+sozinho. Abra no navegador do mesmo dispositivo o endereço exibido no terminal.
+O servidor escuta apenas em 127.0.0.1, usa uma porta livre e gera um endereço
+privado a cada execução. Mantenha o processo ativo e encerre com Ctrl+C.
+O exemplo guarda a lista na sessão. Para persistência, defina
+`create_app(data_dir)` em vez de `app` e grave os dados nesse diretório.
+Use `--data pasta` ao executar o arquivo para escolher o destino.
+
+Para criar outro aplicativo, use um módulo único com `app` ou
+`create_app(data_dir)` que devolva um App com suporte a WSGI. Coloque chamadas
+de execução direta sob `if __name__ == "__main__":`. Módulos auxiliares,
+arquivos do usuário e pacotes externos não são coletados. O código-fonte
+fica legível dentro do arquivo. Mantenha credenciais fora dele.
+
+No Android, este modo experimental exige um ambiente Python com biblioteca
+padrão compatível, suporte a sockets locais e navegador. Funciona sem internet
+para apps locais. O PYZ não instala um APK nem fornece acesso à ponte nativa
+de câmera e sensores. A [documentação do CPython](https://docs.python.org/3/using/android.html)
+explica por que um app Android autônomo precisa incorporar o interpretador.
+
+## Projeto Android nativo
+
 Crie interfaces sensíveis ao toque em Python e gere APK e AAB com o projeto Android. Para experimentar um aplicativo de coleta de dados com SQLite e exportação CSV, veja o [Tiger Campo](../exemplos/mobile/android/CAMPO.md).
 
 ## Validação Android
@@ -323,16 +377,24 @@ Passe coordenadas físicas da tela inteira a `touch()`. O início fora da
 
 ## Projeto Android
 
-O [projeto Android](../exemplos/mobile/android) incorpora Python 3.13 com
-[Chaquopy 16.1.0](https://chaquo.com/chaquopy/doc/current/versions.html).
+O [projeto Android](../exemplos/mobile/android) incorpora CPython 3.14.11
+com a ponte JNI da PyMTiger (`bridge.c`, `TigerApp.java` e `tiger_bridge.py`).
+Ela atende às chamadas usadas pelo painel, pelo Campo e por `android_ui`.
+Os objetos Java recebidos pelo Python são válidos apenas durante a chamada.
 A Activity entrega os eventos ao MobileScreen em pixels locais da View.
 O painel desenha retângulos, textos e círculos no Canvas. O exemplo usa
 a área de conteúdo que o Android reserva dentro das barras do sistema.
 O APK inclui x86_64 e arm64-v8a, sem permissão de internet.
 
-Para reproduzir, use JDK 21, Gradle 8.7 no PATH e ANDROID_HOME com SDK 34.
-O projeto usa Android Gradle Plugin 8.5.2 e API mínima 24. O primeiro build
-precisa baixar dependências. Na raiz, com um único destino no ADB, execute
+Para reproduzir, use JDK 21, Gradle 8.7 no PATH, Python 3.10+ no computador
+e ANDROID_HOME com SDK 34 e NDK 28.2.13676358. O projeto usa Android Gradle
+Plugin 8.5.2 e API mínima 24. Se necessário, use `-PtigerPython=python3`.
+Na primeira compilação, `runtime.py` baixa os arquivos oficiais do CPython
+para as arquiteturas selecionadas e verifica SHA-256 antes de usá-los.
+Para compilar offline, mantenha o cache do Gradle e os arquivos
+`python-3.14.11-{aarch64,x86_64}-linux-android.tar.gz` em `build/tiger` na
+raiz do repositório e passe `--offline`. O APK funciona sem rede.
+Na raiz, com um único destino no ADB, execute
 
 ```powershell
 gradle -p exemplos/mobile/android assembleDebug
@@ -391,9 +453,23 @@ A Activity libera a sessão ao perder o primeiro plano e verifica novamente
 a permissão antes de abrir o dispositivo.
 
 No painel Android, toque em **Abrir câmera** e centralize um código inteiro,
-com margem livre. O ZXing processa localmente QR Code, EAN-13, EAN-8,
-UPC-A, Code 128 e Code 39. O resultado aparece no topo. Toque em
+com margem livre. O leitor próprio usa o plano de luminância da câmera
+para QR Code, EAN-13, EAN-8, UPC-A, Code 128 e Code 39. O resultado aparece no topo. Toque em
 **Ler outro** para retomar. O leitor não abre links automaticamente.
+
+Use iluminação uniforme e mantenha as barras horizontais ou verticais.
+O QR Model 2 aceita versões 1 a 40, modos numérico, alfanumérico e bytes
+UTF-8, com correção Reed–Solomon e uma segunda tentativa com contraste
+local. Mantenha a câmera paralela ao código. Ainda faltam compensação de perspectiva
+e suporte completo aos caracteres de controle de Code 128.
+EAN-13 com zero inicial é apresentado como UPC-A.
+
+Para testar sem Android, na pasta `exemplos/mobile/android`, execute
+
+```powershell
+javac -d build/scan src/main/java/org/pymtiger/demo/CodeScanner.java src/main/java/org/pymtiger/demo/TigerQR.java src/androidTest/java/org/pymtiger/demo/ScannerCheck.java
+java -cp build/scan org.pymtiger.demo.ScannerCheck
+```
 
 ### Permissões da câmera
 

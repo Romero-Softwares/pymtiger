@@ -16,8 +16,6 @@ import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.*;
-import com.chaquo.python.PyObject;
-import com.chaquo.python.Python;
 import java.util.HashMap;
 import java.util.Arrays;
 
@@ -36,11 +34,10 @@ public final class AppActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         setTheme(android.R.style.Theme_Material_Light_NoActionBar);
         super.onCreate(state);
-        Python python = Python.getInstance();
-        bridge = python.getModule("pymtiger.mobile.android_ui");
+        bridge = PyObject.module("pymtiger.mobile.android_ui");
         session = (PyObject)getLastNonConfigurationInstance();
         if (session == null) {
-            PyObject module = python.getModule(BuildConfig.APP_MODULE);
+            PyObject module = PyObject.module(BuildConfig.APP_MODULE);
             session = bridge.callAttr("start", module, getFilesDir().getAbsolutePath());
         }
         drawPage();
@@ -92,7 +89,7 @@ public final class AppActivity extends Activity {
         try {
             bridge.callAttr("render", session, this);
             rendered = true;
-        } catch (com.chaquo.python.PyException error) {
+        } catch (IllegalStateException error) {
             body = main;
             body.removeAllViews();
             TextView message = new TextView(this);

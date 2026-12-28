@@ -9,6 +9,44 @@ from pymtiger.desktop import Desktop
 
 
 class DesktopTest(unittest.TestCase):
+    def test_keyboard_after_action_removal(self):
+        board = Dashboard("Teclado")
+        calls = []
+        for label in ("A", "B", "C"):
+            board.button(label, lambda name=label: calls.append(name))
+        view = Desktop(board)
+        for key, label in (("End", "C"), ("Right", "A"), ("Left", "C"),
+                           ("Home", "A"), ("Right", "B")):
+            view.key(key)
+            self.assertEqual(view.focus, label)
+        del board.actions["B"]
+        view.key("Return")
+        self.assertIsNone(view.focus)
+        self.assertEqual(calls, [])
+        view.key("Tab", True)
+        view.key("KP_Enter")
+        self.assertEqual(calls, ["C"])
+
+    def test_interrupted_click_at_fractional_scale(self):
+        board = Dashboard("Escala")
+        calls = []
+        board.button("A", lambda: calls.append("A"))
+        board.button("B", lambda: calls.append("B"))
+        view = Desktop(board)
+        x, y, w = view.buttons["A"]
+        for scale in (0.75, 1.25, 1.75):
+            size = (view.width * scale, view.height * scale + 80)
+            point = ((x + w / 2) * scale, (y + 19) * scale + 40)
+            view.pointer(*point, size, True)
+            view.key("Right")
+            view.pointer(*point, size, False)
+            self.assertEqual(view.focus, "B")
+            view.pointer(*point, size, True)
+            view.pointer(0, 0, (0, 0), False)
+            view.pointer(*point, size, False)
+            self.assertEqual(view.focus, "A")
+        self.assertEqual(calls, [])
+
     def test_navigation(self):
         view = Desktop(criar_painel())
         view.key("Tab", True)

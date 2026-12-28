@@ -9,6 +9,25 @@ import subprocess
 from zipfile import BadZipFile, ZipFile
 
 
+def _check_apk_abi(archive, abi):
+    # ELF64 little-endian, e_machine conforme a tabela da System V ABI.
+    machine = {"arm64-v8a": 183, "x86_64": 62}[abi]
+    found = False
+    for entry in archive.infolist():
+        name = entry.filename
+        if not name.startswith("lib/") or not name.endswith(".so"):
+            continue
+        with archive.open(entry) as stream:
+            header = stream.read(64)
+        if (not name.startswith(f"lib/{abi}/") or name.count("/") != 2
+                or len(header) != 64 or not header.startswith(b"\x7fELF\x02\x01")
+                or int.from_bytes(header[18:20], "little") != machine):
+            raise RuntimeError(f"Arquitetura inesperada em {name}. Esperado {abi}.")
+        found = True
+    if not found:
+        raise RuntimeError(f"Arquitetura {abi} sem bibliotecas nativas no APK.")
+
+
 def _profile(path):
     path = Path(path)
     data = json.loads(path.read_text(encoding="utf-8-sig"))
@@ -59,6 +78,11 @@ def _branding(project, directory, profile):
             "-PtigerVersion=" + profile.get("version_name", "1.0")]
 
 
+def android_project():
+    host = os.getenv("PYMTIGER_ANDROID_HOST")
+    return Path(host).expanduser().resolve() if host else Path("exemplos/mobile/android")
+
+
 def build_android(kind, release=False, offline=False, *, campo=False, abi=None, app=None,
                   config=None, signing_build=False):
     profile = None
@@ -77,10 +101,13 @@ def build_android(kind, release=False, offline=False, *, campo=False, abi=None, 
         raise RuntimeError("Use --abi somente com APK e escolha arm64-v8a ou x86_64.")
     if kind not in ("apk", "aab"):
         raise ValueError("Formato Android inválido")
-    project = Path("exemplos/mobile/android")
+    project = android_project()
     if not (project / "build.gradle").is_file():
-        raise RuntimeError("Execute na raiz dos fontes com exemplos/mobile/android.")
+        raise RuntimeError("Defina PYMTIGER_ANDROID_HOST para a pasta exemplos/mobile/android "
+                           "do repositório completo da PyMTiger.")
     env = os.environ.copy()
+    env["PYMTIGER_LIBRARY_DIR"] = str(Path(__file__).resolve().parents[1])
+    env["PYMTIGER_APP_DIR"] = str(Path.cwd().resolve())
     sdk = env.get("ANDROID_HOME") or env.get("ANDROID_SDK_ROOT")
     if not sdk or not (Path(sdk) / "platforms/android-34/android.jar").is_file():
         raise RuntimeError("Configure ANDROID_HOME com a plataforma Android 34.")
@@ -146,10 +173,7 @@ def build_android(kind, release=False, offline=False, *, campo=False, abi=None, 
     try:
         with ZipFile(artifact) as archive:
             if abi:
-                native = {name.split("/")[1] for name in archive.namelist()
-                          if name.startswith("lib/") and name.endswith(".so")}
-                if native != {abi}:
-                    raise RuntimeError(f"Arquitetura inesperada no APK. Esperado {abi}.")
+                _check_apk_abi(archive, abi)
             if manifest not in archive.namelist() or archive.testzip():
                 raise RuntimeError(f"Pacote incompleto em {artifact}")
             if release and kind == "aab" and not any(

@@ -1,4 +1,4 @@
-# API 3.2.3
+# API 3.2.4
 
 Para converter tabelas CSV de `LivePlot` e cenas do Studio 3D para a
 versão 2 dos esquemas e voltar aos formatos 1.x, consulte o
@@ -901,9 +901,9 @@ True
 - `VIOLET`
 - `gradient(start, end, steps)`
 - `poll_modbus(connect, source, address, *, interval=1.0, scale=1.0, inputs=False)` — Fábrica de conexão por sessão para DataStream.acquire.
-- `read_samples(stream)` — Lê CSV sob demanda, preservando a ordem e as perdas de leitura.
+- `read_samples(stream, *, delimiter=',', decimal='.')` — Lê CSV sob demanda, com BOM opcional e sem separadores de milhar.
 - `serial_ports()` — Lista portas candidatas sem abrir os dispositivos.
-- `write_samples(stream, samples)` — Grava um iterável de Sample em um fluxo de texto CSV aberto.
+- `write_samples(stream, samples, *, delimiter=',', decimal='.')` — Grava Sample em CSV. Para planilhas brasileiras use delimiter=";" e decimal=",".
 
 ## pymtiger.ui
 

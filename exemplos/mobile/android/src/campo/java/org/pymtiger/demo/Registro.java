@@ -6,11 +6,9 @@ import android.database.sqlite.*;
 import java.io.*;
 import java.text.SimpleDateFormat;
 import java.util.*;
-import com.chaquo.python.PyObject;
-import com.chaquo.python.Python;
 
 final class Registro extends SQLiteOpenHelper {
-    final PyObject app = Python.getInstance().getModule("campo");
+    final PyObject app = PyObject.module("campo");
     final PyObject checklist = app.get("checklist");
     final int mask = checklist.get("mask").toInt();
     final String pending = "(itens & " + mask + ") <> " + mask;

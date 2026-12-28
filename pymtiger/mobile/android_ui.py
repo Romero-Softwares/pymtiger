@@ -129,7 +129,9 @@ def _visual(view, item, label):
         pic = item.picture
         size = min(1, 1024 / max(pic.width, pic.height))
         w, h = max(1, round(pic.width * size)), max(1, round(pic.height * size))
-        pixels = b"".join(b"".join(row) for row in pic._rows(w, h, pic.width, pic.height))
+        pixels = pic._data
+        if (w, h) != (pic.width, pic.height):
+            pixels = b"".join(b"".join(row) for row in pic._rows(w, h, pic.width, pic.height))
         return view.picture(label, w, h, pixels, pic.fit)
     policy = "script-src 'none'"
     if script:

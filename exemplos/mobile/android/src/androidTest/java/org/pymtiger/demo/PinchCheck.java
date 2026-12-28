@@ -10,9 +10,6 @@ import android.os.SystemClock;
 import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.View;
-import com.google.zxing.*;
-import com.google.zxing.common.BitMatrix;
-import java.nio.ByteBuffer;
 
 /** Exercita a ponte Android/Python sem incluir eventos sintéticos no app. */
 public class PinchCheck extends Instrumentation {
@@ -78,42 +75,10 @@ public class PinchCheck extends Instrumentation {
         task.get();
     }
 
-    private void checkCodes() throws Exception {
-        CodeScanner scanner = new CodeScanner();
-        int width = 640, height = 360, stride = width + 16;
-        byte[] data = new byte[stride * height];
-        if (scanner.scan(ByteBuffer.wrap(data), width, height, stride) != null)
-            throw new AssertionError("Falso positivo");
-        for (BarcodeFormat format : new BarcodeFormat[]{BarcodeFormat.QR_CODE,
-                BarcodeFormat.EAN_13, BarcodeFormat.CODE_128, BarcodeFormat.CODE_39,
-                BarcodeFormat.EAN_8, BarcodeFormat.UPC_A}) {
-            String value;
-            switch (format) {
-                case EAN_13: value = "7891234567895"; break;
-                case EAN_8: value = "96385074"; break;
-                case UPC_A: value = "036000291452"; break;
-                default: value = "TIGER-320";
-            }
-            for (boolean rotate : new boolean[]{false, true}) {
-                BitMatrix matrix = new MultiFormatWriter().encode(value, format,
-                        rotate ? height : width, rotate ? width : height);
-                for (int y = 0; y < height; y++) {
-                    for (int x = 0; x < width; x++) {
-                        boolean black = rotate ? matrix.get(y, width - 1 - x) : matrix.get(x, y);
-                        data[y * stride + x] = (byte) (black ? 16 : 235);
-                    }
-                }
-                Result code = scanner.scan(ByteBuffer.wrap(data), width, height, stride);
-                if (code == null || !value.equals(code.getText()) || format != code.getBarcodeFormat())
-                    throw new AssertionError(format + " rotação=" + rotate + " resultado=" + code);
-            }
-        }
-    }
-
     @Override public void onStart() {
         Bundle result = new Bundle();
         try {
-            checkCodes();
+            ScannerCheck.main(new String[0]);
             startActivitySync(new Intent(getTargetContext(), MainActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
             MainActivity first = awaitLayout(null);

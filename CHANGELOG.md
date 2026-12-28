@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## v3.2.4
+
+- A API pública carrega módulos sob demanda. A leitura de séries e o acesso a amostras arquivadas receberam melhorias de desempenho.
+- A nova ponte entre Python e Android separa o ambiente de compilação da biblioteca. Consulte o [guia mobile](https://github.com/Romero-Softwares/pymtiger/blob/v3.2.4/docs/roteiro-mobile.md).
+- O exemplo Tiger Campo combina sensores e leitura de QR Code e códigos de barras. O leitor próprio processa imagens fora da captura da câmera e corrige a perspectiva de QR Codes inclinados.
+
 ## v3.2.3
 
 - Acesse a [documentação oficial](https://merotec.online/pymtiger/) pelo GitHub ou pelo PyPI para pesquisar módulos, consultar parâmetros e explorar exemplos de aplicativos.

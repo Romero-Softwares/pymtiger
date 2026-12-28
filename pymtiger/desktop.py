@@ -39,6 +39,8 @@ class Desktop:
         self.height = y + 54 if self.buttons else base.height
         if self.focus not in self.buttons:
             self.focus = None
+        if self.pressed not in self.buttons:
+            self.pressed = None
         frame = Drawing(self.width, self.height)
         frame.rect(0, 0, self.width, self.height, theme.background)
         frame.group(0, 0, base)
@@ -75,11 +77,17 @@ class Desktop:
         return (width - w) / 2, (height - h) / 2, w, h
 
     def pointer(self, x, y, size, down):
+        if min(size) <= 0:
+            if self.pressed is not None:
+                self.pressed = None
+                self.refresh()
+            return
         left, top, width, height = self.viewport(*size)
         x = (x - left) * self.width / width
         y = (y - top) * self.height / height
         hit = next((name for name, (bx, by, w) in self.buttons.items()
-                    if bx <= x < bx + w and by <= y < by + 38), None)
+                    if bx <= x < bx + w and by <= y < by + 38
+                    and name in self.board.actions), None)
         if down:
             self.focus = self.pressed = hit
         else:
@@ -89,15 +97,19 @@ class Desktop:
         self.refresh()
 
     def key(self, name, shift=False):
-        labels = list(self.buttons)
-        if name == "Tab" and labels:
-            if self.focus is None:
-                self.focus = labels[-1 if shift else 0]
-            else:
-                index = labels.index(self.focus) + (-1 if shift else 1)
-                self.focus = labels[index % len(labels)]
-        elif name in ("Return", "space", "KP_Enter") and self.focus is not None:
-            self.board.actions[self.focus]()
-        else:
+        if name not in ("Tab", "Left", "Right", "Home", "End", "Return", "space", "KP_Enter"):
             return
+        labels = list(self.board.actions)
+        if name in ("Tab", "Left", "Right", "Home", "End") and labels:
+            backward = name == "Left" or (name == "Tab" and shift)
+            if name in ("Home", "End"):
+                self.focus = labels[-1 if name == "End" else 0]
+            elif self.focus not in labels:
+                self.focus = labels[-1 if backward else 0]
+            else:
+                index = labels.index(self.focus) + (-1 if backward else 1)
+                self.focus = labels[index % len(labels)]
+        elif name in ("Return", "space", "KP_Enter") and self.focus in self.board.actions:
+            self.board.actions[self.focus]()
+        self.pressed = None
         self.refresh()

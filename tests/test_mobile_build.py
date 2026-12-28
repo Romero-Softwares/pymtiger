@@ -32,6 +32,26 @@ class AndroidBuildTests(unittest.TestCase):
         self.addCleanup(runner.stop)
         self.run_gradle.return_value.returncode = 0
 
+    def test_external_host(self):
+        from pymtiger.mobile.dev import doctor
+        host = self.root / "host separado"
+        os.environ["PYMTIGER_ANDROID_HOST"] = str(host)
+        with self.assertRaisesRegex(RuntimeError, "PYMTIGER_ANDROID_HOST"):
+            build_android("apk")
+        host.mkdir()
+        (host / "build.gradle").touch()
+        self.assertTrue(doctor("android")["build.gradle"])
+        path = host / "build/app/outputs/apk/debug/PyMTigerMobile-debug.apk"
+        path.parent.mkdir(parents=True)
+        with ZipFile(path, "w") as package:
+            package.writestr("AndroidManifest.xml", "demo")
+        Path("demo.py").touch()
+        self.assertEqual(build_android("apk", app="demo"), path)
+        args = self.run_gradle.call_args.kwargs
+        self.assertEqual(args["cwd"], host)
+        self.assertEqual(args["env"]["PYMTIGER_APP_DIR"], str(self.root))
+        self.assertTrue((Path(args["env"]["PYMTIGER_LIBRARY_DIR"]) / "mobile/build.py").is_file())
+
     def test_debug(self):
         path = self.project / "build/outputs/apk/debug/PyMTigerMobile-debug.apk"
         path.parent.mkdir(parents=True)
@@ -72,7 +92,8 @@ class AndroidBuildTests(unittest.TestCase):
         path.parent.mkdir(parents=True)
         with ZipFile(path, "w") as package:
             package.writestr("AndroidManifest.xml", "campo")
-            package.writestr("lib/arm64-v8a/python.so", "mock")
+            package.writestr("lib/arm64-v8a/python.so",
+                             b"\x7fELF\x02\x01\x01".ljust(18, b"\0") + b"\xb7\0" + bytes(44))
         self.assertEqual(build_android("apk", campo=True, abi="arm64-v8a"), path)
         command = self.run_gradle.call_args.args[0]
         self.assertIn("-Pcampo", command)
@@ -81,6 +102,18 @@ class AndroidBuildTests(unittest.TestCase):
             package.writestr("lib/x86_64/python.so", "mock")
         with self.assertRaisesRegex(RuntimeError, "Arquitetura"):
             build_android("apk", campo=True, abi="arm64-v8a")
+
+    def test_mislabeled_or_truncated_library(self):
+        path = self.project / "build/campo/arm64-v8a/outputs/apk/debug/PyMTigerMobile-debug.apk"
+        path.parent.mkdir(parents=True)
+        x86 = b"\x7fELF\x02\x01\x01".ljust(18, b"\0") + b"\x3e\0" + bytes(44)
+        for header in (x86, x86[:18] + b"\xb7\0", b""):
+            with self.subTest(header=header):
+                with ZipFile(path, "w") as package:
+                    package.writestr("AndroidManifest.xml", "campo")
+                    package.writestr("lib/arm64-v8a/python.so", header)
+                with self.assertRaisesRegex(RuntimeError, "python.so"):
+                    build_android("apk", campo=True, abi="arm64-v8a")
 
     def test_invalid_abi(self):
         for kind, abi in (("apk", "../"), ("aab", "arm64-v8a")):

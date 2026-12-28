@@ -44,7 +44,8 @@ def main():
         if action == "preview":
             dev.add_argument("--port", type=int, default=8000)
     build = commands.add_parser("build", help="Empacotar aplicativo Android ou iOS")
-    build.add_argument("format", choices=("apk", "aab", "ipa"))
+    build.add_argument("format", choices=("pyz", "apk", "aab", "ipa"),
+                       help="pyz para Python e navegador local, apk/aab para Android ou ipa para iOS")
     build.add_argument("--project", type=Path, help="Projeto .xcodeproj ou .xcworkspace")
     build.add_argument("--scheme", help="Esquema compartilhado do Xcode")
     build.add_argument("--export-options", type=Path, help="ExportOptions.plist para IPA local")
@@ -86,6 +87,12 @@ def main():
     if args.action == "build":
         try:
             ios = (args.project, args.scheme, args.export_options)
+            if args.format == "pyz":
+                if not args.app or any((*ios, args.release, args.abi)):
+                    parser.error("PYZ exige --app MODULO e aceita apenas --offline como opção adicional")
+                from .mobile.portable import build_pyz
+                print(build_pyz(args.app))
+                return
             if args.format == "ipa":
                 if not all(ios):
                     parser.error("IPA exige --project, --scheme e --export-options")

@@ -41,22 +41,50 @@ class AnalyzedTelemetry(Telemetry):
 _FIELDS = ("timestamp", "value", "source", "quality")
 
 
-def write_samples(stream, samples):
-    """Grava um iterável de Sample em um fluxo de texto CSV aberto."""
-    writer = csv.writer(stream)
+def _validate_format(delimiter, decimal):
+    if decimal not in (".", ","):
+        raise ValueError("Use ponto ou vírgula como separador decimal")
+    if (not isinstance(delimiter, str) or len(delimiter) != 1
+            or delimiter in ('"', "\r", "\n", "\0", decimal)):
+        raise ValueError("Delimitador CSV inválido ou igual ao separador decimal")
+
+
+def write_samples(stream, samples, *, delimiter=",", decimal="."):
+    """Grava Sample em CSV. Para planilhas brasileiras use delimiter=";" e decimal=","."""
+    _validate_format(delimiter, decimal)
+    writer = csv.writer(stream, delimiter=delimiter)
     writer.writerow(_FIELDS)
     for sample in samples:
-        writer.writerow((sample.timestamp, sample.value, sample.source, sample.quality))
+        timestamp = str(sample.timestamp).replace(".", decimal)
+        value = "" if sample.value is None else str(sample.value).replace(".", decimal)
+        writer.writerow((timestamp, value, sample.source, sample.quality))
 
 
-def read_samples(stream):
-    """Lê CSV sob demanda, preservando a ordem e as perdas de leitura."""
-    reader = csv.reader(stream, strict=True)
+def read_samples(stream, *, delimiter=",", decimal="."):
+    """Lê CSV sob demanda, com BOM opcional e sem separadores de milhar."""
+    _validate_format(delimiter, decimal)
+
+    def lines():
+        for index, line in enumerate(stream):
+            yield line.removeprefix("\ufeff") if index == 0 else line
+
+    def number(text, field):
+        try:
+            if decimal == "," and "." in text:
+                raise ValueError
+            return float(text.replace(decimal, "."))
+        except ValueError as exc:
+            raise ValueError(f"Número inválido em {field}") from exc
+
+    reader = csv.reader(lines(), delimiter=delimiter, strict=True)
     try:
         if next(reader, None) != list(_FIELDS):
-            raise ValueError("Cabeçalho esperado: " + ",".join(_FIELDS))
+            raise ValueError("Cabeçalho esperado: " + delimiter.join(_FIELDS))
         for row in reader:
+            if len(row) != len(_FIELDS):
+                raise ValueError(f"Esperadas 4 colunas, recebidas {len(row)}")
             timestamp, value, source, quality = row
-            yield Sample(float(timestamp), float(value) if value else None, source, quality)
+            yield Sample(number(timestamp, "timestamp"), number(value, "value") if value else None,
+                         source, quality)
     except (ValueError, csv.Error) as exc:
         raise ValueError(f"CSV inválido na linha {reader.line_num}: {exc}") from exc

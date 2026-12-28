@@ -54,6 +54,24 @@ class StreamTests(unittest.TestCase):
         self.assertIn("n = 120", board.svg())
         ElementTree.fromstring(painel([]).svg())
 
+    def test_csv_localized(self):
+        samples = [Sample(1.25, -0.125, 'Área; "A"\n1.2'), Sample(2, None, "B", "bad")]
+        stream = StringIO(newline="")
+        write_samples(stream, iter(samples), delimiter=";", decimal=",")
+        self.assertIn("1,25;-0,125;", stream.getvalue())
+        data = StringIO("\ufeff" + stream.getvalue(), newline="")
+        self.assertEqual(list(read_samples(data, delimiter=";", decimal=",")), samples)
+
+    def test_csv_format_errors(self):
+        stream = StringIO()
+        for delimiter in (",", "", ";;", '"', "\n"):
+            with self.assertRaises(ValueError):
+                write_samples(stream, [], delimiter=delimiter, decimal=",")
+        self.assertEqual(stream.getvalue(), "")
+        data = StringIO('\ufeff"timestamp";value;source;quality\n1;1.234,5;x;good')
+        with self.assertRaisesRegex(ValueError, "linha 2.*value"):
+            next(read_samples(data, delimiter=";", decimal=","))
+
     def test_csv_errors(self):
         with self.assertRaisesRegex(ValueError, "linha 1"):
             list(read_samples(StringIO("value\n")))

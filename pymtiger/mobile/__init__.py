@@ -81,11 +81,13 @@ class MobileScreen(Screen):
         if phase in ("up", "cancel"):
             del points[pointer]
         else:
+            position = (x, y)
             if phase == "move" and len(points) == 2:
-                other = next(pos for key, pos in points.items() if key != pointer)
+                first, second = points
+                other = points[second if first == pointer else first]
                 before = dist(points[pointer], other)
-                after = dist((x, y), other)
+                after = dist(position, other)
                 if before and after:
                     scale = after / before
-            points[pointer] = (x, y)
+            points[pointer] = position
         return TouchEvent(phase, pointer, x, y, len(points), scale, inside)

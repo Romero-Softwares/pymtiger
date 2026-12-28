@@ -2,6 +2,38 @@
 
 [Todos os guias](index.md) · Execute os exemplos na raiz do repositório.
 
+## Do CSV brasileiro ao gráfico
+
+O exemplo usa o cabeçalho `timestamp;value;source;quality` e horários Unix
+em segundos. Uma linha inválida reverte a importação do lote inteiro.
+
+```python
+from io import StringIO
+from pymtiger import LivePlot, SampleArchive, read_samples
+
+csv = StringIO("timestamp;value;source;quality\n"
+               "1;2,5;A;good\n2;;A;bad\n3;4,5;A;good\n")
+plot = LivePlot("Tensão", "V", 0, 5, capacity=65536)
+with SampleArchive(":memory:") as archive:
+    archive.append(read_samples(csv, delimiter=";", decimal=","))
+    for block in archive.read_value_blocks("A", start=1, end=4):
+        plot.extend(block)
+assert list(plot.envelope(3)) == [(0, 2.5), None, (2, 4.5)]
+```
+
+As consultas seguem a ordem de horário e incluem o início e excluem o fim.
+`read_values` entrega um valor por vez, com `None` para leituras vazias.
+`read_value_blocks` entrega vetores de até 4.096 números por padrão
+(`block_size`) e representa esses vazios com NaN. O gráfico conserva as
+últimas amostras até sua capacidade e usa o índice no eixo horizontal.
+Nenhum dos dois métodos filtra por qualidade ou cria pontos para horários
+ausentes. Use `read` quando precisar dos horários ou da qualidade de cada leitura.
+
+Execute `python -m tools.benchmark_archive_plot` para comparar os três
+caminhos com 100 mil amostras no SQLite em memória. O teste mede a mediana
+de cinco execuções e, em outra execução, o pico de alocações Python com
+`tracemalloc`. A criação do banco fica fora da medição.
+
 ## Coleta e visualização
 
 Execute `python -m exemplos.dados.exemplo_coleta` para acompanhar temperatura e umidade simuladas.
@@ -295,6 +327,24 @@ qualidade `good`, `uncertain` ou `bad`. O exemplo usa o horário de cada registr
 como relógio e espera uma série em ordem crescente. O filtro de Bloom sinaliza
 possíveis repetições de horário e foi dimensionado para 120 registros.
 A telemetria rejeita horários repetidos ou anteriores ao último aceito.
+
+### CSV para planilhas brasileiras
+
+Use o mesmo formato na leitura e na escrita. A vírgula decimal afeta apenas
+o horário e o valor. A origem pode conter pontuação, aspas e quebras de linha.
+O leitor aceita UTF-8 com ou sem BOM. Evite separadores de milhar.
+
+```python
+from io import StringIO
+from pymtiger import Sample, read_samples, write_samples
+
+arquivo = StringIO(newline="")
+formato = dict(delimiter=";", decimal=",")
+leituras = [Sample(1.5, 23.75, "Motor; A"), Sample(2, None, "Motor; A", "bad")]
+write_samples(arquivo, leituras, **formato)
+arquivo.seek(0)
+assert list(read_samples(arquivo, **formato)) == leituras
+```
 
 ### Histórico SQLite
 

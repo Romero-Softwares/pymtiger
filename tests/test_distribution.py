@@ -24,6 +24,14 @@ class DistributionTests(unittest.TestCase):
         cls.wheel = cls.output / backend.build_wheel(cls.output)
         cls.sdist = cls.output / backend.build_sdist(cls.output)
 
+    def test_no_native_hosts(self):
+        blocked = {".java", ".jar", ".class", ".dex", ".gradle", ".kt", ".c", ".h",
+                   ".cpp", ".m", ".so", ".dll", ".pyd", ".aar", ".apk", ".aab"}
+        with zipfile.ZipFile(self.wheel) as wheel, tarfile.open(self.sdist) as source:
+            for name in wheel.namelist() + source.getnames():
+                self.assertNotIn(Path(name).suffix.lower(), blocked, name)
+                self.assertFalse(name.endswith("/android/runtime.py"), name)
+
     def test_wheel_inventory_and_hashes(self):
         with zipfile.ZipFile(self.wheel) as wheel:
             record, = (name for name in wheel.namelist() if name.endswith(".dist-info/RECORD"))
@@ -86,15 +94,12 @@ class DistributionTests(unittest.TestCase):
                          "tests/test_distribution.py", "app.py",
                          "exemplos/mobile/temas.py",
                          "exemplos/mobile/galeria.json",
-                         "exemplos/mobile/ios/main.m",
                          "exemplos/mobile/ios/project.json",
                          "tools/validar_android.py",
                          "exemplos/mobile/android/src/main/python/painel.py",
                          "exemplos/mobile/android/src/main/python/campo.py",
                          "pymtiger/mobile/dev.py",
-                         "exemplos/mobile/android/src/app/AndroidManifest.xml",
-                         "exemplos/mobile/android/src/app/java/org/pymtiger/demo/AppTheme.java",
-                         "exemplos/mobile/android/src/app/java/org/pymtiger/demo/AppActivity.java"):
+                         "exemplos/mobile/android/src/app/AndroidManifest.xml"):
                 self.assertTrue((source / name).is_file(), name)
             # O Gradle copia os módulos do aplicativo para a árvore de build.
             generated = Path("exemplos/mobile/android/build")

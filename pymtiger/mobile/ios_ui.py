@@ -13,7 +13,10 @@ class IOSSession:
 
     def page(self, form=None):
         if form is not None:
-            data = parse_qs(form, keep_blank_values=True, max_num_fields=1024)
+            try:
+                data = parse_qs(form, keep_blank_values=True, max_num_fields=1024)
+            except ValueError:
+                return render(self.session, self.token)
             if data.get("_token") != [self.token]:
                 return render(self.session, self.token)
             values = {field.key: (field.key in data if field.checkbox

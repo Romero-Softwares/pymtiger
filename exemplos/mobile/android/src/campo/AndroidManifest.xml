@@ -3,7 +3,7 @@
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
     <uses-feature android:name="android.hardware.camera.any" android:required="false"/>
-    <application android:name="com.chaquo.python.android.PyApplication"
+    <application android:name=".TigerApp"
         android:allowBackup="false" android:icon="@drawable/campo"
         android:label="Tiger Campo" android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name=".CameraActivity" android:exported="false"/>

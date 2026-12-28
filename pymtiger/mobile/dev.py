@@ -32,12 +32,13 @@ def doctor(target, release=False):
             path = mac and run and _apple_output(run, "--sdk", name, "--show-sdk-path")
             checks[f"SDK {name}"] = bool(path and Path(path).is_absolute() and Path(path).is_dir())
         return checks
+    from .build import android_project
     sdk = os.getenv("ANDROID_HOME") or os.getenv("ANDROID_SDK_ROOT")
     tools = Path(sdk) / "build-tools/34.0.0" if sdk else None
     java = os.getenv("JAVA_HOME")
     search = str(Path(java) / "bin") if java else None
     checks = {
-        "build.gradle": Path("exemplos/mobile/android/build.gradle").is_file(),
+        "build.gradle": (android_project() / "build.gradle").is_file(),
         "Android 34": bool(sdk and (Path(sdk) / "platforms/android-34/android.jar").is_file()),
         "aapt2": bool(tools and shutil.which("aapt2", path=str(tools))),
         "gradle": bool(shutil.which("gradle")),

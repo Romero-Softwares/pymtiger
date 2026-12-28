@@ -4,6 +4,22 @@ from exemplos.mobile.android.src.main.python.painel import Painel
 
 
 class AndroidPanelTest(unittest.TestCase):
+    def test_picture_buffer_and_downsampling(self):
+        from unittest.mock import Mock
+        from pymtiger.mobile.android_ui import _visual
+        from pymtiger.ui import ImageView
+
+        view = Mock()
+        for width in (1024, 1025):
+            item = ImageView("foto", "Foto", f"P3 {width} 1 255 ".encode()
+                             + b"0 1 2 " * (width - 1) + b"3 4 5")
+            _visual(view, item, "Foto")
+            args = view.picture.call_args.args
+            self.assertEqual(args[1:3], (1024, 1))
+            self.assertEqual(args[3], b"\0\1\2\xff" * 1023 + b"\3\4\5\xff")
+            if width == 1024:
+                self.assertIs(args[3], item.picture._data)
+
     def test_window_sizes_with_system_bars(self):
         panel = Painel()
         for width, height in [(720, 1096), (1280, 536), (360, 280)]:

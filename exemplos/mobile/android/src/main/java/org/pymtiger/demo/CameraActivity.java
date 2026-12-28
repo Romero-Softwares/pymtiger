@@ -21,9 +21,11 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.SystemClock;
 import android.widget.TextView;
-import com.google.zxing.Result;
+import org.pymtiger.demo.CodeScanner.Result;
 import java.util.Arrays;
 import java.util.Collections;
+import java.nio.ByteBuffer;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Prévia local. Cada abertura pertence a uma única superfície em primeiro plano. */
 public final class CameraActivity extends Activity implements SurfaceHolder.Callback {
@@ -33,7 +35,9 @@ public final class CameraActivity extends Activity implements SurfaceHolder.Call
     private boolean active, ready, opening;
     private int generation;
     private HandlerThread worker;
+    private HandlerThread decoder;
     private ImageReader frames;
+    private boolean continuousFocus;
     private TextView status;
     private volatile boolean paused;
     private static final String PROMPT = "Aponte para um QR Code ou código de barras";
@@ -100,6 +104,8 @@ public final class CameraActivity extends Activity implements SurfaceHolder.Call
             old.setOnImageAvailableListener(null, null);
             new Handler(worker.getLooper()).post(old::close);
             worker.quitSafely();
+            decoder.quit();
+            decoder = null;
             frames = null;
             worker = null;
         }
@@ -136,6 +142,11 @@ public final class CameraActivity extends Activity implements SurfaceHolder.Call
                 }
             }
             CameraCharacteristics info = manager.getCameraCharacteristics(selected);
+            int[] modes = info.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
+            continuousFocus = false;
+            if (modes != null) for (int mode : modes) {
+                if (mode == CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE) continuousFocus = true;
+            }
             StreamConfigurationMap map = info.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
             Size[] sizes = map == null ? null : map.getOutputSizes(SurfaceHolder.class);
             if (sizes == null || sizes.length == 0) { fail(token); return; }
@@ -185,24 +196,47 @@ public final class CameraActivity extends Activity implements SurfaceHolder.Call
         frames = ImageReader.newInstance(size.getWidth(), size.getHeight(), ImageFormat.YUV_420_888, 2);
         worker = new HandlerThread("PyMTigerScanner");
         worker.start();
+        decoder = new HandlerThread("TigerDecoder", android.os.Process.THREAD_PRIORITY_BACKGROUND);
+        decoder.start();
+        final int sizeWidth = size.getWidth(), sizeHeight = size.getHeight();
+        Handler decode = new Handler(decoder.getLooper());
         frames.setOnImageAvailableListener(new ImageReader.OnImageAvailableListener() {
             final CodeScanner scanner = new CodeScanner();
+            final AtomicBoolean busy = new AtomicBoolean();
+            final byte[] pixels = new byte[sizeWidth * sizeHeight];
             long next;
 
             @Override public void onImageAvailable(ImageReader reader) {
                 try (Image image = reader.acquireLatestImage()) {
                     long now = SystemClock.elapsedRealtime();
-                    if (image == null || paused || now < next) return;
-                    next = now + 200;
+                    if (image == null || paused || busy.get() || now < next) return;
+                    next = now + 150;
                     Image.Plane y = image.getPlanes()[0];
-                    Result result = scanner.scan(y.getBuffer(), image.getWidth(),
-                            image.getHeight(), y.getRowStride());
-                    if (result != null) runOnUiThread(() -> {
-                        if (token != generation || paused) return;
-                        paused = true;
-                        status.setText(result.getBarcodeFormat() + " · Ler outro\n" + result.getText());
-                    });
+                    ByteBuffer src = y.getBuffer();
+                    int base = src.position();
+                    for (int row = 0; row < sizeHeight; row++) {
+                        src.position(base + row * y.getRowStride());
+                        src.get(pixels, row * sizeWidth, sizeWidth);
+                    }
                 }
+                // Liberar a imagem antes de analisar. Não enfileirar quadros antigos.
+                busy.set(true);
+                decode.post(() -> {
+                    try {
+                        analyze();
+                    } finally {
+                        busy.set(false);
+                    }
+                });
+            }
+
+            private void analyze() {
+                Result result = scanner.scan(ByteBuffer.wrap(pixels), sizeWidth, sizeHeight, sizeWidth);
+                if (result != null) runOnUiThread(() -> {
+                    if (token != generation || paused) return;
+                    paused = true;
+                    status.setText(result.getBarcodeFormat() + " · Ler outro\n" + result.getText());
+                });
             }
         }, new Handler(worker.getLooper()));
     }
@@ -210,6 +244,8 @@ public final class CameraActivity extends Activity implements SurfaceHolder.Call
     private void configure(int token, Surface target) {
         try {
             CaptureRequest.Builder request = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
+            if (continuousFocus) request.set(CaptureRequest.CONTROL_AF_MODE,
+                    CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
             request.addTarget(target);
             Surface analysis = frames == null ? null : frames.getSurface();
             if (analysis != null) request.addTarget(analysis);

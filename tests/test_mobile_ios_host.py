@@ -24,6 +24,14 @@ class IOSHostTests(unittest.TestCase):
         html = self.host.page(urlencode(dict(_token=self.host.token, _cmd="p1")))
         self.assertIn("Lido · Ação &amp; paz", html)
 
+    def test_excess_fields_preserve_session(self):
+        token = self.host.token
+        form = urlencode(dict(_token=token, _cmd="a0", titulo="Um"))
+        initial = self.host.page()
+        self.assertEqual(self.host.page(form + "&x=" * 1022), initial)
+        self.assertEqual(self.host.token, token)
+        self.assertIn("Livro adicionado", self.host.page(form))
+
     def test_replay(self):
         form = urlencode(dict(_token=self.host.token, _cmd="a0", titulo="Um"))
         self.host.page(form)

@@ -1,7 +1,7 @@
 """Small, local WSGI form renderer."""
 from collections import OrderedDict
 from contextlib import contextmanager
-from pathlib import Path
+from importlib.resources import files
 from html import escape
 from http.cookies import SimpleCookie, CookieError
 from secrets import token_urlsafe
@@ -41,6 +41,7 @@ COMMAND_JS = """
 const palette = document.querySelector('#mt-palette');
 const query = palette.querySelector('input');
 const results = palette.querySelector('div');
+const resultCount = palette.querySelector('[role="status"]');
 const actions = Array.from(document.querySelectorAll('main button[name="_cmd"][value^="a"]:enabled'));
 const hint = document.querySelector('#mt-hint');
 const toast = document.querySelector('.toast');
@@ -53,6 +54,7 @@ function filter() {
         button.onclick = () => { palette.close(); action.click(); };
         results.append(button);
     }
+    resultCount.textContent = resultCount.dataset.label + ' ' + results.childElementCount;
 }
 query.oninput = filter;
 document.addEventListener('focusin', e => {
@@ -72,7 +74,14 @@ if (launcher) launcher.onclick = openPalette;
 document.addEventListener('keydown', e => {
     if (e.isComposing || document.querySelector('main[inert]')) return;
     if (palette.open) {
+        if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        if (e.target !== query && !results.contains(e.target)) return;
         const buttons = Array.from(results.children);
+        if (e.target !== query && buttons.length && ['Home','End'].includes(e.key)) {
+            e.preventDefault();
+            buttons[e.key === 'Home' ? 0 : buttons.length - 1].focus();
+            return;
+        }
         if (e.key === 'Enter' && e.target === query) {
             e.preventDefault();
             if (buttons.length) buttons[0].click();
@@ -217,10 +226,14 @@ textarea,progress{display:block;width:100%;font:inherit;color:inherit;background
 fieldset,details{border:1px solid #8886;border-radius:12px;padding:10px}
 fieldset label,summary{display:block;padding:6px;cursor:pointer}
 @keyframes hideToast{to{opacity:0;visibility:hidden}}
-#mt-palette{max-width:min(90vw,460px);border:1px solid #bacbd9;border-radius:14px;padding:20px}
+#mt-palette{box-sizing:border-box;width:min(90vw,460px);max-height:90vh;max-height:90dvh;
+overflow:auto;overflow-wrap:anywhere;border:1px solid #bacbd9;border-radius:14px;padding:clamp(10px,4vw,20px)}
+#mt-palette input{box-sizing:border-box;width:100%;min-width:0}
+#mt-palette [role=status]{display:block;margin-top:8px}
 #mt-palette::backdrop{background:#17294366}
-#mt-palette div{display:grid;gap:6px;margin:12px 0}
-#mt-palette button{text-align:left}
+#mt-palette div{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin:12px 0}
+#mt-palette button{text-align:left;white-space:normal;scroll-margin:6px}
+#mt-palette :focus-visible{outline:2px solid currentColor;outline-offset:2px}
 .toast{position:fixed;bottom:54px;left:50%;transform:translateX(-50%);background:#242429;
 color:white;border-radius:20px;padding:12px 20px;animation:hideToast .3s 3s forwards}
 @media(prefers-reduced-motion:no-preference){section{animation:enter .18s ease-out}
@@ -446,7 +459,7 @@ def render(session, token):
             'style="vertical-align:middle">' + svg_fragment(badge) + '</svg>')
     favicon = icon
     if session.app.icon == "pymtiger":
-        favicon = (Path(__file__).parent / "assets" / "pymtiger.svg").read_text("utf-8")
+        favicon = files("pymtiger").joinpath("assets", "pymtiger.svg").read_text("utf-8")
     header = f'<h1>{icon} {title}</h1>'
     footer = ""
     if session.app.titlebar:
@@ -515,7 +528,9 @@ def render(session, token):
     extras = ('<aside id="mt-hint" hidden role="tooltip" style="position:fixed;bottom:8px;left:8px;'
               'background:#242429;color:white;padding:10px"></aside>'
               f'<dialog id="mt-palette" aria-label="{esc(tr("Comandos"))}"><input aria-label="{search}" '
-              f'placeholder="{search}"><div></div><details><summary>{esc(tr("Avisos"))}</summary>'
+              f'placeholder="{search}" aria-controls="mt-results">'
+              f'<span role="status" aria-atomic="true" data-label="{esc(tr("Comandos"))}"></span>'
+              f'<div id="mt-results"></div><details><summary>{esc(tr("Avisos"))}</summary>'
               f'<ol>{history}</ol></details></dialog><script>{COMMAND_JS}</script>')
     if any(isinstance(f, SceneView) and f.interactive for f in page.fields):
         extras += f'<script>{webgl.EMBEDDED_JS}</script>'

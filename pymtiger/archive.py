@@ -87,11 +87,40 @@ class SampleArchive:
 
     def read(self, source, *, start=None, end=None):
         """Produz amostras em ordem crescente no intervalo [start, end)."""
+        with closing(self._rows(source, start, end)) as rows:
+            for row in rows:
+                yield Sample(*row)
+
+    def read_values(self, source, *, start=None, end=None):
+        """Produz valores em ordem de horário em [start, end), sem filtrar qualidade.
+
+        Preserva None e omite os metadados. Use read para avaliar a qualidade
+        ou distinguir intervalos de tempo irregulares.
+        """
+        with closing(self._rows(source, start, end, values_only=True)) as rows:
+            for value, in rows:
+                yield value
+
+    def read_value_blocks(self, source, *, start=None, end=None, block_size=4096):
+        """Produz blocos array('d') para LivePlot.extend, com NaN nas lacunas."""
+        from array import array
+        from itertools import islice
+        from math import nan
+
+        if type(block_size) is not int or block_size < 1:
+            raise ValueError("Tamanho de bloco deve ser um inteiro positivo")
+        with closing(self.read_values(source, start=start, end=end)) as values:
+            numbers = (nan if value is None else value for value in values)
+            while block := array("d", islice(numbers, block_size)):
+                yield block
+
+    def _rows(self, source, start, end, *, values_only=False):
         if any(t is not None and not isfinite(t) for t in (start, end)):
             raise ValueError("Limites devem ser finitos")
         if start is not None and end is not None and end < start:
             raise ValueError("Fim anterior ao início")
-        sql = "SELECT timestamp, value, source, quality FROM pymtiger_samples WHERE source = ?"
+        columns = "value" if values_only else "timestamp, value, source, quality"
+        sql = f"SELECT {columns} FROM pymtiger_samples WHERE source = ?"
         params = [source]
         if start is not None:
             sql += " AND timestamp >= ?"
@@ -103,7 +132,7 @@ class SampleArchive:
         self._readers.add(cursor)
         try:
             for row in cursor:
-                yield Sample(*row)
+                yield row
         finally:
             if cursor in self._readers:
                 self._readers.remove(cursor)

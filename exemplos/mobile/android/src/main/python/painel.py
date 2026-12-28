@@ -22,6 +22,9 @@ class Painel:
         self.points.clear()
         self.screen.status = f"Android  ·  {self.screen.width:g} × {self.screen.height:g}"
 
+    def contacts(self):
+        return len(self.points)
+
     def cancel(self):
         self.screen.cancel_all()
         self.points.clear()
@@ -40,12 +43,8 @@ class Painel:
             self.points[pointer] = (event.x, event.y)
 
     def draw(self, canvas, paint):
-        from android.graphics import Color
-        from java import jint
-
         def set_color(value):
-            # Força a sobrecarga ARGB de 32 bits de Paint.setColor.
-            paint.setColor(jint(Color.parseColor(value)))
+            paint.setColor(int(value.lstrip("#"), 16) - (1 << 24))
 
         frame = self.screen.drawing()
         for x, y in self.points.values():

@@ -14,8 +14,6 @@ import android.graphics.Paint;
 import android.os.Bundle;
 import android.view.MotionEvent;
 import android.view.View;
-import com.chaquo.python.PyObject;
-import com.chaquo.python.Python;
 
 public class MainActivity extends Activity {
     private PyObject panel;
@@ -27,7 +25,7 @@ public class MainActivity extends Activity {
         setTheme(android.R.style.Theme_Material_NoActionBar);
         super.onCreate(state);
         double zoom = state == null ? 1 : state.getDouble("zoom", 1);
-        panel = Python.getInstance().getModule("painel").callAttr("Painel", zoom);
+        panel = PyObject.module("painel").callAttr("Painel", zoom);
         surface = new Surface();
         camera = new Button(this);
         camera.setOnClickListener(v -> openCamera());
@@ -46,7 +44,7 @@ public class MainActivity extends Activity {
         boolean available = getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY);
         boolean blocked = getPreferences(MODE_PRIVATE).getBoolean("blocked", false)
                 && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA);
-        return Python.getInstance().getModule("pymtiger.mobile.camera")
+        return PyObject.module("pymtiger.mobile.camera")
                 .callAttr("camera_action", available, granted(), blocked).toString();
     }
 
@@ -98,7 +96,7 @@ public class MainActivity extends Activity {
     }
 
     double zoom() { return panel.get("zoom").toDouble(); }
-    int contacts() { return panel.get("points").callAttr("__len__").toInt(); }
+    int contacts() { return panel.callAttr("contacts").toInt(); }
 
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putDouble("zoom", zoom());

@@ -1,10 +1,5 @@
 plugins {
     id 'com.android.application' version '8.5.2'
-    id 'com.chaquo.python' version '16.1.0'
-}
-
-dependencies {
-    implementation 'com.google.zxing:core:3.5.3'
 }
 
 def campo = project.hasProperty("campo")
@@ -69,17 +64,37 @@ android {
     }
 }
 
-chaquopy {
-    defaultConfig {
-        version = "3.13"
-        pyc { src = false }
-    }
-    sourceSets {
-        main {
-            srcDir "../../.."
-            include "pymtiger/**/*.py", "painel.py"
+def tiger = layout.buildDirectory.dir("tiger").get().asFile
+def targets = abi ? [abi] : supportedAbis
+def runtime = tasks.register("tigerRuntime", Exec) {
+    inputs.files("bridge.c", "runtime.py")
+    inputs.property("targets", targets)
+    outputs.dirs(new File(tiger, "jni"), new File(tiger, "assets"))
+    commandLine([project.findProperty("tigerPython") ?: "python", "runtime.py",
+        new File(android.sdkDirectory, "ndk/28.2.13676358"), tiger] + targets +
+        (gradle.startParameter.offline ? ["--offline"] : []))
+}
+def sources = tasks.register("tigerSources", Zip) {
+    destinationDirectory.set(new File(tiger, "sources"))
+    archiveFileName.set("app.zip")
+    into("lib/python3.14") {
+        from("src/main/python") {
+            include "painel.py", "tiger_bridge.py"
             if (campo) include "campo.py"
-            if (appModule) include appModule.replace('.', '/') + ".py"
+        }
+        from(System.getenv("PYMTIGER_LIBRARY_DIR") ?: "../../../pymtiger") {
+            into "pymtiger"
+            include "**/*.py"
+        }
+        if (appModule) {
+            from(System.getenv("PYMTIGER_APP_DIR") ?: "../../..") {
+                include appModule.replace('.', '/') + ".py"
+            }
         }
     }
 }
+android.sourceSets.main {
+    assets.srcDirs(new File(tiger, "assets"), new File(tiger, "sources"))
+    jniLibs.srcDir(new File(tiger, "jni"))
+}
+tasks.named("preBuild") { dependsOn(runtime, sources) }

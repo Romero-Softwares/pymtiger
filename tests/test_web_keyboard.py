@@ -44,6 +44,39 @@ class BrowserKeyboardTests(unittest.TestCase):
                 server.shutdown()
                 thread.join(2)
 
+    def test_palette_focus_and_reflow(self):
+        from playwright.sync_api import expect
+        from pymtiger.ui import Action, App, Page
+
+        actions = (Action("Abrir", print, shortcut="Ctrl+j"),
+                   Action("Salvar" * 12, print), Action("Fechar", print))
+        with self.panel(App("Teste", Page("Painel", actions=actions))) as page:
+            page.set_viewport_size({"width": 320, "height": 280})
+            launcher = page.locator("#mt-launch")
+            launcher.focus()
+            page.keyboard.press("Control+k")
+            dialog = page.locator("#mt-palette")
+            query = dialog.locator("input")
+            count = dialog.get_by_role("status")
+            buttons = dialog.get_by_role("button")
+            expect(query).to_be_focused()
+            expect(count).to_have_text("Comandos 3")
+            self.assertTrue(dialog.evaluate("d => d.scrollWidth <= d.clientWidth"))
+            query.fill("inexistente")
+            expect(count).to_have_text("Comandos 0")
+            query.press("Home")
+            self.assertEqual(query.evaluate("q => q.selectionStart"), 0)
+            query.fill("")
+            query.press("ArrowUp")
+            expect(buttons.last).to_be_focused()
+            page.keyboard.press("Home")
+            expect(buttons.first).to_be_focused()
+            page.keyboard.press("End")
+            expect(buttons.last).to_be_focused()
+            expect(buttons.last).to_be_in_viewport()
+            page.keyboard.press("Escape")
+            expect(launcher).to_be_focused()
+
     def test_paging_focus_and_tab_order(self):
         from playwright.sync_api import expect
 
