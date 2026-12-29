@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PyMTiger • Documentação</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="tigre.png">
+<header><div><a class="brand" href="#inicio"><img src="tigre.png" alt="">PyMTiger <small id="version"></small></a>
+<nav><a href="#inicio">Início</a><a href="#modulos">Módulos</a><a href="#exemplos">Exemplos</a><a href="#build">Compilação</a></nav>
+<a class="repo" href="https://github.com/Romero-Softwares/pymtiger">GitHub ↗</a></div></header>
+<main>
+<section id="inicio">
+<div class="hero"><div><b>DOCUMENTAÇÃO &nbsp; / &nbsp; PYTHON 3.10+</b>
+<h1>Seu primeiro app<br>com <em>PyMTiger</em></h1>
+<p>Crie uma tela em Python, conecte seus dados e leve o aplicativo para o desktop, a web local ou o Android.</p>
+<a class="cta" href="#instalar">Começar agora ↓</a> <a class="secondary" href="#modulos">Explorar API →</a></div>
+<figure><figcaption>Sinal do sensor <small>20 amostras</small></figcaption>
+<img id="chart" src="media4.svg" alt="Sinal de um sensor e média móvel das leituras">
+<div class="legend">● Leitura <span>● Média móvel</span></div>
+<label>Janela <select id="window"><option>2</option><option selected>4</option><option>8</option></select> amostras</label></figure></div>
+<article id="instalar"><b>01 &nbsp; PRIMEIROS PASSOS</b><h2>Prepare o ambiente</h2>
+<p>Em uma pasta vazia, crie o ambiente virtual e use o Python dele para instalar a biblioteca. No Windows, abra o PowerShell.</p>
+<pre>python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install pymtiger==VERSION</pre>
+<p>No Linux, use <code>source .venv/bin/activate</code> para ativar o ambiente. Para a janela nativa com X11, instale também Cairo e librsvg.</p>
+<b>02 &nbsp; INTERFACE</b><h2>Crie um formulário</h2>
+<p>Salve este programa em <code>ola.py</code>. O campo guarda o nome sob a chave <code>nome</code>. Ao clicar em Saudar, a ação recebe o estado da sessão e os valores do formulário.</p>
+<pre data-python>from pymtiger.ui import Action, App, Field, Page
+
+def saudar(estado, campos):
+    return f"Olá, {campos['nome']}!"
+
+pagina = Page("Início",
+    fields=(Field("nome", "Nome", required=True),),
+    actions=(Action("Saudar", saudar),),
+)
+app = App("Boas-vindas", pagina)
+
+if __name__ == "__main__":
+    app.run("web")</pre>
+<h2>Execute e experimente</h2><pre>python ola.py</pre>
+<p>Abra <code>http://127.0.0.1:8000/</code>, digite Ana e clique em Saudar. A resposta será “Olá, Ana!”. Encerre com Ctrl+C. Troque <code>"web"</code> por <code>"desktop"</code> para abrir uma janela nativa.</p>
+<a href="#modulos/pymtiger.ui/App">Consultar App →</a></article></section>
+<section id="modulos" hidden><b>REFERÊNCIA DA API</b><h1>Módulos</h1>
+<input id="search" type="search" placeholder="Buscar módulo, classe, método ou parâmetro" aria-label="Buscar na API">
+<div class="grid"><aside><div id="count"></div><div id="list"></div></aside><article id="detail"></article></div></section>
+<section id="exemplos" hidden><article><b>RECEITAS EM PYTHON</b><h1>Exemplos</h1>
+<p>Com o ambiente ativo, salve cada exemplo em um arquivo Python separado e execute com <code>python exemplo.py</code>.</p>
+<h2>Calculadora de orçamento</h2><p>O callback converte o preço informado e devolve uma mensagem de erro se o valor for inválido. Use 12,50 e 4 para obter R$ 50,00.</p>
+<pre data-python>from decimal import Decimal, InvalidOperation
+from pymtiger.ui import App, Page, Action, Field
+
+def calcular(estado, campos):
+    try:
+        preco = Decimal(campos["preco"].replace(",", "."))
+        qtd = int(campos["qtd"])
+        if not preco.is_finite() or preco &lt; 0 or qtd &lt; 1:
+            raise ValueError
+        return f"R$ {preco * qtd:.2f}".replace(".", ",")
+    except (InvalidOperation, ValueError):
+        return "Informe preço válido e quantidade inteira positiva."
+
+app = App("Orçamento", Page("Pedido",
+    fields=(Field("preco", "Preço", required=True),
+            Field("qtd", "Quantidade", required=True)),
+    actions=(Action("Calcular", calcular),)))
+if __name__ == "__main__":
+    app.run("desktop")</pre>
+<h2>Suavize leituras de um sensor</h2>
+<p>Uma janela de três amostras descarta a leitura mais antiga quando chega a quarta. Os resultados são 10, 13, 16 e 19. Aumente a janela para suavizar mais a curva, como no gráfico da página inicial.</p>
+<pre data-python>from pymtiger import MovingAverage
+
+media = MovingAverage(window=3)
+for leitura in (10, 16, 22, 19):
+    print(media.add(leitura))</pre>
+<h2>Exporte uma curva em SVG</h2><p>Os pares representam posições horizontais e verticais em pixels a partir do canto superior esquerdo. Abra curva.svg no navegador.</p>
+<pre data-python>from pathlib import Path
+from pymtiger import Drawing
+from pymtiger.svg import render
+
+tela = Drawing(320, 120)
+tela.line([(10, 80), (100, 30), (310, 65)], "#156c61", 3)
+Path("curva.svg").write_text(render(tela, font="Arial"), encoding="utf8")</pre>
+<h2>Projetos completos</h2><p>Baixe o <a data-src="tree" href="exemplos">repositório com exemplos</a> e execute na raiz extraída. Leia os arquivos para acompanhar como cada tela é construída.</p>
+<pre>python -m exemplos.interface.exemplo_gestao
+python -m exemplos.dados.exemplo_analytics
+python -m pymtiger preview exemplos.mobile.galeria --port 8000</pre>
+</article></section>
+<section id="build" hidden><article><b>DISTRIBUIÇÃO</b><h1>Compilação</h1>
+<h2>Windows · executável</h2><p>No Windows, parta do <a href="#instalar">formulário inicial</a> com <code>app.run("desktop")</code>. Teste a janela antes de empacotar. O PyInstaller reúne o interpretador, os módulos e os recursos no executável.</p>
+<pre>python ola.py
+python -m pip install pyinstaller
+python -m PyInstaller --clean --onefile --windowed --collect-all pymtiger --name Saudacao ola.py
+.\dist\Saudacao.exe</pre>
+<p>Distribua <code>dist\Saudacao.exe</code>. Se a janela fechar ao iniciar, retire <code>--windowed</code> e compile novamente para ver o erro no terminal.</p>
+<h2>Android · APK de teste</h2>
+<p>Extraia o <a data-src="tree" href="exemplos/mobile">projeto de exemplos</a> junto com o repositório completo. Na raiz, use JDK 21, Gradle 8.7 no PATH e ANDROID_HOME apontando para o SDK com a plataforma 34. A primeira compilação precisa de internet.</p>
+<pre>python -m pymtiger doctor android
+python -m pymtiger inspect exemplos.mobile.galeria
+python -m pymtiger preview exemplos.mobile.galeria --port 8000</pre>
+<p>Feche a prévia com Ctrl+C. Conecte um dispositivo autorizado com depuração USB ou inicie o emulador.</p>
+<pre>python -m pymtiger build apk --config exemplos/mobile/galeria.json
+adb devices
+adb install -r exemplos/mobile/android/build/outputs/apk/debug/PyMTigerMobile-debug.apk</pre>
+<p>Para adaptar a galeria, copie o módulo e seu JSON. Em <code>app</code>, indique o módulo Python sem a extensão. Defina um <code>application_id</code> exclusivo, ajuste <code>name</code> e incremente <code>version_code</code> a cada publicação. Use o novo arquivo em <code>--config</code>.</p>
+<h2>Android · AAB de produção</h2><p>Guarde a chave fora do repositório. Configure o caminho em PYMTIGER_KEYSTORE, o alias em PYMTIGER_KEY_ALIAS e as senhas em PYMTIGER_STORE_PASSWORD e PYMTIGER_KEY_PASSWORD no ambiente privado do processo.</p>
+<pre>python -m pymtiger doctor android --release
+python -m pymtiger build aab --config exemplos/mobile/galeria.json --release</pre>
+<p>Confira o artefato em <code>exemplos/mobile/android/build/outputs</code>. Para instalar diretamente, substitua aab por apk. Consulte o <a data-src="blob" href="docs/roteiro-mobile.md">guia mobile</a> para configurar o projeto nativo.</p>
+</article></section>
+</main><footer>PyMTiger &nbsp; / &nbsp; Documentação em português</footer>
+<script src="portal.js?v=2"></script>
+</html>

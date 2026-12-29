@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - 'exemplos/mobile/android/**'
+      - 'exemplos/mobile/atualizar.py'
+      - 'tools/testar_atualizacao_android.py'
       - 'pymtiger/**'
       - 'tools/estabilidade_android.py'
       - '.github/workflows/android.yml'
@@ -39,9 +41,10 @@ jobs:
           export GRADLE_USER_HOME="$RUNNER_TEMP/gradle-clean"
           gradle -p exemplos/mobile/android --no-build-cache -PtigerStability assembleDebug assembleDebugAndroidTest
           gradle -p exemplos/mobile/android --no-build-cache -PtigerStability -Pcampo assembleDebug assembleDebugAndroidTest
+          gradle -p exemplos/mobile/android -PtigerStability -PappModule=exemplos.mobile.atualizar -PtigerId=org.pymtiger.refreshdemo assembleDebug
       - name: Verificar alinhamento de 16 KiB nos dois APKs
         run: |
-          for dir in stability campo/stability; do
+          for dir in stability campo/stability app/stability; do
             "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 "exemplos/mobile/android/build/$dir/outputs/apk/debug/PyMTigerMobile-debug.apk"
           done
       - uses: actions/upload-artifact@v4
@@ -57,7 +60,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [29, 34]
+        api: [29, 34, 35, 36, 37]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -71,9 +74,13 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: ${{ matrix.api }}
+          api-level: ${{ matrix.api == 37 && '37.0' || matrix.api }}
+          target: ${{ matrix.api == 37 && 'google_apis_ps16k' || 'google_apis' }}
           arch: x86_64
-          script: python3 tools/estabilidade_android.py --expect-api ${{ matrix.api }} --cameras 3 --batches 15
+          script: |
+            timeout 180 bash -c 'until adb shell service check package | grep -q ": found"; do sleep 2; done'
+            python3 tools/estabilidade_android.py --expect-api ${{ matrix.api }} --cameras 3 --batches 15
+            python3 tools/testar_atualizacao_android.py exemplos/mobile/android/build/app/stability/outputs/apk/debug/PyMTigerMobile-debug.apk org.pymtiger.refreshdemo.stability
       - uses: actions/upload-artifact@v4
         if: always()
         with:

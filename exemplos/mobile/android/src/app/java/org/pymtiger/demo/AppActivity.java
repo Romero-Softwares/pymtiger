@@ -6,6 +6,8 @@ import android.graphics.Color;
 import android.graphics.Bitmap;
 import android.app.Dialog;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.ViewConfiguration;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.WebResourceRequest;
@@ -24,6 +26,7 @@ public final class AppActivity extends Activity {
     private LinearLayout body;
     private LinearLayout screen, main;
     private ScrollView scroll;
+    private RefreshFrame refresh;
     private Dialog panel;
     private final HashMap<String, WebView> vectors = new HashMap<>();
     private AppTheme palette;
@@ -67,12 +70,15 @@ public final class AppActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (refresh != null) refresh.removeCallbacks(refresh);
         if (panel != null) panel.dismiss();
         releaseVectors(true);
         super.onDestroy();
     }
 
     private void drawPage() {
+        if (refresh != null) refresh.removeCallbacks(refresh);
+        refresh = null;
         for (WebView view : vectors.values()) ((ViewGroup)view.getParent()).removeView(view);
         fields.clear();
         screen = new LinearLayout(this);
@@ -98,6 +104,92 @@ public final class AppActivity extends Activity {
         }
         releaseVectors(false);
         setContentView(screen);
+    }
+
+    public void pullToRefresh(String color, int threshold, int duration, boolean busy) {
+        refresh = new RefreshFrame(color, threshold, duration);
+        ViewGroup.LayoutParams params = scroll.getLayoutParams();
+        screen.removeView(scroll);
+        refresh.addView(scroll, 0, new FrameLayout.LayoutParams(-1, -1));
+        screen.addView(refresh, 0, params);
+        if (busy) refresh.spin();
+    }
+
+    private final class RefreshFrame extends FrameLayout implements Runnable {
+        final ProgressBar spinner;
+        final int distance, duration, slop;
+        float x, y;
+        boolean eligible, busy;
+
+        RefreshFrame(String color, int threshold, int ms) {
+            super(AppActivity.this);
+            distance = dp(threshold);
+            duration = ms;
+            slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+            spinner = new ProgressBar(getContext());
+            spinner.setIndeterminateTintList(ColorStateList.valueOf(Color.parseColor(color)));
+            spinner.setContentDescription("Atualizando");
+            spinner.setVisibility(INVISIBLE);
+            addView(spinner, new FrameLayout.LayoutParams(dp(38), dp(38),
+                    Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+        }
+
+        @Override public boolean onInterceptTouchEvent(MotionEvent e) {
+            if (busy) return false;
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    x = e.getX();
+                    y = e.getY();
+                    eligible = !scroll.canScrollVertically(-1);
+                    break;
+                case MotionEvent.ACTION_POINTER_DOWN:
+                    eligible = false;
+                    break;
+                case MotionEvent.ACTION_MOVE:
+                    float dy = e.getY() - y;
+                    if (Math.abs(e.getX() - x) > slop || dy < -slop ||
+                            scroll.canScrollVertically(-1)) eligible = false;
+                    return eligible && dy > slop;
+            }
+            return false;
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            float dy = e.getY() - y;
+            if (e.getPointerCount() > 1) eligible = false;
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_MOVE:
+                    if (eligible) {
+                        float progress = Math.max(0f, Math.min(1f, dy / distance));
+                        spinner.setVisibility(VISIBLE);
+                        spinner.setAlpha(progress);
+                        spinner.setTranslationY(dp(12) * progress);
+                    }
+                    break;
+                case MotionEvent.ACTION_CANCEL:
+                case MotionEvent.ACTION_UP:
+                    spinner.setVisibility(INVISIBLE);
+                    if (eligible && e.getActionMasked() == MotionEvent.ACTION_UP &&
+                            dy >= distance && !scroll.canScrollVertically(-1) &&
+                            bridge.callAttr("start_refresh", session).toBoolean()) spin();
+                    eligible = false;
+            }
+            return true;
+        }
+
+        void spin() {
+            busy = true;
+            spinner.setVisibility(VISIBLE);
+            spinner.animate().alpha(1f).translationY(dp(18)).setDuration(duration).start();
+            postDelayed(this, 50);
+        }
+
+        @Override public void run() {
+            if (refresh != this || isDestroyed() || isFinishing()) return;
+            if (bridge.callAttr("finish_refresh", session, AppActivity.this).toBoolean())
+                drawPage();
+            else postDelayed(this, 50);
+        }
     }
 
     public AppTheme.Control backdrop() {

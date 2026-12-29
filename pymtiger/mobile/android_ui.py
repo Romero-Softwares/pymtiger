@@ -175,6 +175,47 @@ def _items(session, view):
             yield from item.children.get(session.values[item.key], ())
 
 
+def start_refresh(session):
+    from threading import Thread
+    if session.dialog or not session.page.refresh or getattr(session, "_refresh_job", None):
+        return False
+    callback = session.page.refresh.on_refresh
+    result = []
+
+    def load():
+        try:
+            data = callback()
+            if data is not None and not isinstance(data, dict):
+                raise TypeError("Retorne um dicionário ou None")
+            result.append(data or {})
+        except Exception as error:
+            result.append(error)
+
+    worker = Thread(target=load, daemon=True)
+    worker.start()
+    session._refresh_job = worker, session.page, result
+    return True
+
+
+def finish_refresh(session, view):
+    """Consulta sem bloquear e aplica o resultado na thread da interface."""
+    worker, page, result = session._refresh_job
+    if worker.is_alive():
+        return False
+    session._refresh_job = None
+    if session.page is not page or session.dialog:
+        return True
+    capture(session, view)
+    if not result or isinstance(result[0], Exception):
+        session.error = True
+        session.message = session.translate("Falha ao atualizar. Tente novamente.")
+    else:
+        draft = session.values.copy()
+        session._accept({**session.state, **result[0]}, "")
+        session.values.update(draft)
+    return True
+
+
 def render(session, view):
     app, page = session.app, session.page
     tr = session.translate
@@ -195,6 +236,10 @@ def render(session, view):
         for i, label in enumerate(dialog.buttons):
             view.button(tr(label), f"d{i}", True)
         return
+    if page.refresh:
+        config = page.refresh
+        view.pullToRefresh(config.color, config.threshold, config.animation_ms,
+                           bool(getattr(session, "_refresh_job", None)))
     if len(app.pages) > 1:
         if app.sidebar or app.bottom_nav:
             view.beginNavigation(app.sidebar, tr("Páginas"))

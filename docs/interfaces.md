@@ -2,6 +2,8 @@
 
 [Todos os guias](index.md) · Execute os exemplos na raiz do repositório.
 
+[Personalizar um campo de preço, a seleção de texto e um link de ajuda](pymtiger.ui.md)
+
 ## Versão 3.1.1
 
 Instale com `python -m pip install pymtiger==3.1.1`. Crie um painel com

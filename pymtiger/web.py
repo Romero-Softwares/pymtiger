@@ -8,7 +8,7 @@ from secrets import token_urlsafe
 from threading import RLock
 from time import monotonic
 from urllib.parse import parse_qs, quote
-from .ui import (Grid, Label, Field, TextArea, Slider, ProgressBar, DatePicker,
+from .ui import (Grid, Label, Link, Field, TextArea, Slider, ProgressBar, DatePicker,
                  Switch, RadioButton, ColorPicker, Tabs)
 from .drawing import Drawing
 from .ui import DisplayText, ImageView, ProgressRing, SceneView, SlidesView
@@ -122,6 +122,35 @@ def script_policy():
     return "script-src " + " ".join(f"'sha256-{digest}'" for digest in digests)
 
 
+def appearance_css(item, *, position=True, body=True):
+    a = item.appearance
+    rules = []
+    if position:
+        if a.x or a.y:
+            rules.append(f"margin-left:{a.x}px;margin-top:{a.y}px")
+            if isinstance(item, Field):
+                rules.append("display:block")
+        if a.width or a.x:
+            rules.append(f"max-width:calc(100% - {a.x}px)")
+        if a.width:
+            rules.append(f"width:{a.width}px;flex:0 1 {a.width}px")
+            if isinstance(item, Field):
+                rules.append("display:block")
+    if body:
+        if isinstance(item, Link):
+            rules.append("background:transparent;border:0;color:var(--link,#1555ae);text-decoration:underline")
+        for prop, value in (("font-size", a.font_size), ("padding", a.padding),
+                            ("height", a.height), ("border-radius", a.radius)):
+            if value is not None:
+                rules.append(f"{prop}:{value}px")
+        for prop, value in (("color", a.color), ("background", a.background),
+                            ("text-align", a.align), ("--hint", a.hint_color),
+                            ("--selection", a.selection), ("--selected", a.selection_text)):
+            if value:
+                rules.append(f"{prop}:{value}")
+    return ";".join(rules)
+
+
 def attributes(session, item):
     from .effects import button_style
     disabled = "" if session.is_enabled(item) else " disabled"
@@ -130,11 +159,19 @@ def attributes(session, item):
         tip += f' data-key="{esc(item.shortcut)}" aria-keyshortcuts="Control+{esc(item.shortcut[-1])}"'
     style = button_style(getattr(item, "effects", None) if not disabled else None,
                          cursor=session.cursor_for(item))
+    css = appearance_css(item, position=not isinstance(item, Field))
+    if css:
+        style = style[:-1] + ";" + css + '"' if style else f' style="{css}"'
     return disabled + tip + style
 
 
 def control(field, value, session):
     html = _control(field, value, session)
+    css = appearance_css(field, body=False)
+    if field.appearance.label_color:
+        css += f";color:{field.appearance.label_color}"
+    if css:
+        html = html.replace("<label>", f'<label style="{css}">', 1)
     invalid = session.invalid_field == field.key and session.is_enabled(field)
     if field.border or invalid:
         tag = ("div" if isinstance(field, SceneView) and field.interactive else
@@ -150,9 +187,24 @@ def control(field, value, session):
     return html
 
 
+def text_control(field, session, label, widget):
+    if field.prefix or field.suffix:
+        prefix, suffix = (esc(session.translate(v)) for v in (field.prefix, field.suffix))
+        color = field.appearance.hint_color or session.theme.muted
+        widget = (f'<span class="affixes" style="color:{color}">'
+                  f'<span aria-hidden="true">{prefix}</span>{widget}'
+                  f'<span aria-hidden="true">{suffix}</span></span>')
+    title = label + (" *" if field.required else "") if field.show_label else ""
+    return f'<label>{title}{widget}</label>'
+
+
 def _control(field, value, session):
     name = f'name="{esc(field.key)}"' + attributes(session, field)
     label = esc(session.translate(field.label))
+    if not field.show_label:
+        name += f' aria-label="{label}"'
+    if field.placeholder and not field.options and not field.checkbox:
+        name += f' placeholder="{esc(session.translate(field.placeholder))}"'
     if isinstance(field, ProgressRing):
         size = field.size
         ring = Drawing(size, size)
@@ -180,7 +232,7 @@ def _control(field, value, session):
         field.draw(image, 0, 0, 160, 160)
         return f'<svg role="img" aria-label="{label}" width="160" height="160">{svg_fragment(image)}</svg>'
     if isinstance(field, TextArea):
-        return f'<label>{label}<textarea rows="5" {name}>{esc(value)}</textarea></label>'
+        return text_control(field, session, label, f'<textarea rows="5" {name}>{esc(value)}</textarea>')
     if isinstance(field, ProgressBar):
         return (f'<label>{label} · {field.percent(value)}%<progress max="{field.maximum-field.minimum}" '
                 f'value="{int(value)-field.minimum}"></progress></label>')
@@ -213,10 +265,10 @@ def _control(field, value, session):
     if field.options:
         options = "".join(f'<option{" selected" if item == value else ""}>{esc(item)}</option>'
                           for item in field.options)
-        widget = f'<select {name}><option value="">{esc(session.translate("Selecione"))}</option>{options}</select>'
+        widget = f'<select {name}><option value="">{esc(session.translate(field.placeholder or "Selecione"))}</option>{options}</select>'
     else:
         widget = f'<input {name} value="{esc(value)}">'
-    return f'<label>{label}{" *" if field.required else ""}{widget}</label>'
+    return text_control(field, session, label, widget)
 
 
 STYLE = """
@@ -244,6 +296,9 @@ border-radius:18px;box-shadow:0 8px 30px #18324a0d}h2{margin-top:0}
 nav,.actions,.fields{display:flex;flex-wrap:wrap;gap:12px;margin:20px 0;align-items:center}
 label{flex:1 1 200px;min-width:0}button,input,select{font:inherit;border-radius:8px;padding:11px;
 border:1px solid #bacbd9;background:white;color:inherit}button{cursor:pointer}
+.affixes{display:flex;align-items:center;gap:6px}.affixes :is(input,textarea,select){min-width:0;flex:1}
+:is(input,textarea)::placeholder{color:var(--hint,GrayText)}
+:is(input,textarea)::selection{background:var(--selection,Highlight);color:var(--selected,HighlightText)}
 input:not([type=checkbox]):not([type=radio]),select{display:block;width:100%;margin-top:6px}
 button[aria-current],.actions button:first-child{background:#006861;color:white;border-color:#006861}
 :enabled:hover{box-shadow:0 0 0 2px #55bcb3}
@@ -282,7 +337,9 @@ def layout_html(session):
                          f"padding:2px {item.depth+2}px {item.depth+2}px 2px;"
                          f"text-shadow:{shadows or 'none'}")
                 return f'<span style="{style}">{esc(text)}</span>'
-            return f'<span>{esc(text)}</span>'
+            css = appearance_css(item)
+            attrs = f' style="display:block;{css}"' if css else ""
+            return f'<span{attrs}>{esc(text)}</span>'
         if isinstance(item, Field):
             return control(item, fields[item.key], session)
         i = indices[id(item)]

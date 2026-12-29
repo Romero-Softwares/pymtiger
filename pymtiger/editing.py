@@ -115,7 +115,7 @@ class Editor:
             self._line_cache[key] = value, offsets
         return self._line_cache[key][1]
 
-    def area_lines(self, key, value, width, size, rows=5):
+    def area_lines(self, key, value, width, size, rows=5, *, raw=False):
         if self.focus != key:
             self._line_cache.pop(key, None)
             end = -1
@@ -134,6 +134,9 @@ class Editor:
             left = offsets[row]
             right = offsets[row + 1] - 1 if row + 1 < len(offsets) else len(value)
             line = value[left:right]
+            if raw:
+                lines.append(line)
+                continue
             if row == active:
                 line = self.visible_editor(line, width, size, offset=left)
             elif self.anchor is not None and left <= self.anchor <= right:

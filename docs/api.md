@@ -1,4 +1,38 @@
-# API 3.3.1
+# API 3.4.0
+
+Guias da versão · [Personalização com pymtiger.ui](pymtiger.ui.md) · [Quadros de teste com pymtiger.remote](pymtiger.remote.md)
+
+### Personalização de formulários no desktop e na web
+
+Execute `python -m exemplos.interface.exemplo_personalizacao` ou acrescente `web`.
+
+```python
+from pymtiger.ui import Appearance, Field, Link
+
+estilo = Appearance(x=8, y=4, width=320, height=52, padding=12, radius=10,
+                    font_size=18, color="#162338", background="#F1F5F9",
+                    hint_color="#475569", selection="#1559BF", selection_text="#FFFFFF")
+preco = Field("preco", "Preço", placeholder="0,00", prefix="R$", suffix="/ kg",
+              appearance=estilo)
+ajuda = Link("Ajuda", lambda estado, valores: "Informe o preço por quilo.")
+```
+
+Reutilize `Appearance` em campos, textos, botões e links. As medidas são em pixels.
+`x` e `y` deslocam o controle dentro da célula a partir do canto superior esquerdo.
+A largura se ajusta ao espaço disponível. A altura exclui o rótulo. Use
+`show_label=False` para ocultá-lo. Em campos de texto, `padding` controla o recuo
+horizontal. `align` aceita `left`, `center` ou `right`. O tamanho da fonte deve caber
+na altura disponível. Controles especializados, como calendários, têm geometria própria.
+
+Em `Field` de texto e `TextArea`, o prefixo, o sufixo e o placeholder são visuais.
+A cópia e os callbacks recebem apenas o conteúdo digitado. `Link` executa uma função
+como `Button` e ignora a obrigatoriedade dos campos por padrão. Use `validate=True`
+para exigir preenchimento. No desktop, registre eventos com
+`session.on(preco, "change", callback)` na função de configuração de `App`. O callback recebe
+a sessão, o controle e o valor. Para desenho livre, use `VectorView` com uma
+função que recebe o desenho, x, y, largura e altura.
+
+Em desenvolvimento • [Assistência remota consentida (`pymtiger.remote`)](remote.md).
 
 Para converter tabelas CSV de `LivePlot` e cenas do Studio 3D para a
 versão 2 dos esquemas e voltar aos formatos 1.x, consulte o

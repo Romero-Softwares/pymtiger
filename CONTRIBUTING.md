@@ -12,7 +12,15 @@ O projeto usa a [Apache License 2.0](LICENSE). Consulte a seção 5 antes de env
 
 Mova as notas de **Em desenvolvimento** para uma seção `## vX.Y.Z` no CHANGELOG.md, com a versão do pyproject.toml. Use links absolutos nas notas. Inclua uma demonstração quando a mudança for visual.
 
-Ao enviar a nova tag, o workflow de rascunho confere a versão e extrai as notas. Revise o rascunho, as demonstrações e os resultados da CI antes de publicar no GitHub. A publicação no PyPI é independente.
+Ao enviar a nova tag, o workflow de rascunho confere a versão e extrai as notas. Revise o rascunho, as demonstrações e os resultados da CI antes de publicar no GitHub. A publicação de uma versão estável no GitHub inicia o envio ao PyPI após a aprovação dos testes e da distribuição.
+
+## Documentar um módulo novo
+
+Crie um guia em `docs/` com o nome completo do módulo e a extensão `.md`, como [pymtiger.ui](docs/pymtiger.ui.md). Ao gerar o portal, o catálogo associa o arquivo ao módulo pelo nome e inclui seu texto na busca.
+
+Abra com a tarefa que o leitor pode realizar. Inclua um exemplo Python independente, o resultado que ele pode conferir, os comandos de demonstração na raiz do repositório e os requisitos e limites por plataforma. Execute o exemplo antes de publicar.
+
+O portal exibe títulos de nível 1 e 2, parágrafos simples e blocos de código delimitados por três crases. Separe os parágrafos e títulos com linhas em branco. Adicione o guia ao [índice](docs/index.md) e a demonstração ao [catálogo de exemplos](exemplos/README.md).
 
 ## Qualidade e compatibilidade
 

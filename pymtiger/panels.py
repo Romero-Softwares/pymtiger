@@ -83,9 +83,10 @@ def paint(view, key, field, label, x, y, w, fit):
             label += f" · {field.percent(value)}%"
         elif isinstance(field, Slider) and not isinstance(field, ProgressBar):
             label += " · " + value
-        d.text(x, y+11, fit(label, w, 14), t.muted)
-        y += 20
-    h = field.height - (0 if field.checkbox else 20)
+        if field.show_label:
+            d.text(x, y+11, fit(label, w, 14), field.appearance.label_color or t.muted)
+        y += field.label_height
+    h = field.box_height
     collapsed = view.collapsed.get(id(field), ())
     if isinstance(field, TreeView):
         h = 32 * len(field.visible(collapsed))
@@ -96,7 +97,9 @@ def paint(view, key, field, label, x, y, w, fit):
         # O foco muda o preenchimento e a borda, mas preserva o fundo e a sombra.
         d.dynamic_start = len(d.commands)
         d.static_pixels = view.static_pixels
-    fill = t.disabled if not view.enabled(key) else t.hover if active else t.surface
+    fill = field.appearance.background or (t.hover if active else t.surface)
+    if not view.enabled(key):
+        fill = t.disabled
     d.rect(x, y, w, h, fill, radius,
            None if border else t.accent if active else t.line, 2 if active else 1)
     if isinstance(field, ProgressRing):
@@ -115,21 +118,21 @@ def paint(view, key, field, label, x, y, w, fit):
     elif isinstance(field, ImageView):
         field.draw(d, x+4, y+4, w-8, h-8)
     elif isinstance(field, Switch):
-        d.rect(x+10, y+7, 44, 24, t.accent if value else t.muted, 12)
-        d.circle(x+(42 if value else 22), y+19, 9, "#ffffff")
-        d.text(x+64, y+24, fit(label, w-72, 15), t.ink, 15)
+        size = field.appearance.font_size or 15
+        d.rect(x+10, y+h//2-12, 44, 24, t.accent if value else t.muted, 12)
+        d.circle(x+(42 if value else 22), y+h//2, 9, "#ffffff")
+        d.text(x+64, y+h//2+size//3, fit(label, w-72, size), field.appearance.color or t.ink, size)
     elif isinstance(field, Slider):
         length = max(1, w-28)
         amount = round(length*(int(value)-field.minimum)/(field.maximum-field.minimum))
-        d.rect(x+14, y+16, length, 6, t.line, 3)
+        accent = field.appearance.color or t.accent
+        d.rect(x+14, y+h//2-3, length, 6, t.line, 3)
         if amount:
-            d.rect(x+14, y+16, amount, 6, t.accent, 3)
+            d.rect(x+14, y+h//2-3, amount, 6, accent, 3)
         if view.enabled(key):
-            d.circle(x+14+amount, y+19, 9, t.accent)
+            d.circle(x+14+amount, y+h//2, 9, accent)
     elif isinstance(field, TextArea):
-        view.area_start[key], lines = view.area_lines(key, value, w-20, 15)
-        for i, line in enumerate(lines):
-            d.text(x+10, y+21+i*21, fit(line, w-20, 15), t.ink, 15, weight=400)
+        view.paint_input(key, field, value, x, y, w, h)
     else:
         if isinstance(field, DatePicker):
             d.text(x+w//2, y+21, value[:7], t.ink, 15, "middle")

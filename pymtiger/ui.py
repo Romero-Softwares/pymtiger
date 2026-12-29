@@ -1,7 +1,7 @@
 """Shared application model for web, desktop and mobile views."""
 from collections import deque
 from collections.abc import Mapping
-from copy import deepcopy
+from copy import copy, deepcopy
 from dataclasses import dataclass, field as data_field
 from typing import Callable
 from re import fullmatch
@@ -15,7 +15,46 @@ CURSORS = ("auto", "default", "pointer", "text", "wait", "crosshair", "not-allow
 
 
 @dataclass(frozen=True, kw_only=True)
+class Appearance:
+    """Medidas em pixels relativas à célula. A altura exclui o rótulo."""
+    x: int = 0
+    y: int = 0
+    width: int | None = None
+    height: int | None = None
+    padding: int | None = None
+    radius: int | None = None
+    font_size: int | None = None
+    color: str | None = None
+    background: str | None = None
+    label_color: str | None = None
+    hint_color: str | None = None
+    selection: str | None = None
+    selection_text: str | None = None
+    align: str | None = None
+
+    def __post_init__(self):
+        for name in ("x", "y", "width", "height", "padding", "radius", "font_size"):
+            value = getattr(self, name)
+            minimum = int(name in ("width", "height", "font_size"))
+            if value is None and name not in ("x", "y"):
+                continue
+            if type(value) is not int or value < minimum:
+                raise ValueError(f"Medida inválida em {name}")
+        for color in (self.color, self.background, self.label_color, self.hint_color,
+                      self.selection, self.selection_text):
+            if color is not None and not fullmatch(r"#[0-9a-fA-F]{6}", color):
+                raise ValueError("Use cores #RRGGBB")
+        if self.align not in (None, "left", "center", "right"):
+            raise ValueError("Alinhamento inválido")
+
+    def place(self, x, y, width):
+        available = max(1, width - self.x)
+        return x + self.x, y + self.y, min(self.width or available, available)
+
+
+@dataclass(frozen=True, kw_only=True)
 class Widget:
+    appearance: Appearance = Appearance()
     enabled: bool | Callable = data_field(
         default=True,
         metadata={"pymtiger.editor": ("Habilitado", "boolean", ())},
@@ -30,6 +69,8 @@ class Widget:
     )
 
     def __post_init__(self):
+        if not isinstance(self.appearance, Appearance):
+            raise TypeError("Use Appearance")
         if self.cursor not in CURSORS:
             raise ValueError("Cursor inválido")
 
@@ -218,7 +259,9 @@ class Grid(Widget):
 
     @staticmethod
     def _item_height(item):
-        return item.height if isinstance(item, (Field, DisplayText)) else 38
+        if isinstance(item, Field):
+            return item.label_height + item.box_height
+        return item.height if isinstance(item, DisplayText) else item.appearance.height or 38
 
     def iter_rows(self, width):
         """Distribui as colunas da grade antes da medição vertical dos controles."""
@@ -248,13 +291,15 @@ class Grid(Widget):
                 if isinstance(item, Grid):
                     end = item.arrange(x + left, y, right - left, boxes, values)
                 else:
-                    boxes.append((item, x + left, y, right - left))
-                    end = y + self._item_height(item)
+                    a, b, w = item.appearance.place(x + left, y, right - left)
+                    boxes.append((item, a, b, w))
+                    end = b + self._item_height(item)
                     if isinstance(item, Tabs) and values is not None:
                         for child in item.children.get(values[item.key], ()):
                             end += self.gap
-                            boxes.append((child, x+left, end, right-left))
-                            end += child.height
+                            a, b, w = child.appearance.place(x+left, end, right-left)
+                            boxes.append((child, a, b, w))
+                            end = b + self._item_height(child)
                 bottom = max(bottom, end)
             y = bottom
         return y
@@ -283,6 +328,10 @@ class _FieldError(ValueError):
 
 @dataclass(frozen=True)
 class Field(Control):
+    placeholder: str = data_field(default="", kw_only=True, metadata={"pymtiger.editor": ("Placeholder", "text", ())})
+    prefix: str = data_field(default="", kw_only=True, metadata={"pymtiger.editor": ("Prefixo", "text", ())})
+    suffix: str = data_field(default="", kw_only=True, metadata={"pymtiger.editor": ("Sufixo", "text", ())})
+    show_label: bool = data_field(default=True, kw_only=True)
     key: str
     label: str = data_field(
         metadata={"pymtiger.editor": ("Rótulo", "text", ())},
@@ -301,6 +350,15 @@ class Field(Control):
     def height(self):
         return 38 if self.checkbox else 58
 
+    @property
+    def label_height(self):
+        return 20 if self.show_label and not self.checkbox else 0
+
+    @property
+    def box_height(self):
+        natural = self.height - (0 if self.checkbox else 20)
+        return self.appearance.height or natural
+
     def validate(self, value):
         if self.options and value and value not in self.options:
             raise _FieldError("Opção inválida em {label}.", self.label)
@@ -308,6 +366,8 @@ class Field(Control):
     def __post_init__(self):
         super().__post_init__()
         check_border(self.border)
+        if not all(isinstance(v, str) for v in (self.placeholder, self.prefix, self.suffix)):
+            raise TypeError("Placeholder, prefixo e sufixo devem ser textos")
         if not self.key.isidentifier() or self.key.startswith("_"):
             raise ValueError("Chave de campo inválida")
         if self.checkbox and self.options:
@@ -527,11 +587,11 @@ class ImageView(Field):
     """Miniatura RGB em formato PPM P3 ou PNG."""
     height = 180
 
-    def __init__(self, key, label, path, *, border=None):
+    def __init__(self, key, label, path, *, border=None, **kwargs):
         from .picture import Picture
         picture = path if isinstance(path, Picture) else Picture(path, resolution=96)
         object.__setattr__(self, "picture", picture)
-        super().__init__(key, label, enabled=False, border=border)
+        super().__init__(key, label, enabled=False, border=border, **kwargs)
 
     @property
     def pixels(self):
@@ -546,16 +606,16 @@ class ImageView(Field):
 
 class VectorView(ImageView):
     """Desenho próprio com origem e dimensões do conteúdo."""
-    def __init__(self, key, label, painter, *, border=None):
+    def __init__(self, key, label, painter, *, border=None, **kwargs):
         object.__setattr__(self, "draw", painter)
-        Field.__init__(self, key, label, enabled=False, border=border)
+        Field.__init__(self, key, label, enabled=False, border=border, **kwargs)
 
 
 class SceneView(VectorView):
     """Cena vetorial com rotação opcional por arraste e teclado."""
     height = 278
 
-    def __init__(self, key, label, scene, *, border=None, interactive=False):
+    def __init__(self, key, label, scene, *, border=None, interactive=False, **kwargs):
         from .scene import Scene3D, DARK
         if not isinstance(scene, Scene3D):
             raise TypeError("Use Scene3D")
@@ -567,19 +627,19 @@ class SceneView(VectorView):
                 camera = scene if angles is None else scene._orbit(*angles)
                 camera.paint(frame, DARK, x, y, w, h, None)
 
-        super().__init__(key, label, paint, border=border)
+        super().__init__(key, label, paint, border=border, **kwargs)
 
 
 class SlidesView(ImageView):
     """Apresentação interativa. Cada janela controla sua própria reprodução."""
     height = 278
 
-    def __init__(self, key, label, slides, *, border=None):
+    def __init__(self, key, label, slides, *, border=None, **kwargs):
         from .slides import Slides
         if not isinstance(slides, Slides) or not slides._pages:
             raise ValueError("Use Slides com pelo menos um slide")
         object.__setattr__(self, "slides", slides)
-        Field.__init__(self, key, label, enabled=False, border=border)
+        Field.__init__(self, key, label, enabled=False, border=border, **kwargs)
 
 
 def MenuBar(**groups):
@@ -630,6 +690,14 @@ class Button(Action):
     def __init__(self, label, callback=None, **kwargs):
         if callback is None:
             callback = lambda state, values: None
+        super().__init__(label, callback, **kwargs)
+
+
+class Link(Button):
+    """Ação textual com o mesmo contrato de callback de Button."""
+    def __init__(self, label, callback, **kwargs):
+        kwargs.setdefault("cursor", "pointer")
+        kwargs.setdefault("validate", False)
         super().__init__(label, callback, **kwargs)
 
 
@@ -684,6 +752,24 @@ class DataTable:
 
 
 @dataclass(frozen=True)
+class PullToRefresh:
+    on_refresh: Callable
+    color: str = "#00A86B"
+    threshold: int = 72
+    animation_ms: int = 160
+
+    def __post_init__(self):
+        if not callable(self.on_refresh):
+            raise TypeError("Informe uma função de atualização")
+        if not isinstance(self.color, str) or not fullmatch("#[0-9a-fA-F]{6}", self.color):
+            raise ValueError("Use cor #RRGGBB")
+        if type(self.threshold) is not int or not 24 <= self.threshold <= 300:
+            raise ValueError("Distância entre 24 e 300 dp")
+        if type(self.animation_ms) is not int or not 0 <= self.animation_ms <= 2000:
+            raise ValueError("Duração entre 0 e 2000 ms")
+
+
+@dataclass(frozen=True)
 class Page(Control):
     title: str
     fields: tuple[Field, ...] = ()
@@ -694,9 +780,18 @@ class Page(Control):
     icon: str | None = None
     menus: tuple = ()
     context: tuple[Action, ...] = ()
+    refresh: PullToRefresh | None = data_field(default=None, kw_only=True)
+
+    def pull_to_refresh(self, on_refresh, **options):
+        """Retorna uma nova página com atualização por gesto no Android."""
+        page = copy(self)
+        object.__setattr__(page, "refresh", PullToRefresh(on_refresh, **options))
+        return page
 
     def __post_init__(self):
         super().__post_init__()
+        if self.refresh is not None and not isinstance(self.refresh, PullToRefresh):
+            raise TypeError("Use PullToRefresh em refresh")
         if self.icon is not None:
             validate_icon(self.icon)
         if self.layout is not None:

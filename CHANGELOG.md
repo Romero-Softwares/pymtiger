@@ -1,5 +1,16 @@
 # Histórico de versões
 
+## v3.4.0
+
+- A API `Appearance` permite personalizar campos, textos e links no desktop e na web. Os campos aceitam prefixos, sufixos e cores de seleção.
+- Melhorias na seleção de texto em campos simples e multilinha.
+- O Android ganha o gesto de puxar para atualizar. O portal inclui guias de módulos.
+- [Demonstração da personalização](https://github.com/Romero-Softwares/pymtiger/blob/v3.4.0/exemplos/interface/exemplo_personalizacao.py) no desktop e na web.
+- O Remote é experimental. A validação entre dois computadores físicos continua pendente.
+
+- [PyMTiger Remote](https://github.com/Romero-Softwares/pymtiger/blob/v3.4.0/docs/remote.md) adiciona sessões consentidas de laboratório,
+  transporte TLS mútuo, imagem sintética, captura de monitor no Windows e editor isolado.
+
 ## v3.3.1
 
 - Android usa API 35 para compilar e como alvo, com API 24 como requisito mínimo. O APK inclui ARM64 e x86_64 por padrão.

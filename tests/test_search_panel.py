@@ -324,14 +324,18 @@ class SearchTests(unittest.TestCase):
             self.assertIn(">fim<", v.svg.decode())
             v.key("f")
             v.key("Return")
-            self.assertIn("⟦f⟧im", v.svg.decode())
+            self.assertIn("#1559bf", v.svg.decode())
+            self.assertIn(">f<", v.svg.decode())
             v.key("Tab")
             v.key("Tab")
             self.assertNotIn("│", v.svg.decode())
-            self.assertIn("⟦f⟧im", v.svg.decode())
+            self.assertIn("#1559bf", v.svg.decode())
+            self.assertIn(">f<", v.svg.decode())
             v.key("Escape")
             v.key("Right")
-            self.assertEqual(v.svg.decode().count("│"), 1)
+            self.assertNotIn("#1559bf", v.svg.decode())
+            self.assertEqual(sum(c.operation == "rect" and c.args[2:4] in ((2, 19), (2, 20))
+                                 for c in v.frame.commands), 1)
 
     def test_find(self):
         v = self.view

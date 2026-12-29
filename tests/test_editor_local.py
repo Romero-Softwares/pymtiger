@@ -1,7 +1,7 @@
 import unittest
 
 from pymtiger.native_ui import Window
-from pymtiger.ui import App, Page, TextArea
+from pymtiger.ui import App, Field, Page, TextArea
 
 
 class EditorLocalTests(unittest.TestCase):
@@ -13,6 +13,33 @@ class EditorLocalTests(unittest.TestCase):
 
     def press(self, key):
         self.view.edit(self.field, key, False, True)
+
+    def test_reverse_drag_highlights_exact_copied_range(self):
+        text = "WiWi convite 123"
+        v = Window(App("Teste", Page("A", (Field("code", "Código", default=text),))))
+        x, y, _, _ = v.boxes[self.key]
+        start = x + 12 + v._field_width("WiWi ", 16)
+        end = x + 12 + v._field_width("WiWi convite", 16)
+        v.pointer(end, y+18, None, True)
+        v.mouse_move(start, y+18)
+        v.pointer(start, y+18, None, False)
+        copied = []
+        v.system_copy = copied.append
+        v.key("Ctrl+c")
+        self.assertEqual(copied, ["convite"])
+        self.assertIn((start, y+9, end-start, 21, "#1559bf"),
+                      [c.args[:5] for c in v.frame.commands if c.operation == "rect"])
+        self.assertIn(">convite<", v.svg.decode())
+        v.key("X")
+        self.assertEqual(v.session.values["code"], "WiWi X 123")
+        self.assertNotIn("#1559bf", v.svg.decode())
+
+    def test_select_all_includes_empty_line(self):
+        self.values["doc"] = "ação\n\nfim"
+        self.view.key("Ctrl+a")
+        bands = [c for c in self.view.frame.commands
+                 if c.operation == "rect" and c.args[4] == "#1559bf"]
+        self.assertEqual(len(bands), 3)
 
     def test_drag_uses_new_viewport_and_stops_on_release(self):
         v = self.view

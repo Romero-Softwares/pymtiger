@@ -1,7 +1,7 @@
 """Controles da PyMTiger para superfícies nativas."""
 import sys
 from functools import lru_cache
-from .ui import Field, Label, Widget, Slider, Switch, RadioButton, TextArea, DatePicker
+from .ui import Field, Label, Link, Widget, Slider, Switch, RadioButton, TextArea, DatePicker
 from .editing import Editor, boundaries
 from . import panels
 from .ui import Bar, Button, DisplayText, ImageView, SceneView, SlidesView, TreeView, FilePicker
@@ -314,33 +314,156 @@ class Window(Editor):
             d.text(center, self.bottom+(48 if icon else 36),
                    self.fit(s.translate(page.title), max(1, width-12), 14), color, 14, "middle")
 
+    def _field_width(self, text, size):
+        if self.frame.pixel_font:
+            from .pixel_font import measure
+            return measure(text, size)
+        if sys.platform == "win32":
+            from .win32_ui import measure
+            try:
+                return measure(text, size, 400)
+            except OSError:
+                pass
+        from unicodedata import east_asian_width
+        return round(sum(size * (1.1 if c in "MW@%&" or east_asian_width(c) in ("W", "F")
+                                 else .78) for c in text))
+
+    def paint_input(self, key, field, value, x, y, w, h):
+        s, d, style = self.session, self.frame, field.appearance
+        area = isinstance(field, TextArea)
+        size = min(style.font_size or (15 if area else 16), max(1, h-6))
+        pad = style.padding if style.padding is not None else (10 if area else 12)
+        pad = min(pad, w//3)
+        step = size + 6
+        rows = max(1, (h-6)//step) if area else 1
+        baseline = y + (min(step, h-3) if area else (h+size)//2-2)
+        left, right = x+pad, x+w-pad
+        hint = style.hint_color or s.theme.muted
+        for text, first in ((field.prefix, True), (field.suffix, False)):
+            if not text:
+                continue
+            limit = max(0, (right-left-8)//2)
+            text = self.fit(s.translate(text), limit, size)
+            width = self._field_width(text, size)
+            if width > limit or not text:
+                continue
+            d.text(left if first else right-width, baseline, text, hint, size, weight=400)
+            if first:
+                left += width+6
+            else:
+                right -= width+6
+        width = max(1, right-left)
+        focused = self.focus == key
+        start, lines = 0, [value]
+        if area:
+            start, lines = self.area_lines(key, value, width, size, rows, raw=True)
+            self.area_start[key] = start
+        offsets = self.line_offsets(key, value) if focused and area else (0,)
+        origins = []
+        self.input_geometry[key] = origins, size, step, rows, baseline-size-y
+        ink = style.color or s.theme.ink
+        for i, line in enumerate(lines):
+            top = baseline + i*step
+            dx = 0
+            if style.align in ("center", "right"):
+                dx = max(0, width-2-self._field_width(line, size))
+                if style.align == "center":
+                    dx //= 2
+            origins.append(left+dx-x)
+            if not value and field.placeholder and not (focused and getattr(self, "preedit", "")):
+                text = self.fit(s.translate(field.placeholder), width, size)
+                gap = max(0, width-self._field_width(text, size))
+                shift = gap if style.align == "right" else gap//2 if style.align == "center" else 0
+                d.text(left+shift, top, text, hint, size, weight=400)
+            if focused:
+                self.draw_editor_line(key, line, offsets[start+i], left+dx, top, width-dx, size, ink)
+            elif line:
+                d.text(left+dx, top, self.fit(line, width-dx, size), ink, size, weight=400)
+
+    def draw_editor_line(self, key, line, offset, x, y, width, size, ink):
+        # As posições são do texto original, sem inserir símbolos de seleção.
+        d = self.frame
+        pos = self.cursor - offset
+        active = 0 <= pos <= len(line)
+        selected = self.anchor is not None and self.anchor != self.cursor
+        if active and not selected and not self.search and getattr(self, "preedit", ""):
+            line = line[:pos] + self.preedit + line[pos:]
+            pos += len(self.preedit)
+        stops = boundaries(line)
+        width = max(1, width - 2)
+        start = 0
+        if active and self.text_drag:
+            start = min(pos, self._previous_offsets.get((key, offset), 0))
+        if active and self._field_width(line[start:pos], size) > width:
+            lo, hi = 0, len(stops)-1
+            while lo < hi:
+                mid = (lo + hi) // 2
+                if self._field_width(line[stops[mid]:pos], size) <= width:
+                    hi = mid
+                else:
+                    lo = mid + 1
+            start = stops[lo]
+        if start:
+            self.visible_offsets[key, offset] = start
+        lo, hi = 0, len(stops)
+        while lo + 1 < hi:
+            mid = (lo + hi) // 2
+            if self._field_width(line[start:stops[mid]], size) <= width:
+                lo = mid
+            else:
+                hi = mid
+        end = stops[lo]
+        visible = line[start:end]
+        if selected:
+            a, b = sorted((self.anchor - offset, pos))
+            left, right = max(start, a), min(end, b)
+            newline = end == len(line) and a <= end < b
+            if left < right or newline:
+                dx = self._field_width(line[start:left], size)
+                extent = self._field_width(line[start:right], size)
+                if newline:
+                    extent = min(width + 2, extent + 6)
+                style = self.control(key).appearance
+                d.rect(x + dx, y - size, max(2, extent - dx), size + 5, style.selection or "#1559bf")
+                if left > start:
+                    d.text(x, y, line[start:left], ink, size, weight=400)
+                d.text(x + dx, y, line[left:right], style.selection_text or "#ffffff", size, weight=400)
+                if right < end:
+                    d.text(x + extent, y, line[right:end], ink, size, weight=400)
+                return
+        d.text(x, y, visible, ink, size, weight=400)
+        if active and not selected and not self.search:
+            d.rect(x + self._field_width(line[start:pos], size), y-size, 2, size+4, ink)
+
     def text_position(self, key, x, y):
-        from unicodedata import normalize
         value = self.session.values[self.control(key).key]
-        left, top, _, _ = self.boxes[key]
-        available = x - left - 12
-        offset, size = 0, 16
+        origins, size, step, rows, top = self.input_geometry[key]
+        box_x, box_y, _, _ = self.boxes[key]
+        top += box_y
+        offset, left = 0, box_x + origins[0]
         if isinstance(self.control(key), TextArea):
             offsets = self.line_offsets(key, value)
             start = (self.text_drag[2] if self.text_drag and self.text_drag[0] == key
                      else self.area_start.get(key, 0))
-            row = min(len(offsets)-1, start + max(0, min(4, (y-top-6)//21)))
+            row = min(len(offsets)-1, start + max(0, min(rows-1, (y-top)//step)))
+            left = box_x + origins[min(len(origins)-1, row-start)]
             offset = offsets[row]
             end = offsets[row+1]-1 if row+1 < len(offsets) else len(value)
-            value, available, size = value[offset:end], x-left-10, 15
+            value = value[offset:end]
+        available = x-left
         hidden = self.visible_offsets.get((key, offset), 0)
         if hidden:
             if x < left:
                 return offset + boundaries(value[:hidden])[-2]
             offset += hidden
             value = value[hidden:]
-            available -= size // 2
         stops = boundaries(value)
         lo, hi = 0, len(stops)
         while lo + 1 < hi:
             mid = (lo + hi) // 2
-            prefix = normalize("NFC", value[:stops[mid]])
-            if available > 0 and self.fit(prefix, available, size) == prefix:
+            right = self._field_width(value[:stops[mid]], size)
+            left_edge = self._field_width(value[:stops[mid-1]], size)
+            if 2 * available >= left_edge + right:
                 lo = mid
             else:
                 hi = mid
@@ -374,7 +497,8 @@ class Window(Editor):
             if isinstance(field, TextArea) and not top <= y < top+height:
                 rows = self.line_offsets(hit, self.session.values[field.key])
                 start = self.text_drag[2] + (-1 if y < top else 1)
-                self.text_drag = hit, self.text_drag[1], max(0, min(start, len(rows)-5))
+                count = self.input_geometry[hit][3]
+                self.text_drag = hit, self.text_drag[1], max(0, min(start, len(rows)-count))
             self.anchor = self.text_drag[1]
             self.cursor = self.text_position(hit, x, y)
             self.refresh(reuse=True)
@@ -417,6 +541,8 @@ class Window(Editor):
     def field_surface(self, key, x, y, width, height, border):
         t = self.session.theme
         radius = min(border.corners) if border else t.field_radius
+        if not border and self.control(key).appearance.radius is not None:
+            radius = self.control(key).appearance.radius
         depth = t.field_elevation
         if depth and self.enabled(key):
             self.frame.shadow(x, y + depth, width, height, opacity=.12,
@@ -461,8 +587,10 @@ class Window(Editor):
             if parent and s.values[parent[0].key] != parent[1]:
                 self.open = None
         self.boxes = {}
+        self._previous_offsets = getattr(self, "visible_offsets", {})
         self.visible_offsets = {}
         self.area_start = {}
+        self.input_geometry = {}
         d = self.frame = Drawing(self.width, self.height, pixel_font=s.app.pixel_font)
         d.reduce_motion = self.reduce_motion
         from .effects import layers
@@ -485,11 +613,27 @@ class Window(Editor):
         y = (self.header + 34 if self.header else 18) - self.scroll
 
         def box(key, left, width, fill=WHITE):
-            self.boxes[key] = left, y, width, 38
+            item = self.control(key)
+            look = item.appearance
+            h = 38
+            if key[0] == "f":
+                h = item.box_height
+            elif key[0] in ("a", "p"):
+                h = look.height or 38
+            self.boxes[key] = left, y, width, h
             active = self.search is None and key in (self.focus, self.hover)
             enabled = self.enabled(key)
+            if isinstance(item, Link) and key[0] == "a":
+                if active and enabled:
+                    d.rect(left, y, width, h, t.hover, look.radius or 0)
+                elif look.background:
+                    d.rect(left, y, width, h, look.background, look.radius or 0)
+                return
+            fill = look.background or fill
             if not enabled:
                 fill, active = t.disabled, False
+            elif self.hover == key and look.background:
+                fill = mix(fill, INK, .14 if self.pressed == key else .07)
             elif self.hover == key:
                 fill = t.highlight if self.pressed == key else "#1559ab" if fill == BLUE else t.hover
             style = self.control(key).style if key[0] == "a" else None
@@ -499,52 +643,73 @@ class Window(Editor):
                 raised = self.hover == key and self.pressed != key
                 inset = 0 if raised else 2
                 d.shadow(left + inset, y + (4 if raised else 2),
-                         width - 2 * inset, 38, "#000000", 0.18 if raised else 0.10,
-                         radius=9, blur=2 if raised else 1)
+                         width - 2 * inset, h, "#000000", 0.18 if raised else 0.10,
+                         radius=9 if look.radius is None else look.radius, blur=2 if raised else 1)
             effects = self.control(key).effects if key[0] == "a" and enabled else None
             border = self.control_border(key)
-            radius = (self.field_surface(key, left, y, width, 38, border) if key[0] == "f"
-                      else min(border.corners) if border else 9)
-            depth = self.control(key).depth if key[0] == "a" and enabled else 0
+            radius = (self.field_surface(key, left, y, width, h, border) if key[0] == "f"
+                      else min(border.corners) if border else 9 if look.radius is None else look.radius)
+            depth = min(h-1, item.depth) if key[0] == "a" and enabled else 0
             top = y + (depth if self.pressed == key else 0)
             if depth:
-                d.rect(left, y+depth, width, 38-depth, mix(fill, "#000000", .45), radius)
-            d.effect(left, top, width, 38-depth, effects, radius,
+                d.rect(left, y+depth, width, h-depth, mix(fill, "#000000", .45), radius)
+            d.effect(left, top, width, h-depth, effects, radius,
                      fill=fill, stroke=None if border else BLUE if active else LINE,
                      thickness=2 if active else 1)
-            d.border(left, top, width, 38-depth, border)
+            d.border(left, top, width, h-depth, border)
+
+        def styled_text(item, text, left, top, width, height, color, align, pad):
+            look = item.appearance
+            size = min(look.font_size or 15, max(1, height-4))
+            pad = pad if look.padding is None else look.padding
+            text = fit(text, max(1, width-2*pad), size)
+            align = look.align or align
+            pos = left+pad
+            if align == "center":
+                pos = left+width//2
+            elif align == "right":
+                pos = max(pos, left+width-pad-self._field_width(text, size))
+            d.text(pos, top+height//2+size//3, text, color, size,
+                   "middle" if align == "center" else "start")
 
         def caption(key, label, left, width, color):
             label = s.translate(label)
             if key[0] == "a" and self.enabled(key) and self.control(key).style:
                 color = self.control(key).style.ink
-            icon = self.control(key).icon
+            item = self.control(key)
+            icon = item.icon
+            h = self.boxes[key][3]
+            if self.enabled(key):
+                color = item.appearance.color or (BLUE if isinstance(item, Link) else color)
             depth = self.control(key).depth if key[0] == "a" and self.enabled(key) else 0
             top = y + (depth if self.pressed == key else 0) - depth//2
             if icon and width >= 72:
-                d.icon(left + 10, top + 9, icon, color)
-                d.text(left + 38, top + 24, fit(label, width - 48, 15), color, 15)
+                d.icon(left + 10, top + h//2-10, icon, color)
+                styled_text(item, label, left+28, top, width-28, h, color, "left", 10)
             else:
-                d.text(left + width // 2, top + 24, fit(label, width - 12, 15), color, 15, "middle")
+                styled_text(item, label, left, top, width, h, color, "center", 6)
 
         def buttons(labels, prefix, top):
             nonlocal y
             count = min(len(labels), max(1, w // 200))
+            row = bottom = y
             for i, label in enumerate(labels):
                 if i and i % count == 0:
-                    y += 46
+                    row = bottom+8
                 width = (w + 8) // count - 8
                 left = x + i % count * (width + 8)
                 primary = prefix == "a" and i == 0
                 selected = prefix == "p" and s.index == i
                 key = (prefix, s.toolbar[i] if prefix == "a" else i)
+                left, y, width = self.control(key).appearance.place(left, row, width)
                 box(key, left, width, BLUE if primary else t.highlight if selected else WHITE)
+                bottom = max(bottom, y+self.boxes[key][3])
                 color = "#ffffff" if primary and not self.pressed == self.hover == key else INK
                 if not self.enabled(key):
                     color = MUTED
                 caption(key, label, left, width, color)
             if labels:
-                y += top
+                y = bottom + top - 38
 
         if not self.header:
             d.rect(x, y, 34, 34, BLUE, 10)
@@ -576,26 +741,28 @@ class Window(Editor):
             y = top
             key = ("f", i)
             value = s.values[field.key]
+            look, h = field.appearance, field.box_height
             label = s.translate(field.label) + (" *" if field.required else "")
             if isinstance(field, (Switch, RadioButton, TextArea, Slider, DatePicker, ImageView)):
                 return panels.paint(self, key, field, label, x, y, w, fit)
             if field.checkbox:
                 box(key, x, w)
-                d.rect(x + 12, y + 9, 20, 20, BLUE if value else WHITE, 5, LINE)
+                d.rect(x + 12, y + h//2-10, 20, 20, BLUE if value else WHITE, 5, LINE)
                 if value:
-                    d.icon(x + 13, y + 10, "check", "#ffffff", 18)
-                d.text(x + 44, y + 24, fit(label, w - 54, 15), INK, 15)
+                    d.icon(x + 13, y + h//2-9, "check", "#ffffff", 18)
+                styled_text(field, label, x+34, y, w-34, h, look.color or INK, "left", 10)
             else:
-                d.text(x, y + 11, fit(label, w, 14), MUTED)
-                y += 20
+                if field.show_label:
+                    d.text(x, y + 11, fit(label, w, 14), look.label_color or MUTED)
+                y += field.label_height
                 box(key, x, w)
                 if field.options:
-                    value = value or s.translate("Selecione")
-                    d.icon(x + w - 30, y + 10, "down", INK, 18)
-                elif self.focus == key:
-                    value = self.visible_editor(value, w-46, 16)
-                d.text(x + 12, y + 25, fit(value, w - 46, 16), INK, 16, weight=400)
-            return y + 51
+                    value = value or s.translate(field.placeholder or "Selecione")
+                    d.icon(x + w - 30, y + h//2-9, "down", INK, 18)
+                    styled_text(field, value, x, y, w-22, h, look.color or INK, "left", 12)
+                else:
+                    self.paint_input(key, field, value, x, y, w, h)
+            return y + h + 13
 
         if page.layout:
             items = []
@@ -610,7 +777,11 @@ class Window(Editor):
                     if isinstance(item, DisplayText):
                         draw_title(d, item, text, t, left, y, width)
                     else:
-                        d.text(left, y + 24, fit(text, width, 15), INK, 15)
+                        look = item.appearance
+                        h = look.height or 38
+                        if look.background:
+                            d.rect(left, y, width, h, look.background, look.radius or 0)
+                        styled_text(item, text, left, y, width, h, look.color or INK, "left", 0)
                 else:
                     key = ("a", ai)
                     box(key, left, width, BLUE if not ai else WHITE)
@@ -622,7 +793,7 @@ class Window(Editor):
             for i, field in enumerate(page.fields):
                 parent = page.parents.get(field.key)
                 if not parent or s.values[parent[0].key] == parent[1]:
-                    y = draw_field(i, field, x, y, w)
+                    y = draw_field(i, field, *field.appearance.place(x, y, w))
             buttons([page.actions[i].label for i in s.toolbar], "a", 52)
         if s.message:
             d.text(x, y + 12, fit(s.message, w, 15), t.error if s.error else t.success, 15)
@@ -727,19 +898,20 @@ class Window(Editor):
                 self.set_focus(self.menu_key if self.menu_key in self.boxes else None)
         if self.open is not None:
             field = page.fields[self.open]
-            x, y, w, _ = self.boxes["f", self.open]
+            x, y, w, field_height = self.boxes["f", self.open]
             browsing = isinstance(field, FilePicker) and field.recursive
             choices = field.entries(self.folder) if browsing else ("", *field.options)
             selected = self.option_index if browsing else choices.index(s.values[field.key])
             visible = max(1, self.height // 38)
             start = max(0, min(len(choices) - visible,
                                selected - visible // 2))
-            y = max(0, min(y + 40, self.height - min(visible, len(choices)) * 38))
+            y = max(0, min(y + field_height + 2, self.height - min(visible, len(choices)) * 38))
             for j, label in enumerate(choices[start:start+visible], start):
                 box(("o", j), x, w, t.disabled if j == selected else WHITE)
                 if j == selected:
                     d.rect(x + 2, y + 3, 4, 32, t.accent, 2)
-                d.text(x + 12, y + 24, fit(label or s.translate("Selecione"), w-24, 15), INK, 15)
+                prompt = s.translate(field.placeholder or "Selecione")
+                d.text(x + 12, y + 24, fit(label or prompt, w-24, 15), INK, 15)
                 y += 38
         if self.popup:
             _, entries, left, top = self.popup
@@ -981,6 +1153,7 @@ class Window(Editor):
         if self.search:
             self.search.pointer(self, x, y, down)
             return self.refresh()
+        last_position = self.mouse_position
         self.mouse_position = (x, y)
         drag, self.text_drag = self.text_drag, None
         origin, self.slide_origin = self.slide_origin, None
@@ -1059,7 +1232,7 @@ class Window(Editor):
                     self.session.emit(target, "drop", value)
             elif hit and hit == pressed:
                 if drag and drag[0] == hit:
-                    position = self.text_position(hit, x, y)
+                    position = self.cursor if last_position == (x, y) else self.text_position(hit, x, y)
                     self.activate(*hit)
                     self.cursor = position
                     self.anchor = drag[1] if drag[1] != self.cursor else None

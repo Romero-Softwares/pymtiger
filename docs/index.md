@@ -10,6 +10,8 @@ Comece pelo [primeiro aplicativo](../README.md#instalação-e-primeiro-aplicativ
 | Testar a perda de sinal de um sensor | [Automação e Modbus](automacao_modbus.md) | `python -m exemplos.automacao.exemplo_automacao --modbus` |
 | Inspecionar duas curvas no mesmo intervalo | [Sinais, FFT e histórico](dados.md) | `python -m exemplos.dados.exemplo_sinais` |
 | Criar telas, temas e sessões | [Interfaces](interfaces.md) | `python -m exemplos.interface.exemplo_universal` |
+| Personalizar campos, seleção e links | [pymtiger.ui](pymtiger.ui.md) | `python -m exemplos.interface.exemplo_personalizacao` |
+| Testar quadros e assistência local | [pymtiger.remote](pymtiger.remote.md) · [Painel experimental](remote.md) | `python -m exemplos.remote.assistencia` |
 | Desenhar painéis com luz e materiais | [Gráficos e ícones](graficos.md) | `python -m exemplos.graficos.exemplo_efeitos` |
 | Explorar uma cena interativa | [Motor 3D](motor_3d.md) | `python -m exemplos.cenas.exemplo_orbita` |
 

@@ -444,7 +444,7 @@ Passe coordenadas físicas da tela inteira a `touch()`. O início fora da
 
 ## Projeto Android
 
-Para compilar a versão 3.3.1, use o [repositório na tag v3.3.1](https://github.com/Romero-Softwares/pymtiger/tree/v3.3.1).
+Para compilar a versão 3.4.0, use o [repositório na tag v3.4.0](https://github.com/Romero-Softwares/pymtiger/tree/v3.4.0).
 O wheel e o pacote de fontes do PyPI dessa versão não incluem os arquivos
 Java e C necessários para construir a ponte.
 
