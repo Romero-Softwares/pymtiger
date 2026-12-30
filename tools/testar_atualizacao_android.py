@@ -3,6 +3,7 @@ import re
 import subprocess
 import sys
 import time
+import xml.etree.ElementTree as ET
 
 
 def adb(*args):
@@ -21,6 +22,13 @@ def screen(expected=None):
     raise RuntimeError(f"Janela Android indisponível ou sem {expected!r}")
 
 
+def marker_bounds(xml):
+    for node in ET.fromstring(xml).iter("node"):
+        if any("Aguardando gesto" in node.get(key, "") for key in ("text", "content-desc")):
+            return node.get("bounds")
+    return None
+
+
 def main(apk, package):
     print("API", adb("shell", "getprop", "ro.build.version.sdk").strip())
     if apk != "--installed":
@@ -28,7 +36,9 @@ def main(apk, package):
     print(adb("shell", "am", "start", "-S", "-n",
               package + "/org.pymtiger.demo.AppActivity"))
     time.sleep(1)
-    screen("Aguardando gesto")
+    origin = marker_bounds(screen("Aguardando gesto"))
+    if not origin:
+        raise RuntimeError("Posição inicial da leitura indisponível")
     width, height = map(int, re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1])
     x = str(width // 2)
 
@@ -41,7 +51,9 @@ def main(apk, package):
         raise RuntimeError("Lista não rolou")
     for _ in range(6):
         swipe(.25, .85)
-        if "Aguardando gesto" in screen():
+        position = marker_bounds(screen())
+        print("Posição da leitura", position, "topo", origin)
+        if position == origin:
             break
     else:
         raise RuntimeError("A lista não voltou ao topo ou atualizou antes do topo")
