@@ -12,10 +12,13 @@ import zlib
 from collections import deque
 
 from . import codec
+from .files import BLOCK, FileTransfer
 from .session import Frame, MemorySink, State, valid_text
 
 HEADER = struct.Struct("!3sBIII")
 REMOTE_V2 = "pymtiger-remote/2"
+REMOTE_V3 = "pymtiger-remote/3"
+REMOTE_V4 = "pymtiger-remote/4"
 LIMIT = 27_000_000
 NETWORKS = tuple(map(ipaddress.ip_network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
 
@@ -33,7 +36,7 @@ def context(ca, cert, key, server):
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     ctx.verify_mode = ssl.CERT_REQUIRED
     if ssl.HAS_ALPN:
-        ctx.set_alpn_protocols([REMOTE_V2, codec.PROTOCOL])
+        ctx.set_alpn_protocols([REMOTE_V4, REMOTE_V3, REMOTE_V2, codec.PROTOCOL])
     ctx.load_cert_chain(cert, key)
     return ctx
 
@@ -78,6 +81,7 @@ class Channel:
         self.tx = self.rx = 0
         self.blocks = blocks
         self.extended = False
+        self.files = False
         self.received = 0
         self.reference = self.key = None
 
@@ -93,7 +97,11 @@ class Channel:
     def send(self, kind, fields, frame=None):
         body = json.dumps(fields, ensure_ascii=False).encode()
         data = b""
-        if kind == 2 and self.blocks:
+        if kind == 4:
+            data = frame or b""
+            if len(data) > BLOCK:
+                raise ValueError("Bloco excessivo")
+        elif kind == 2 and self.blocks:
             if frame:
                 data = codec.encode(frame, self.base(fields))
             self.reference = frame
@@ -112,13 +120,16 @@ class Channel:
     def receive(self, expected):
         magic, kind, seq, length, size = HEADER.unpack(read_exact(self.stream, HEADER.size))
         if (magic != b"MT1" or kind != expected or seq != self.rx + 1 or length > 8192
-                or size > LIMIT + 65536 or (size and kind != 2)):
+                or size > LIMIT + 65536 or (size and kind not in (2, 4))
+                or (kind == 4 and size > BLOCK)):
             raise ValueError("Cabeçalho inválido")
         self.rx = seq
         self.received += HEADER.size + length + size
         fields = json.loads(read_exact(self.stream, length).decode())
         if not isinstance(fields, list):
             raise ValueError("Mensagem inválida")
+        if kind == 4:
+            return fields, read_exact(self.stream, size)
         frame = None
         if size:
             width, height = fields[-2:]
@@ -140,13 +151,15 @@ class Channel:
 def video_channel(stream):
     stream.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
     protocol = stream.selected_alpn_protocol() if ssl.HAS_ALPN else None
-    channel = Channel(stream, blocks=protocol in (REMOTE_V2, codec.PROTOCOL))
-    channel.extended = protocol == REMOTE_V2
+    channel = Channel(stream, blocks=protocol in (REMOTE_V4, REMOTE_V3, REMOTE_V2, codec.PROTOCOL))
+    channel.extended = protocol in (REMOTE_V4, REMOTE_V3, REMOTE_V2)
+    channel.transitions = protocol in (REMOTE_V4, REMOTE_V3)
+    channel.files = protocol == REMOTE_V4
     return channel
 
 
 class Endpoint:
-    def __init__(self, ca, cert, key, *, ip="127.0.0.1", port=48630, lan=False):
+    def __init__(self, ca, cert, key, *, ip="127.0.0.1", port=48630, lan=False, auto_receive=True):
         self.ip = address(ip, lan)
         self.port = port
         self.credentials = ca, cert, key
@@ -156,6 +169,7 @@ class Endpoint:
         self.history = deque(maxlen=100)
         self.outbox = None
         self.guard = threading.Lock()
+        self.files = FileTransfer(auto_receive=auto_receive)
 
     def send_chat(self, text):
         if not valid_text(text, 1024):
@@ -178,6 +192,7 @@ class Endpoint:
 
     def close(self):
         self.stop.set()
+        self.files.activate(None)
         if self.stream:
             try:
                 self.stream.shutdown(socket.SHUT_RDWR)
@@ -199,8 +214,25 @@ class RemoteHost(Endpoint):
         self.session.close()
         super().close()
 
-    def run(self):
+    def _serve(self, client, ctx):
+        with client:
+            client.settimeout(5)
+            with ctx.wrap_socket(client, server_side=True) as stream:
+                self.stream = stream
+                channel = video_channel(stream)
+                peer = hashlib.sha256(stream.getpeercert(True)).hexdigest()
+                (token,), _ = channel.receive(1)
+                self.invite.consume(peer, token)
+                self.session.request(peer)
+                return self.exchange(channel)
+
+    def run(self, *, connection=None):
         try:
+            if connection is not None:
+                with connection:
+                    ctx = context(*self.credentials, True)
+                    self.ready.set()
+                    return self._serve(connection, ctx)
             ctx = context(*self.credentials, True)
             with socket.create_server((self.ip, self.port), backlog=1) as listener:
                 self.port = listener.getsockname()[1]
@@ -213,17 +245,8 @@ class RemoteHost(Endpoint):
                         client, _ = listener.accept()
                     except socket.timeout:
                         continue
-                    with client:
-                        client.settimeout(5)
-                        with ctx.wrap_socket(client, server_side=True) as stream:
-                            self.stream = stream
-                            channel = video_channel(stream)
-                            peer = hashlib.sha256(stream.getpeercert(True)).hexdigest()
-                            (token,), _ = channel.receive(1)
-                            self.invite.consume(peer, token)
-                            listener.close()
-                            self.session.request(peer)
-                            return self.exchange(channel)
+                    listener.close()
+                    return self._serve(client, ctx)
         finally:
             self.close()
 
@@ -247,7 +270,23 @@ class RemoteHost(Endpoint):
             channel.send(2, [state.value, epoch, capability,
                              message if frame else None, frame.width if frame else 0,
                              frame.height if frame else 0], frame)
+            if channel.files:
+                self.files.activate(epoch if frame and session.status()[1] == epoch else None)
+                channel.send(4, *self.files.outgoing())
             (reply, action, text, chat), _ = channel.receive(3)
+            if channel.files:
+                packet = channel.receive(4)
+                if session.status()[1] == epoch and frame:
+                    def resolve_drop(x, y):
+                        from .windows import Monitor
+                        if state != State.CONTROL or not isinstance(session.source, Monitor):
+                            raise ValueError()
+                        folder = session.source.drop_folder(x, y, (frame.width, frame.height))
+                        if session.status()[1] != epoch:
+                            raise ValueError()
+                        return folder
+
+                    self.files.incoming(*packet, resolve_drop=resolve_drop)
             delay = round((time.monotonic() - sent) * 1000)
             if reply != epoch or action not in ("poll", "request", "insert", "event"):
                 raise ValueError("Resposta inválida")
@@ -260,7 +299,14 @@ class RemoteHost(Endpoint):
             if action == "insert" and state == State.CONTROL:
                 session.insert(epoch, text)
             if action == "event" and desktop:
-                session.event(epoch, text)
+                if channel.transitions and isinstance(text, list) and text[:1] == ["batch"]:
+                    if not 2 <= len(text) <= 25:
+                        raise ValueError("Lote de entrada inválido")
+                    for item in text[1:]:
+                        if not session.event(epoch, item):
+                            break
+                else:
+                    session.event(epoch, text)
             if chat is not None and frame and valid_text(chat, 1024):
                 self.received_chat(chat)
             # Limita a cadência sem somar captura, compressão e ida e volta à espera.
@@ -277,14 +323,21 @@ class RemoteViewer(Endpoint):
         self.control_available = False
         self.desktop_control = False
         self.metrics = ""
-        self.actions = deque(maxlen=12)
+        self.transitions = False
+        self.actions = deque(maxlen=96)
 
     def event(self, *args):
         with self.guard:
             if (self.stop.is_set() or self.state != State.CONTROL
                     or not self.control_available or not self.desktop_control):
                 raise PermissionError("Controle indisponível")
+            if (args[:1] == ("move",) and self.actions and self.actions[-1][0] == "event"
+                    and self.actions[-1][1][:1] == ("move",)):
+                self.actions.pop()
             if len(self.actions) == self.actions.maxlen:
+                if self.transitions:
+                    self.actions.clear()
+                    self.actions.append(("event", ("release",)))
                 raise BufferError("Entrada ocupada")
             self.actions.append(("event", args))
 
@@ -309,11 +362,32 @@ class RemoteViewer(Endpoint):
     def discard_input(self):
         with self.guard:
             self.actions.clear()
+            if self.transitions and self.desktop_control and self.state == State.CONTROL:
+                self.actions.append(("event", ("release",)))
 
-    def run(self, token):
+    def _next_action(self):
+        if not self.actions:
+            return "poll", None
+        action = self.actions.popleft()
+        if self.transitions and action[0] == "event":
+            batch = ["batch", action[1]]
+            while len(batch) < 25 and self.actions and self.actions[0][0] == "event":
+                # Dê ao Windows um ciclo para iniciar o arraste antes de soltar.
+                if batch[-1][:1] == ("move",) and self.actions[0][1][:1] == ("up",):
+                    break
+                if batch[-1][:1] in (("down",), ("up",)) and self.actions[0][1][:1] == ("vk",):
+                    break
+                batch.append(self.actions.popleft()[1])
+            return "event", batch
+        return action
+
+    def run(self, token, *, connection=None):
         try:
-            ctx = context(*self.credentials, False)
-            with socket.create_connection((self.ip, self.port), timeout=5) as client:
+            if connection is None:
+                connection = socket.create_connection((self.ip, self.port), timeout=5)
+            with connection as client:
+                client.settimeout(5)
+                ctx = context(*self.credentials, False)
                 with ctx.wrap_socket(client, server_hostname=self.ip) as stream:
                     self.stream = stream
                     channel = video_channel(stream)
@@ -347,7 +421,8 @@ class RemoteViewer(Endpoint):
                             self.epoch, self.state = epoch, state
                             self.control_available = bool(frame and available)
                             self.desktop_control = desktop
-                            action = self.actions.popleft() if self.actions else ("poll", None)
+                            self.transitions = channel.transitions
+                            action = self._next_action()
                         if frame:
                             self.sink.show(channel.rx, frame)
                             if valid_text(chat, 1024):
@@ -355,7 +430,12 @@ class RemoteViewer(Endpoint):
                         else:
                             self.sink.clear()
                         message = self.take_chat() if frame else None
+                        if channel.files:
+                            self.files.activate(epoch if frame else None)
+                            self.files.incoming(*channel.receive(4))
                         channel.send(3, [epoch, *action, message if frame else None])
+                        if channel.files:
+                            channel.send(4, *self.files.outgoing())
         finally:
             self.close()
             self.state = State.END

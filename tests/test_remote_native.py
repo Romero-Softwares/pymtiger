@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from exemplos.remote.assistencia import Sessao, Pad, RemoteHost, RemoteViewer, RemoteSession, State, Synthetic
-from exemplos.remote.certificados import issue, openssl
+from exemplos.remote.certificados import issue
 from exemplos.remote.painel import Painel
 
 
@@ -16,6 +16,30 @@ def click(view, kind, index):
 
 
 class NativeRemoteTests(unittest.TestCase):
+    def test_painel_recolhido_preserva_video_e_rascunho(self):
+        from pymtiger.remote import Frame
+        client = RemoteViewer(None, None, None)
+        view = Sessao(client, "", code="1234")
+        client.state = State.VIEW
+        client.sink.show(1, Frame(4, 3, bytes(36)))
+        view.resize(876, 680)
+        initial = view.screen
+        self.assertGreater(initial[3], view.height * 0.9)
+        self.assertNotIn(("f", 0), view.boxes)
+        toggle = next(i for i, action in enumerate(view.session.page.actions)
+                      if action.label == "Recolher painel")
+        click(view, "a", toggle)
+        click(view, "f", 0)
+        view.key("A")
+        click(view, "a", toggle)
+        self.assertEqual(view.screen, initial)
+        self.assertEqual(view.session.values["chat"], "A")
+        self.assertNotIn(("f", 0), view.boxes)
+        view.resize(460, 380)
+        for x, y, w, h in view.boxes.values():
+            self.assertLessEqual(y+h, view.screen[1])
+            self.assertLessEqual(x+w, view.width)
+
     @unittest.skipUnless(sys.platform == "win32", "Superfície nativa do Windows")
     def test_video_pixels(self):
         from pymtiger.remote import Frame
@@ -53,7 +77,6 @@ class NativeRemoteTests(unittest.TestCase):
         click(panel, "p", 0)
         self.assertTrue(panel.session.values["editor"])
 
-    @unittest.skipUnless(openssl(), "Requer OpenSSL")
     def test_native_session(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "lab"
@@ -96,6 +119,8 @@ class NativeRemoteTests(unittest.TestCase):
                 viewer.pointer(x+1, y+1, None, False)
                 viewer.key("ç")
                 wait(lambda: pad.text == "ç")
+                self.assertNotIn(("f", 1), viewer.boxes)
+                click(viewer, "a", 2)
                 click(viewer, "f", 1)
                 viewer.key("A")
                 viewer.key("Return")

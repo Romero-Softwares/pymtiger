@@ -2,13 +2,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from exemplos.remote.certificados import openssl
 from exemplos.remote.painel import command, provision
 from pymtiger.remote.transport import context
 
 
 class PanelTests(unittest.TestCase):
-    @unittest.skipUnless(openssl(), "Requer OpenSSL")
     def test_profiles(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "lab"

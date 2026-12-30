@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from exemplos.remote.assistencia import Sessao
-from exemplos.remote.certificados import issue, openssl
+from exemplos.remote.certificados import issue
 from exemplos.remote.painel import Painel
 from pymtiger.remote import RemoteSession, RemoteViewer, RemoteHost, Synthetic, State
 from pymtiger.remote.windows import DesktopInput, Monitor, monitors
@@ -85,6 +85,51 @@ class DesktopTests(unittest.TestCase):
             self.assertTrue(get_affinity(hwnd, c.byref(affinity)))
             self.assertEqual(affinity.value, 0)
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows")
+    def test_taskbar_click_and_protected_windows(self):
+        from pymtiger.win32_ui import c
+
+        device = DesktopInput(Mock(selection=(1, 0, 0, 1920, 1080)))
+        api = Mock()
+        api.WindowFromPoint.return_value = 10
+        api.GetAncestor.return_value = 20
+
+        def owner(hwnd, pid):
+            pid._obj.value = process
+            return 1
+
+        def read_title(hwnd, buffer, size):
+            buffer.value = title
+            if error:
+                c.set_last_error(error)
+            return len(title)
+
+        api.GetWindowThreadProcessId.side_effect = owner
+        api.GetWindowTextW.side_effect = read_title
+        with patch("pymtiger.remote.windows.desktop"), patch.object(device, "_send") as send, \
+                patch("pymtiger.win32_ui.bind", lambda lib, name, *args: getattr(api, name)):
+            other = os.getpid() + 1
+            for process, title, error, allowed in (
+                (other, "", 0, True),
+                (other, "Iniciar", 0, True),
+                (other, "", 5, False),
+                (other, "PyMTiger Remote - Sessão", 0, False),
+                (os.getpid(), "", 0, False),
+            ):
+                with self.subTest(title=title, process=process, error=error):
+                    api.reset_mock()
+                    send.reset_mock()
+                    c.set_last_error(5)
+                    device.event(["left", 480, 530], (960, 540))
+                    if allowed:
+                        api.SetCursorPos.assert_called_once_with(960, 1060)
+                        send.assert_called_once_with(mouse=2)
+                        self.assertEqual(device.target, 20)
+                    else:
+                        api.SetCursorPos.assert_not_called()
+                        send.assert_not_called()
+                        self.assertIsNone(device.target)
+
     def test_bounds_and_generation(self):
         device = DesktopInput(Monitor((1, -3840, 0, 0, 2160)))
         size = (1920, 1080)
@@ -146,7 +191,7 @@ class DesktopTests(unittest.TestCase):
             DesktopInput._send([(0, 225, 4)])
         self.assertEqual(events, [(0, 2), (0, 4), (1, 4), (1, 6)])
 
-    @unittest.skipUnless(openssl() and ssl.HAS_ALPN, "OpenSSL e ALPN")
+    @unittest.skipUnless(ssl.HAS_ALPN, "ALPN")
     def test_desktop_tls(self):
         self.check_stream(Synthetic())
 

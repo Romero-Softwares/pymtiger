@@ -1,13 +1,101 @@
 # PyMTiger Remote • laboratório
 
 API experimental desde a versão 3.4.0. A validação entre dois computadores físicos continua pendente. Requer Python 3.10 ou posterior.
-A interface de exemplo usa a própria PyMTiger. O pacote
-base não exige dependências adicionais. O laboratório usa OpenSSL 3 (Apache 2.0,
-multiplataforma, sem custo de licença) só para emitir credenciais de teste.
+A interface de exemplo usa a própria PyMTiger. A biblioteca e o Remote dispensam
+pacotes adicionais. Para emitir credenciais temporárias, use uma distribuição
+do Python com OpenSSL 3 compartilhado e acessível pelo módulo ssl. A função
+`pymtiger.remote.credentials.issue` usa ctypes para acessar esse provedor.
+Não é necessário instalar o utilitário openssl ou cryptography. PyInstaller
+é usado apenas para empacotar o executável.
 O Python usa ssl, secrets, socket, zlib e threading. No Windows, user32, GDI e
 WTS pertencem ao sistema. Não há serviço residente, instalação de CA ou regra de firewall.
 
-## Painel de assistência
+## Acesso por conta
+
+Execute `python assistencia_remota.py` na raiz do projeto. Consulte o [guia de contas](remote-contas.md) para configurar permissões, reconhecer os PCs recentes e interromper a espera por conexões.
+
+## Transferência de arquivos no Windows
+
+Com a tela compartilhada, solte um arquivo do Explorador na janela de qualquer
+um dos dois PCs. O envio e o recebimento são automáticos na sessão autorizada.
+Com controle autorizado, solte na imagem remota sobre a Área de Trabalho,
+o painel de uma pasta aberta no Explorador ou uma subpasta. Sobre um arquivo
+comum, vale a pasta aberta. O receptor consulta diretamente o Shell e a UI Automation via ctypes
+e recusa destinos ambíguos ou incompatíveis. A posição dos ícones depende do Windows.
+No sentido inverso, a janela do Supervisionado não mostra uma tela remota.
+Nesse caso e nos envios sem coordenadas, o padrão é `~/Downloads/PyMTiger`.
+Use Cancelar durante a transferência.
+Atualize os dois lados para dispensar a confirmação em ambas as direções.
+
+O protocolo TLS v4 permite um arquivo regular por vez, até 1 GiB. A transferência
+confere SHA-256, não substitui arquivos nem os abre. Cancelar, pausar, mudar
+o estado de controle ou desconectar interrompe o envio. Pares antigos continuam
+com o protocolo anterior, sem transferência.
+
+Use `endpoint.files.send(caminho)` e acompanhe `endpoint.files.status`.
+Defina `endpoint.files.folder` com um `Path` local antes de iniciar a sessão.
+Para receber manualmente, passe `auto_receive=False` a `RemoteHost` ou
+`RemoteViewer`. Na fase `pending`, use `files.destination(pasta)` se necessário
+e então `files.accept()` ou `files.cancel()`.
+
+### Integração com uma ponte de rede
+
+A aplicação pode entregar um socket TCP já conectado a cada ponta.
+Em processos separados, chame `host.run(connection=socket_host)` e
+`viewer.run(token, connection=socket_viewer)`. Cada chamada bloqueia e assume
+o fechamento do socket. Sem esse argumento, permanece a conexão direta.
+A ponte deve encaminhar bytes nos dois sentidos sem terminar o TLS.
+Configure o IP do viewer conforme o certificado do host, independentemente
+do endereço da ponte. O convite temporário, os certificados e a autorização
+local para imagem e controle continuam obrigatórios.
+O cadastro, a autenticação de contas e o serviço de relay ficam a cargo
+da aplicação. Não envie chaves privadas ao serviço.
+
+## Controle em projetos Windows
+
+Use `RemoteSession.desktop()` no Supervisionado para selecionar o primeiro
+monitor e aceitar pedidos de mouse e teclado. Compartilhar a imagem e
+autorizar o controle continuam sendo decisões locais separadas.
+
+```python
+from pymtiger.native_ui import show_window
+from pymtiger.remote import RemoteHost, RemoteSession, RemoteWindow
+
+
+def compartilhar(fingerprint_viewer, ca, certificado, chave, **rede):
+    session = RemoteSession.desktop()
+    host = RemoteHost(session, fingerprint_viewer, ca, certificado, chave, **rede)
+    janela = RemoteWindow(host, fingerprint_viewer)
+    try:
+        janela.start()
+        show_window(janela)
+    finally:
+        janela.close()
+        if janela.worker:
+            janela.worker.join(6)
+```
+
+No Supervisor, use `show_window(RemoteWindow(viewer, fingerprint_viewer))`
+com um `RemoteViewer` configurado. Cole o convite e conecte. Após autorização,
+a janela integra hover, cliques, arraste, botões laterais, rolagem nos dois
+eixos, teclas e atalhos. Clique na imagem para direcionar o teclado.
+Shift+Esc libera a captura. As restrições do Windows continuam válidas.
+
+Use `RemoteSession.desktop(control=False)` para oferecer somente visualização.
+Para escolher a tela, passe um `Monitor(monitors()[indice])` como primeiro
+argumento. O construtor genérico `RemoteSession(source)` mantém a entrada
+desativada por padrão.
+
+## Teste rápido em dois PCs Windows
+
+Abra `dist/Remote/PyMTiger-Remote.exe` nos dois PCs da mesma rede privada.
+Escolha **Supervisionado** para mostrar o primeiro monitor e **Supervisor**
+no outro PC. Compare os códigos nas duas telas e só clique em **Compartilhar**
+se coincidirem. Para controle, habilite os pedidos antes de escolher Supervisionado
+e aprove separadamente. Esc encerra a sessão. A descoberta usa broadcast UDP
+48631 e a conexão usa TCP 48631 e 48630. O IP e as credenciais são automáticos.
+
+## Painel de assistência manual em Python
 
 Abra `assistencia_remota.py` com F5 ou execute `python -m exemplos.remote.assistencia`
 na raiz. Na aba **Supervisionado**, selecione o monitor ou a imagem sintética.
@@ -28,7 +116,8 @@ com a porta indicada. Mantenha o painel aberto até fechar as duas janelas.
    no monitor compartilhado. No mesmo PC pode ocorrer efeito de espelho e o
    clique muda o foco local. Use duas máquinas para avaliar a digitação remota.
    Na Supervisão do Windows, **Tela cheia** amplia a imagem e Esc volta à janela.
-   Tab sai da digitação remota. Envie chat com Enter e navegue por **Anterior**
+   Com controle v3 ativo, Tab e Esc seguem para o outro PC. Shift+Esc libera
+   o teclado e sai da tela cheia. Envie chat com Enter e navegue por **Anterior**
    e **Próxima**.
 4. Experimente **Negar / revogar**, **Pausar**, **Retomar** e Esc.
    Feche as duas janelas antes de iniciar outro teste.
@@ -56,8 +145,7 @@ python -m exemplos.remote.assistencia monitors
 
 O exemplo local usa dois quadros sintéticos e texto descartável. O teste de
 integração emite certificados temporários, inicia dois processos em loopback
-e cobre consentimento, chat, revogação, pausa e desconexão. Confira se ele foi
-executado ou ignorado por ausência do OpenSSL. A enumeração só lista monitores.
+e cobre consentimento, chat, revogação, pausa e desconexão. A enumeração só lista monitores.
 
 ## Laboratório com interface
 
@@ -124,9 +212,10 @@ python -m exemplos.remote.assistencia viewer --certs $lab --lan 192.168.1.20
    descartável recebe texto. Para testar o Windows, substitua --editor por
    --control junto de --monitor. A decide em até 30 segundos. Essa permissão
    permite interagir com aplicativos reais. Use apenas com um par confiável
-   em ambiente de teste acompanhado. Há cliques esquerdo e direito, texto,
-   setas, Home, End, Enter, Backspace e Delete. O teclado exige que a janela
-   clicada continue em primeiro plano. Não há arrasto nem atalhos globais.
+   em ambiente de teste acompanhado. Com v3 nos dois PCs, teste arrastar,
+   selecionar, clicar duas vezes, botões central e laterais, rolagem vertical
+   e horizontal, atalhos e teclas de função. O teclado exige que a janela
+   clicada continue em primeiro plano. O Windows pode reservar atalhos locais.
    A verificação do foco não isola o desktop e pode ocorrer troca de janela
    entre a verificação e o evento. Evite usar o mouse ao mesmo tempo.
 4. A usa Negar / revogar durante a digitação. Confira se a imagem continua
@@ -223,7 +312,7 @@ O índice de API local, o backend e o manifesto orientaram a integração.
 | 6. Mouse e teclado | validação parcial | autorização, revogação e eventos por TLS com destino simulado. Falta teste entre dois Windows |
 | 7. Medição | validada em simulação | 20 ciclos TLS com fonte sintética por rodada |
 | 8. Chat | validada em ambiente real | texto simples em loopback |
-| 8. Arquivos, Internet, Android, Linux | pendente | sem transferência, relay ou adaptadores adicionais |
+| 8. Arquivos, Internet, Android, Linux | parcial | transferência no Windows, sem relay ou adaptadores adicionais |
 | 9. Pacote | validada em ambiente real | wheel e sdist locais, sem dependências obrigatórias novas, instalação isolada e exercício da ação Avançar da Oficina |
 | Marco de dois computadores | bloqueada | segundo Windows e operador local indisponíveis |
 

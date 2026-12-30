@@ -37,8 +37,10 @@ def command(role, folder, ip, port, monitor=None, editor=True, control=False):
     for name in FILES[role]:
         if not (folder / name).is_file():
             raise ValueError(f"Falta {name} na pasta selecionada para {role}.")
-    args = [sys.executable, "-m", "exemplos.remote.assistencia", role,
-            "--certs", str(folder), "--port", str(port)]
+    args = [sys.executable]
+    if not getattr(sys, "frozen", False):
+        args.extend(["-m", "exemplos.remote.assistencia"])
+    args.extend([role, "--certs", str(folder), "--port", str(port)])
     if ip != "127.0.0.1":
         args.extend(["--lan", ip])
     if role == "host":
@@ -61,7 +63,7 @@ class Painel(Window):
 
     refining = True
 
-    def __init__(self):
+    def __init__(self, role=None):
         self.jobs = []
         self.temporary = None
         self.notice = "Imagem e controle exigem autorizações separadas."
@@ -72,7 +74,8 @@ class Painel(Window):
                 self.sources.extend(f"Monitor {i} • {m[1:]}" for i, m in enumerate(monitors()))
             except (OSError, RuntimeError):
                 self.notice = "Captura indisponível. Use a imagem sintética."
-        super().__init__(App("PyMTiger Remote", self.profile("host"), self.profile("viewer"),
+        roles = (role,) if role else FILES
+        super().__init__(App("PyMTiger Remote", *(self.profile(r) for r in roles),
                              hover_ms=0, page_ms=0))
 
     def profile(self, role):
@@ -155,8 +158,8 @@ class Painel(Window):
         self.shimmer = bool(self.jobs)
 
 
-def abrir():
-    panel = Painel()
+def abrir(role=None):
+    panel = Painel(role)
     try:
         show_window(panel)
     finally:

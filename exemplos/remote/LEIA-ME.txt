@@ -1,0 +1,52 @@
+﻿PyMTiger Remote experimental | Windows x64 em rede privada
+
+O X mantém o Remote em segundo plano, inclusive com compartilhamento ativo.
+Clique no ícone do PyMTiger Remote perto do relógio (ou em ícones ocultos)
+para reabrir. Para sair, clique com o botão direito e escolha Encerrar PyMTiger Remote.
+
+Minha conta
+Use https://merotec.online após a ativação da API. Confira remote-contas.md.
+O destino deve aplicar as permissões e clicar em Disponibilizar este PC.
+Marque Conexão direta para dispensar aprovação local na mesma conta.
+O Windows mantém o login e as permissões até clicar em Sair.
+Com Conexão direta e login salvo, o destino volta a ficar disponível quando
+o supervisor desconecta. No supervisor, clique em Atualizar para ver o novo código.
+No destino, use Cancelar espera ou Encerrar durante a sessão para parar.
+Pela ponte, o recebimento de arquivos exige confirmação.
+
+Rede local | instruções para o modo direto
+Arquivos (ambos os PCs atualizados)
+Com a tela compartilhada, solte um arquivo do Explorador na janela do Remote.
+O envio e o recebimento são automáticos em ambos os sentidos na sessão autorizada.
+Com controle autorizado, solte na imagem remota sobre a Área de Trabalho,
+uma pasta aberta no Explorador ou uma subpasta. Destinos ambíguos são recusados.
+Do Supervisionado para o Supervisor, o destino continua em Downloads\PyMTiger.
+Um arquivo por vez, até 1 GiB, sem sobrescrever.
+Use Cancelar para interromper a transferência em andamento.
+Pausar ou mudar a autorização de controle interrompe a transferência.
+
+Abra PyMTiger-Remote.exe nos dois PCs da mesma rede.
+1. No PC cuja tela deseja mostrar, oculte dados privados e escolha Supervisionado.
+   Para testar controle, marque a opção de mouse e teclado antes de escolher.
+2. No outro PC, escolha Supervisor. Aguarde a descoberta automática.
+   Se a busca falhar, clique em Cancelar e digite o IPv4 privado exibido
+   no Supervisionado. Clique em Supervisor novamente. Deixe o campo vazio
+   para voltar à busca automática. Cancelar mantém a janela e as opções.
+3. Compare os códigos nas duas telas. Se forem iguais, clique em Compartilhar
+   no Supervisionado. Se forem diferentes, recuse. Esc encerra a sessão.
+   Mouse e teclado exigem autorização separada.
+   Ao autorizar mouse e teclado, a janela do Supervisionado minimiza.
+   O Supervisor pode usar a barra de título. No PC supervisionado, restaure
+   pela barra de tarefas para negar ou revogar o controle, pausar ou encerrar.
+
+4. Use a mesma versão nos dois PCs. Clique na imagem para usar o teclado.
+   Com o controle autorizado e o Supervisor em primeiro plano, passe o
+   mouse sobre a imagem sem clicar para abrir dicas e destacar itens.
+   Arraste mantendo o botão pressionado. Tab e Esc seguem para o outro PC.
+   Shift+Esc libera o teclado e sai da tela cheia. Atalhos reservados pelo
+   Windows e janelas elevadas podem não aceitar controle remoto.
+
+O teste usa o primeiro monitor. Não é necessário digitar IP nem copiar pastas.
+Se não conectar, confira se a rede permite comunicação entre PCs.
+O broadcast é necessário apenas para a busca automática.
+O aplicativo usa UDP 48631 e TCP 48631/48630 em rede privada.

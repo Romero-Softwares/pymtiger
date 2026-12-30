@@ -52,6 +52,7 @@ module = bind(c.windll.kernel32, "GetModuleHandleW", P, S)
 bind(user, "RegisterClassW", w.ATOM, P)
 bind(user, "UnregisterClassW", I, S, P)
 bind(user, "LoadCursorW", P, P, P)
+bind(user, "GetForegroundWindow", P)
 bind(user, "SetCursor", P, P)
 bind(user, "ClientToScreen", I, P, P)
 bind(user, "ClipCursor", I, P)
@@ -514,6 +515,44 @@ def batches(commands, start, stop):
             yield Command("segments", (points, *key))
 
 
+class _MonitorInfo(c.Structure):
+    _fields_ = [("size", w.DWORD), ("monitor", w.RECT),
+                ("work", w.RECT), ("flags", w.DWORD)]
+
+
+def toggle_fullscreen(view):
+    """Muda o estado antes de SetWindowPos, que envia WM_SIZE síncrono."""
+    hwnd = view._hwnd
+    get_style = bind(user, "GetWindowLongW", I, P, I)
+    set_style = bind(user, "SetWindowLongW", I, P, I, I)
+    previous = view.full
+    current = get_style(hwnd, -16)
+    if previous:
+        _, style, rect, topmost = previous
+        target = None
+    else:
+        saved = w.RECT()
+        if not bind(user, "GetWindowRect", I, P, P)(hwnd, c.byref(saved)):
+            raise RuntimeError(str(c.WinError(c.get_last_error())))
+        monitor = bind(user, "MonitorFromWindow", P, P, I)(hwnd, 2)
+        info = _MonitorInfo(c.sizeof(_MonitorInfo))
+        if not monitor or not bind(user, "GetMonitorInfoW", I, P, P)(monitor, c.byref(info)):
+            raise RuntimeError(str(c.WinError(c.get_last_error())))
+        target = (hwnd, current, saved, bool(get_style(hwnd, -20) & 8))
+        style, rect, topmost = current & ~0x00CF0000, info.monitor, True
+
+    c.set_last_error(0)
+    if not set_style(hwnd, -16, style) and c.get_last_error():
+        raise RuntimeError(str(c.WinError(c.get_last_error())))
+    view.full = target
+    if not user.SetWindowPos(hwnd, -1 if topmost else -2, rect.left, rect.top,
+                             rect.right - rect.left, rect.bottom - rect.top, 0x20):
+        error = c.WinError(c.get_last_error())
+        view.full = previous
+        set_style(hwnd, -16, current)
+        raise RuntimeError(str(error))
+
+
 def window_size(width, height, dpi=96):
     rect = w.RECT(*scale_bounds((0, 0, width, height), 96, dpi))
     if hasattr(user, "AdjustWindowRectExForDpi"):
@@ -925,6 +964,51 @@ def frame_hit(view, x, y):
     return 1  # HTCLIENT
 
 
+def _dropped_files(handle):
+    shell = c.WinDLL("shell32")
+    query = bind(shell, "DragQueryFileW", w.UINT, P, w.UINT, S, w.UINT)
+    try:
+        if query(handle, 0xffffffff, None, 0) != 1:
+            return []
+        size = query(handle, 0, None, 0)
+        path = c.create_unicode_buffer(size + 1)
+        return [path.value] if size and query(handle, 0, path, size + 1) == size else []
+    finally:
+        bind(shell, "DragFinish", None, P)(handle)
+
+
+def _remote_mouse(view, hwnd, msg, wp, lp, dpi):
+    if not view.live_input():
+        return False
+    if msg in (522, 526):
+        point = w.POINT(*mouse_point(lp, 96))
+        if not user.ScreenToClient(hwnd, c.byref(point)):
+            return False
+        return view.remote_pointer((point.x*96+47)//dpi, (point.y*96+47)//dpi,
+                                   "wheel" if msg == 522 else "hwheel",
+                                   c.c_short(wp >> 16).value)
+    x, y = mouse_point(lp, dpi)
+    if msg == 512:
+        if user.GetForegroundWindow() != hwnd:
+            return False
+        return view.remote_pointer(x, y, "move")
+    group, phase = divmod(msg-513, 3)
+    if group == 3:
+        button = "x1" if wp >> 16 == 1 else "x2"
+        phase = int(msg == 524)
+    else:
+        button = ("left", "right", "middle")[group]
+    if not view.remote_pointer(x, y, "up" if phase == 1 else "down", button):
+        return False
+    if phase != 1:
+        user.SetCapture(hwnd)
+        view.remote_captured = True
+    elif not view.remote_buttons:
+        view.remote_captured = False
+        user.ReleaseCapture()
+    return True
+
+
 def _show(view, surface_factory):
     from .accessibility import announcement
     from .win_announce import notify
@@ -1001,12 +1085,27 @@ def _show(view, surface_factory):
             else:
                 user.ClipCursor(None)
 
+    tray = getattr(view, "tray", None)
+
     @proc
     def dispatch(hwnd, msg, wp, lp):
         nonlocal focused, pending_copy
         nonlocal last_notice, accessibility, timer_running
         nonlocal closed, high, displayed, transition, dpi
         try:
+            if tray and tray.handle(msg, wp, lp):
+                return 0
+            if msg == 0x233 and hasattr(view, "drop_files"):  # WM_DROPFILES
+                point = w.POINT()
+                query = bind(c.WinDLL("shell32"), "DragQueryPoint", I, P, P)
+                client = query(wp, c.byref(point))
+                paths = _dropped_files(wp)
+                if hasattr(view, "drop_at"):
+                    view.drop_at(paths, ((point.x*96+47)//dpi, (point.y*96+47)//dpi)
+                                 if client else None)
+                else:
+                    view.drop_files(paths)
+                return 0
             if capture_mouse and msg in (2, 3, 5, 7, 8):
                 # Destroy, move, resize, focus gained/lost.
                 if msg in (2, 7, 8) or (msg == 5 and wp == 1):
@@ -1038,6 +1137,8 @@ def _show(view, surface_factory):
                     minimum.x, minimum.y = 260*dpi//96, 160*dpi//96
                     return 0
             if msg == 2:  # WM_DESTROY
+                if tray:
+                    tray.detach()
                 if accessibility:
                     accessibility.nodes = {}
                     accessibility.hwnd = None
@@ -1105,6 +1206,8 @@ def _show(view, surface_factory):
             elif msg == 0x02E0:  # WM_DPICHANGED
                 logical = view.width, view.height
                 dpi = (wp & 65535) or 96
+                if getattr(view, "system", False) and hasattr(view, "remote_buttons"):
+                    view.remote_dpi = dpi
                 r = c.cast(lp, c.POINTER(w.RECT)).contents
                 outer = r.right-r.left, r.bottom-r.top
                 if getattr(view, "client_size", False) and not view.titlebar and not user.IsZoomed(hwnd):
@@ -1140,6 +1243,9 @@ def _show(view, surface_factory):
                 displayed = view.frame
             elif msg in (513, 514) and center:
                 return 0
+            elif (512 <= msg <= 526 and hasattr(view, "remote_pointer")
+                  and _remote_mouse(view, hwnd, msg, wp, lp, dpi)):
+                return 1 if msg in (523, 524) else 0
             elif msg == 512:
                 track = MouseTrack(c.sizeof(MouseTrack), 2, hwnd, 0)
                 user.TrackMouseEvent(c.byref(track))
@@ -1148,6 +1254,10 @@ def _show(view, surface_factory):
             elif msg == 0x2A3:
                 view.mouse_leave()
             elif msg == 0x215:  # WM_CAPTURECHANGED
+                if getattr(view, "remote_captured", False):
+                    view.remote_captured = False
+                if getattr(view, "remote_buttons", None):
+                    view.release_controls()
                 if view.pressed is None:
                     return 0
                 view.pressed = None
@@ -1163,7 +1273,21 @@ def _show(view, surface_factory):
             elif msg == 517:
                 view.context_menu(*mouse_point(lp, dpi))
             elif msg == 8 and hasattr(view, "release_controls"):  # WM_KILLFOCUS
+                captured = bool(getattr(view, "remote_buttons", None))
                 view.release_controls()
+                if captured:
+                    user.ReleaseCapture()
+            elif (msg in (256, 257, 258, 260, 261, 262) and hasattr(view, "live_input")
+                  and view.typing and view.live_input()):
+                if msg in (258, 262):
+                    return 0
+                if wp == 27 and user.GetKeyState(16) & 0x8000:
+                    view.release_controls()
+                    if view.full:
+                        view.fullscreen()
+                elif 8 <= wp <= 254:
+                    vk = 161 if wp == 16 and (lp >> 16) & 255 == 54 else wp
+                    view.forward("vk", vk, bool(lp & (1 << 24)), msg in (256, 260))
             elif msg in (256, 257) and hasattr(view, "control_keys") and (
                     wp in KEYS or 65 <= wp <= 90) and (
                     key := KEYS.get(wp, chr(wp)).lower()) in view.control_keys:
@@ -1201,8 +1325,14 @@ def _show(view, surface_factory):
                     notify(hwnd, notice[1])
             if view.window_command:
                 command, view.window_command = view.window_command, None
+                if command == "finish":
+                    user.DestroyWindow(hwnd)
+                    return 0
                 if not user.PostMessageW(hwnd, 0x112, SYSTEM_COMMANDS[command], 0):
                     raise c.WinError(c.get_last_error())
+            if getattr(view, "remote_captured", False) and not view.remote_buttons:
+                view.remote_captured = False
+                user.ReleaseCapture()
             if view.mouse_position is not None and not center:
                 user.SetCursor(cursors[view.mouse_cursor])
             if msg != 0x113:
@@ -1247,6 +1377,9 @@ def _show(view, surface_factory):
             raise c.WinError(c.get_last_error())
         if window_dpi:
             dpi = window_dpi(hwnd) or 96
+        if getattr(view, "system", False) and hasattr(view, "remote_buttons"):
+            view.remote_dpi = dpi
+            view.remote.backend.window = (hwnd, view)
         client = getattr(view, "client_size", False) and not view.titlebar
         if dpi != 96 or client:
             if client:
@@ -1264,11 +1397,19 @@ def _show(view, surface_factory):
             area = w.RECT(*scale_bounds(bounds, 96, dpi)) if bounds else None
             user.InvalidateRect(hwnd, c.byref(area) if area is not None else None, False)
 
+        view._hwnd = hwnd
+        if hasattr(view, "drop_files"):
+            bind(c.WinDLL("shell32"), "DragAcceptFiles", None, P, I)(hwnd, 1)
         view._invalidate = invalidate
-        user.ShowWindow(hwnd, 5)
-        # O inicializador da IDE pode ocultar a primeira janela do processo.
-        if not user.IsWindowVisible(hwnd):
-            user.ShowWindow(hwnd, 5)  # SW_SHOW
+        if tray:
+            tray.attach(hwnd, icon)
+        if tray and tray.hidden:
+            schedule_animation(hwnd)
+        else:
+            user.ShowWindow(hwnd, 5)
+            # O inicializador da IDE pode ocultar a primeira janela do processo.
+            if not user.IsWindowVisible(hwnd):
+                user.ShowWindow(hwnd, 5)  # SW_SHOW
         msg = w.MSG()
         deadline = None
         while True:
@@ -1301,6 +1442,7 @@ def _show(view, surface_factory):
         if errors:
             raise errors[0]
     finally:
+        view._hwnd = view.full = None
         if hasattr(view, "_invalidate"):
             del view._invalidate
         if hwnd and not closed:

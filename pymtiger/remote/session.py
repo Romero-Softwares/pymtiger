@@ -93,6 +93,20 @@ class RemoteSession:
         self.pending = False
         self.geometry = None
 
+    @classmethod
+    def desktop(cls, monitor=None, *, control=True, clock=monotonic):
+        """Oferece pedidos de controle no Windows. A autorização continua local."""
+        from .windows import DesktopInput, Monitor, monitors
+
+        if monitor is None:
+            choices = monitors()
+            if not choices:
+                raise Unavailable("Nenhum monitor disponível")
+            monitor = Monitor(choices[0])
+        if not isinstance(monitor, Monitor):
+            raise TypeError("Informe um Monitor do Windows")
+        return cls(monitor, DesktopInput(monitor) if control else None, clock=clock)
+
     def _change(self, state):
         previous = self.state
         self.state = state

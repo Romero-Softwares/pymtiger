@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## v3.5.0
+
+- O [Remote por conta](https://github.com/Romero-Softwares/pymtiger/blob/v3.5.0/docs/remote-contas.md) mostra os três últimos PCs conectados e atualiza a disponibilidade a cada dez segundos.
+- Encerrar a supervisão retorna à tela principal. Com conexão direta e login salvo, o destino pode voltar a aceitar conexões após a saída do supervisor.
+- O [exemplo para Windows](https://github.com/Romero-Softwares/pymtiger/blob/v3.5.0/assistencia_remota.py) inclui tela cheia, bandeja e transferência de arquivos. O Remote continua experimental.
+- O editor de layout preserva a rolagem durante o arraste.
+
 ## v3.4.0
 
 - A API `Appearance` permite personalizar campos, textos e links no desktop e na web. Os campos aceitam prefixos, sufixos e cores de seleção.

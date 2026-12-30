@@ -7,7 +7,7 @@ import time
 import unittest
 from pathlib import Path
 
-from exemplos.remote.certificados import issue, openssl
+from exemplos.remote.certificados import issue
 from exemplos.remote.local import Pad
 from pymtiger.remote import Frame, RemoteHost, RemoteSession, RemoteViewer, State, Synthetic
 from pymtiger.remote.transport import Channel, HEADER, Invitation, address
@@ -180,7 +180,6 @@ def serve(pipe, path, fingerprint):
     pipe.send(("end", session.state, errors))
 
 
-@unittest.skipUnless(openssl(), "OpenSSL de laboratório ausente")
 class Loopback(unittest.TestCase):
     def test_two_processes(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -12,6 +12,7 @@ include exemplos/mobile/android/CAMPO.md exemplos/mobile/android/src/campo/Andro
 include exemplos/mobile/android/src/campo/res/**/*.xml
 include docs/android-*.png docs/mobile-*.png
 include docs/*.md
+include exemplos/remote/LEIA-ME.txt server/REMOTE_API.md server/pymtiger_remote_api.py
 include llms.txt context7.json
 include docs/bancada*.png docs/b7.csv docs/b8*.csv
 include docs/janela.png docs/icones.svg

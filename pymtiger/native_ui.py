@@ -112,7 +112,10 @@ class Window(Editor):
         self.titlebar = self.maximized = False
         self.window_buttons = [Widget() for _ in range(3)]
         self.window_command = None
+        self.full = None
+        self._hwnd = None
         self.focus = self.pressed = self.open = None
+        self.revealed_password = None
         self._prefix = ""
         self._prefix_until = 0.0
         self.hover = self.mouse_position = None
@@ -128,6 +131,24 @@ class Window(Editor):
 
     def viewport(self, width, height):
         return 0, 0, width, height
+
+    def fullscreen(self):
+        """Alterna tela cheia na janela Win32 aberta. Esc restaura a janela."""
+        if not self._hwnd:
+            raise RuntimeError("Tela cheia requer uma janela Win32 aberta.")
+        from .win32_ui import toggle_fullscreen
+        toggle_fullscreen(self)
+        self.refresh()
+
+    def clear_frame(self):
+        """Substitui a interface por desenho próprio até o próximo refresh."""
+        self._controls_hidden = True
+        self.boxes.clear()
+        self.hover = self.pressed = self.text_drag = self.scroll_grab = None
+        self.open = self.popup = self.palette = self.search = None
+        self.menu = False
+        self.set_focus(None)
+        self.frame.commands.clear()
 
     def resize(self, width, height):
         self.width, self.height = width, height
@@ -328,8 +349,26 @@ class Window(Editor):
         return round(sum(size * (1.1 if c in "MW@%&" or east_asian_width(c) in ("W", "F")
                                  else .78) for c in text))
 
+    password_fields = ()
+
+    def _input_text(self, field, value):
+        if field.key in self.password_fields and self.revealed_password is not field:
+            return "•" * len(value)
+        return value
+
     def paint_input(self, key, field, value, x, y, w, h):
         s, d, style = self.session, self.frame, field.appearance
+        if field.key in self.password_fields:
+            if self.revealed_password is field and (self.focus != key or not self.enabled(key)):
+                self.revealed_password = None
+            value = self._input_text(field, value)
+            if w >= 48:
+                cx, cy = x+w-16, y+h//2
+                color = s.theme.accent if self.enabled(key) else s.theme.muted
+                d.icon(cx-10, cy-10, "eye", color, 20)
+                if self.revealed_password is field:
+                    d.line([(cx-8, cy-8), (cx+8, cy+8)], color, 2)
+                w -= 28
         area = isinstance(field, TextArea)
         size = min(style.font_size or (15 if area else 16), max(1, h-6))
         pad = style.padding if style.padding is not None else (10 if area else 12)
@@ -436,7 +475,8 @@ class Window(Editor):
             d.rect(x + self._field_width(line[start:pos], size), y-size, 2, size+4, ink)
 
     def text_position(self, key, x, y):
-        value = self.session.values[self.control(key).key]
+        field = self.control(key)
+        value = self._input_text(field, self.session.values[field.key])
         origins, size, step, rows, top = self.input_geometry[key]
         box_x, box_y, _, _ = self.boxes[key]
         top += box_y
@@ -550,6 +590,7 @@ class Window(Editor):
         return radius
 
     def refresh(self, *, reuse=False):
+        self._controls_hidden = False
         fit = self.fit
         s = self.session
         page = s.page
@@ -1054,6 +1095,8 @@ class Window(Editor):
             d.text(a+w//2, b+24, fit(tr(label), w-12, 15), ink, 15, "middle")
 
     def wheel(self, delta):
+        if self._controls_hidden:
+            return
         if self.session.dialog:
             self.dialog_scroll = max(0, self.dialog_scroll + (1 if delta > 0 else -1))
             return self.refresh(reuse=True)
@@ -1089,6 +1132,7 @@ class Window(Editor):
     def set_focus(self, key):
         if self.focus == key:
             return
+        self.revealed_password = None
         self.anchor = None
         self.hidden_tip = None
         previous, self.focus = self.focus, key
@@ -1118,7 +1162,7 @@ class Window(Editor):
         return False
 
     def context_menu(self, x, y):
-        if self.search:
+        if self._controls_hidden or self.search:
             return
         if self.session.page.context and not self.session.dialog:
             self.open = self.pressed = None
@@ -1144,6 +1188,8 @@ class Window(Editor):
             s.emit(field, "change", value)
 
     def pointer(self, x, y, size, down):
+        if self._controls_hidden:
+            return
         if self.palette is not None:
             if down:
                 self.palette = None
@@ -1184,6 +1230,16 @@ class Window(Editor):
             return self.refresh()
         if hit and not self.enabled(hit):
             hit = None
+        if down and hit and hit[0] == "f" and self.password_fields:
+            field = self.control(hit)
+            left, _, width, _ = self.boxes[hit]
+            if field.key in self.password_fields and width >= 48 and x >= left+width-32:
+                if self.focus != hit:
+                    self.set_focus(hit)
+                    self.cursor = len(self.session.values[field.key])
+                self.open = self.pressed = None
+                self.revealed_password = None if self.revealed_password is field else field
+                return self.refresh()
         if down:
             self.pressed = hit
             if hit:
@@ -1394,6 +1450,10 @@ class Window(Editor):
         self.selection = 0
 
     def key(self, name, shift=False):
+        if name == "Escape" and self.full:
+            return self.fullscreen()
+        if self._controls_hidden:
+            return
         s = self.session
         if self.search and not s.dialog:
             self.search.key(self, name, shift)
@@ -1553,8 +1613,7 @@ class CanvasWindow(Window):
 
     def refresh(self, *, reuse=False):
         super().refresh(reuse=reuse)
-        self.boxes.clear()
-        self.frame.commands.clear()
+        self.clear_frame()
         self.frame.rect(0, 0, self.width, self.height, self.background)
         self.frame.commands.extend(self.content)
         self.update_effects()

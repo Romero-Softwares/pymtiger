@@ -44,6 +44,11 @@ class DesignerWindow(CanvasWindow):
         self.frame.rect(0, 0, self.width, self.height, self._theme.background)
         self.frame.commands.extend(preview.flattened(0, -self.scroll))
 
+    def wheel(self, delta):
+        # O desenho tem rolagem própria mesmo com os controles da janela ocultos.
+        self.scroll = min(self.limit, max(0, self.scroll + delta))
+        self.refresh()
+
     def pointer(self, x, y, size, down):
         if not (0 <= x < self.width and 0 <= y < self.height):
             return self.mouse_leave()

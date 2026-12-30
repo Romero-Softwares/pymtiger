@@ -60,6 +60,16 @@ def monitors():
 
 
 class Monitor:
+    max_size = (1920, 1080)
+    color_table = None
+
+    def set_color_depth(self, bits):
+        if bits not in (4, 6, 8):
+            raise ValueError("Escolha 4, 6 ou 8 bits por canal.")
+        levels = (1 << bits) - 1
+        self.color_table = None if bits == 8 else bytes(
+            round(round(v * levels / 255) * 255 / levels) for v in range(256))
+
     def __init__(self, selection):
         self.selection = selection
 
@@ -67,11 +77,18 @@ class Monitor:
         if self.selection not in monitors():
             raise Unavailable("Monitor alterado. Selecione novamente")
 
+    def drop_folder(self, x, y, geometry):
+        from .drop import shell_folder
+        point = DesktopInput(self).point(x, y, geometry)
+        self.check()
+        with desktop():
+            return shell_folder(*point)
+
     def capture(self):
         self.check()
         _, x, y, right, bottom = self.selection
         sw, sh = right - x, bottom - y
-        scale = min(1, 1920 / sw, 1080 / sh)
+        scale = min(1, self.max_size[0] / sw, self.max_size[1] / sh)
         width, height = max(1, round(sw * scale)), max(1, round(sh * scale))
         if not (0 < width <= 4096 and 0 < height <= 4096 and width*height <= 9_000_000):
             raise Unavailable("Resolução fora do limite")
@@ -113,11 +130,16 @@ class Monitor:
         rgb = bytearray(width*height*3)
         for index in range(3):
             rgb[index::3] = bgra[2-index::4]
-        return Frame(width, height, bytes(rgb))
+        pixels = bytes(rgb)
+        if self.color_table is not None:
+            pixels = pixels.translate(self.color_table)
+        return Frame(width, height, pixels)
 
 
 class DesktopInput:
-    """Cliques completos e teclas completas, sem manter botões pressionados."""
+    """Mantém apenas as entradas pressionadas pela sessão autorizada."""
+    buttons = {"left": (2, 0), "right": (8, 0), "middle": (32, 0),
+               "x1": (128, 1), "x2": (128, 2)}
     desktop_control = True
     keys = {"BackSpace": 8, "Return": 13, "Left": 37, "Up": 38,
             "Right": 39, "Down": 40, "Delete": 46, "Home": 36, "End": 35}
@@ -125,9 +147,41 @@ class DesktopInput:
     def __init__(self, monitor):
         self.monitor = monitor
         self.target = None
+        self.held = {}
+        self.window = None
 
     def release(self):
         self.target = None
+        for token in reversed(tuple(self.held)):
+            try:
+                self._up(token)
+            except Unavailable:
+                continue
+
+    def _up(self, token):
+        if token in self.held:
+            self._send(**self.held[token])
+            del self.held[token]
+
+    def _keyboard(self, vk, extended, down):
+        if (type(vk) is not int or not 8 <= vk <= 254 or
+                type(extended) is not bool or type(down) is not bool):
+            raise ValueError("Tecla inválida")
+        token = vk, extended
+        if not down:
+            return self._up(token)
+        if not self.target:
+            return
+        from ..win32_ui import P, bind, user
+        self.monitor.check()
+        with desktop():
+            if bind(user, "GetForegroundWindow", P)() != self.target:
+                return self.release()
+            flags = int(extended)
+            from ..win32_ui import I
+            scan = bind(user, "MapVirtualKeyW", I, I, I)(vk, 0)
+            self._send(single_key=(vk, scan, flags))
+            self.held[token] = dict(single_key=(vk, scan, flags | 2))
 
     def point(self, x, y, geometry):
         w, h = geometry
@@ -141,29 +195,84 @@ class DesktopInput:
             raise ValueError("Evento inválido")
         if len(event) == 2 and event[0] == "key" and event[1] in self.keys:
             return self._type([(self.keys[event[1]], 0, 0)])
-        if len(event) != 3 or event[0] not in ("left", "right"):
-            raise ValueError("Clique inválido")
-        x, y = self.point(*event[1:], geometry)
-        self.release()
+        if event == ["release"]:
+            return self.release()
+        kind = event[0]
+        if kind == "vk" and len(event) == 4:
+            return self._keyboard(*event[1:])
+        if kind in ("down", "up") and len(event) == 4 and event[1] in self.buttons:
+            button = event[1]
+            if kind == "up" and button not in self.held:
+                return
+        elif kind in ("wheel", "hwheel") and len(event) == 4 and type(event[1]) is int and -32768 <= event[1] <= 32767:
+            button = None
+        elif kind in ("left", "right", "move") and len(event) == 3:
+            button = kind
+        else:
+            raise ValueError("Evento de mouse inválido")
+        x, y = self.point(*event[-2:], geometry)
+        if kind == "up":
+            try:
+                self._pointer("move", None, x, y, 0)
+            finally:
+                self._up(button)
+            return
+        self._pointer(kind, button, x, y, event[1])
+
+    def _pointer(self, kind, button, x, y, delta):
         self.monitor.check()
         with desktop():
             from ..win32_ui import P, I, bind, c, user, w
+            if kind in ("down", "left", "right"):
+                self.target = None
             hit = bind(user, "WindowFromPoint", P, w.POINT)(w.POINT(x, y))
             root = bind(user, "GetAncestor", P, P, I)(hit, 2)
             pid = w.DWORD()
             owner = bind(user, "GetWindowThreadProcessId", w.DWORD, P, P)
-            if not root or not owner(root, c.byref(pid)) or pid.value == os.getpid():
+            if not root or not owner(root, c.byref(pid)):
                 return
+            local = pid.value == os.getpid()
+            if local:
+                if not self.window or root != self.window[0]:
+                    return
+                view = self.window[1]
+                point = w.POINT(x, y)
+                if not user.ScreenToClient(root, c.byref(point)):
+                    return
+                dpi = view.remote_dpi
+                px, py = point.x * 96 // dpi, point.y * 96 // dpi
+                if kind != "move":
+                    if button != "left" or kind != "down":
+                        return
+                    if view.titlebar:
+                        item = view.hit_test(px, py)
+                        if py >= view.header or item not in (None, ("window", 0), ("window", 1)):
+                            return
+                    elif py >= 0:
+                        return
             title = c.create_unicode_buffer(256)
-            if not bind(user, "GetWindowTextW", I, P, P, I)(root, title, 256):
+            # A barra de tarefas pode ter título vazio sem erro de leitura.
+            get_title = bind(user, "GetWindowTextW", I, P, P, I)
+            c.set_last_error(0)
+            if not local and not get_title(root, title, 256) and c.get_last_error():
                 return
             if title.value.startswith("PyMTiger Remote"):
                 return
             if not bind(user, "SetCursorPos", I, I, I)(x, y):
                 raise Unavailable("Cursor indisponível")
-            flag = 2 if event[0] == "left" else 8
-            self._send(mouse=flag)
-            self.target = root
+            if kind == "move":
+                return
+            if kind in ("wheel", "hwheel"):
+                return self._send(single_mouse=(2048 if kind == "wheel" else 4096, delta))
+            flag, data = self.buttons[button]
+            if kind == "down":
+                if button not in self.held:
+                    self._send(single_mouse=(flag, data))
+                    self.held[button] = dict(single_mouse=(flag * 2, data))
+            else:
+                self._send(mouse=flag)
+            if not local:
+                self.target = root
 
     def insert(self, text):
         units = text.replace("\n", "\r").encode("utf-16-le")
@@ -181,7 +290,7 @@ class DesktopInput:
             self._send(keys)
 
     @staticmethod
-    def _send(keys=(), mouse=0):
+    def _send(keys=(), mouse=0, single_mouse=None, single_key=None):
         from ..win32_ui import P, I, bind, c, user
 
         class Mouse(c.Structure):
@@ -196,7 +305,12 @@ class DesktopInput:
         class Input(c.Structure):
             _fields_ = [("kind", I), ("data", Data)]
 
-        if mouse:
+        if single_mouse:
+            flags, data = single_mouse
+            events = [Input(0, Data(mouse=Mouse(flags=flags, data=data)))]
+        elif single_key:
+            events = [Input(1, Data(key=Key(*single_key)))]
+        elif mouse:
             events = [Input(0, Data(mouse=Mouse(flags=f))) for f in (mouse, mouse*2)]
         else:
             events = [Input(1, Data(key=Key(vk, scan, flags | up)))

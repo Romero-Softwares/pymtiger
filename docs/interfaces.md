@@ -4,6 +4,27 @@
 
 [Personalizar um campo de preço, a seleção de texto e um link de ajuda](pymtiger.ui.md)
 
+## Tela cheia e desenho personalizado no Windows
+
+Em uma subclasse de `pymtiger.native_ui.Window`, chame `self.fullscreen()`
+com a janela Win32 aberta para alternar a tela cheia no monitor atual.
+Esc restaura a posição, o tamanho, as bordas e o estado de sobreposição.
+Se sobrescrever `key`, encaminhe Esc para `super().key(name, shift)`.
+
+Os controles continuam disponíveis em tela cheia por padrão. Para substituir
+a página inteira por um desenho, use `clear_frame()` em cada atualização.
+Esse método também remove as áreas de clique e cancela foco e arrastes.
+Limpar apenas `frame.commands` deixa os controles invisíveis ativos.
+
+```python
+def refresh(self, *, reuse=False):
+    super().refresh(reuse=reuse)
+    if self.full:
+        self.clear_frame()
+        self.frame.rect(0, 0, self.width, self.height, "#101820")
+        self.frame.text(16, 24, "Esc para voltar", "#ffffff", 14)
+```
+
 ## Versão 3.1.1
 
 Instale com `python -m pip install pymtiger==3.1.1`. Crie um painel com
