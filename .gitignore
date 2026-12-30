@@ -9,6 +9,10 @@ dist/
 coleta.sqlite3*
 /saidas/
 
+# Portal local
+/portal/
+/atualizar_portal.bat
+
 # Chaves de assinatura Android
 /*.jks
 /*.keystore
