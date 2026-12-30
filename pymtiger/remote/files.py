@@ -1,4 +1,6 @@
-﻿"""Transferência de um arquivo por vez, com aceite configurável e confirmação de gravação."""
+﻿"""Fila de arquivos e pastas, com aceite configurável e confirmação de gravação."""
+from collections import deque
+import stat
 import hashlib
 import os
 import shutil
@@ -7,7 +9,7 @@ import tempfile
 import threading
 
 BLOCK = 128 * 1024
-MAX_SIZE = 1024 ** 3
+MAX_SIZE = (1 << 63) - 1
 
 
 def valid_offer(name, size):
@@ -17,6 +19,35 @@ def valid_offer(name, size):
             and not (os.path.isreserved(name) if hasattr(os.path, "isreserved")
                      else PureWindowsPath(name).is_reserved())
             and type(size) is int and 0 <= size <= MAX_SIZE)
+
+
+def inspect_path(path):
+    info = path.lstat()
+    if (getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            or not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode))
+            or not valid_offer(path.name, info.st_size)):
+        raise ValueError("Nome inválido, link ou arquivo especial")
+    return info
+
+
+def prepare(path):
+    info = inspect_path(path)
+    if stat.S_ISREG(info.st_mode):
+        return path, info, info.st_size, None
+    entries, folders, total = deque(), [path], 0
+    while folders:
+        folder = folders.pop()
+        for child in folder.iterdir():
+            item = inspect_path(child)
+            parts = child.relative_to(path).parts
+            if len(entries) >= 100_000 or len(parts) > 128 or len(str(child).encode()) > 4000:
+                raise ValueError("Pasta muito grande ou caminho muito longo")
+            if stat.S_ISDIR(item.st_mode):
+                folders.append(child)
+            else:
+                total += item.st_size
+            entries.append((child, item, parts))
+    return path, info, total, entries
 
 
 class FileTransfer:
@@ -31,6 +62,8 @@ class FileTransfer:
         self.status = ""
         self.handle = self.partial = None
         self.response = None
+        self.queue = deque()
+        self.staging = self.entries = None
 
     def _finish(self, status, reply=None):
         try:
@@ -39,12 +72,16 @@ class FileTransfer:
         except OSError:
             pass
         try:
+            if self.staging:
+                self.staging.cleanup()
             if self.partial:
                 self.partial.unlink(missing_ok=True)
         except OSError:
             status += " • verifique o temporário"
         self.handle = self.partial = None
         self.phase = ""
+        self.queue.clear()
+        self.entries = self.staging = None
         self.status = status
         self.response = reply
 
@@ -54,21 +91,38 @@ class FileTransfer:
                 self._finish("Transferência interrompida" if self.phase else "")
                 self.epoch = epoch
 
+    def drop_files(self, paths, *, drop=None):
+        """Escolhe o destino de uma oferta pendente ou envia os itens soltos."""
+        with self.lock:
+            if self.phase == "pending":
+                if len(paths) != 1:
+                    raise ValueError("Escolha uma pasta de destino")
+                return self.destination(paths[0])
+        self.send_many(paths, drop=drop)
+
     def send(self, path, *, confirm=False, drop=None):
+        self.send_many([path], confirm=confirm, drop=drop)
+
+    def send_many(self, paths, *, confirm=False, drop=None):
         with self.lock:
             if not self.epoch or self.phase or self.response:
                 raise BufferError("Transferência indisponível ou ocupada")
-            path = Path(path)
-            if path.is_symlink() or not path.is_file():
-                raise ValueError("Solte um arquivo regular")
-            self.source = path.stat()
-            size = self.source.st_size
-            if not valid_offer(path.name, size):
-                raise ValueError("Nome inválido ou arquivo acima de 1 GiB")
-            self.drop = drop
-            self.name, self.size, self.path = path.name, size, path
-            self.phase = "confirm" if confirm else "offer"
-            self.status = (f"Enviar {size:,} bytes? " if confirm else "Aguardando destino • ") + self.name
+            epoch = self.epoch
+        queue = deque(prepare(Path(path)) for path in paths)
+        with self.lock:
+            if epoch != self.epoch or self.phase or self.response:
+                raise BufferError("Sessão alterada ou transferência ocupada")
+            if not queue:
+                raise ValueError("Selecione arquivos ou pastas")
+            self.queue, self.drop, self.confirm = queue, drop, confirm
+            self._next()
+
+    def _next(self):
+        self.path, self.source, self.size, self.entries = self.queue.popleft()
+        self.tree = self.entries is not None
+        self.name = self.path.name
+        self.phase = "confirm" if self.confirm else "offer"
+        self.status = (f"Enviar {self.size:,} bytes? " if self.confirm else "Aguardando destino • ") + self.name
 
     def destination(self, path):
         with self.lock:
@@ -97,8 +151,12 @@ class FileTransfer:
                     if self.target.exists():
                         self._finish("Arquivo já existe no destino", ["cancel"])
                         return
-                    self.handle = tempfile.NamedTemporaryFile(dir=folder, suffix=".part", delete=False)
-                    self.partial = Path(self.handle.name)
+                    if self.tree:
+                        self.staging = tempfile.TemporaryDirectory(dir=folder)
+                        self.entry_count = 0
+                    else:
+                        self.handle = tempfile.NamedTemporaryFile(dir=folder, suffix=".part", delete=False)
+                        self.partial = Path(self.handle.name)
                 except OSError:
                     self._finish("Falha ao criar arquivo", ["cancel"])
                     return
@@ -113,6 +171,75 @@ class FileTransfer:
                 self._finish("Transferência cancelada",
                              None if self.phase in ("confirm", "offer") else ["cancel"])
 
+    def _send_tree(self):
+        if not self.handle:
+            if not self.entries:
+                self.phase = "ack"
+                return ["end", self.digest.hexdigest()], b""
+            path, self.item, parts = self.entries.popleft()
+            if stat.S_ISDIR(self.item.st_mode):
+                return ["entry", list(parts), None], b""
+            self.handle = path.open("rb")
+            if not os.path.samestat(self.item, os.fstat(self.handle.fileno())):
+                raise OSError()
+            self.remaining = self.item.st_size
+            packet = ["entry", list(parts), self.remaining]
+        else:
+            packet = ["chunk"]
+        size = min(BLOCK, self.remaining)
+        data = self.handle.read(size)
+        if len(data) != size:
+            raise OSError()
+        self.remaining -= size
+        self.count += size
+        self.digest.update(data)
+        if not self.remaining:
+            if os.fstat(self.handle.fileno()).st_mtime_ns != self.item.st_mtime_ns:
+                raise OSError()
+            self.handle.close()
+            self.handle = None
+        self.status = f"Enviando {100*self.count//max(1,self.size)}% • {self.name}"
+        return packet, data
+
+    def _receive_tree(self, packet, data):
+        root = Path(self.staging.name)
+        if not self.handle:
+            if packet == ["end", self.digest.hexdigest()] and not data and self.count == self.size:
+                if self.target.exists() or self.target.is_symlink():
+                    raise ValueError()
+                root.rename(self.target)
+                self._finish(f"Pasta salva • {self.name}", ["done"])
+                return
+            if len(packet) != 3 or packet[0] != "entry":
+                raise ValueError()
+            _, parts, size = packet
+            self.entry_count += 1
+            if (self.entry_count > 100_000 or type(parts) is not list or not 1 <= len(parts) <= 128
+                    or not all(valid_offer(part, 0) for part in parts)):
+                raise ValueError()
+            path = root.joinpath(*parts)
+            if not path.resolve().is_relative_to(root.resolve()):
+                raise ValueError()
+            if size is None and not data:
+                path.mkdir()
+                return
+            if type(size) is not int or not 0 <= size <= self.size - self.count:
+                raise ValueError()
+            self.remaining = size
+            self.handle = path.open("xb")
+        elif packet != ["chunk"]:
+            raise ValueError()
+        if len(data) != min(BLOCK, self.remaining):
+            raise ValueError()
+        self.handle.write(data)
+        self.digest.update(data)
+        self.count += len(data)
+        self.remaining -= len(data)
+        if not self.remaining:
+            self.handle.close()
+            self.handle = None
+        self.status = f"Recebendo {100*self.count//max(1,self.size)}% • {self.name}"
+
     def outgoing(self):
         with self.lock:
             if self.response:
@@ -120,12 +247,14 @@ class FileTransfer:
                 return reply, b""
             if self.phase == "offer":
                 self.phase = "wait"
-                offer = ["offer", self.name, self.size]
+                offer = ["folder" if self.tree else "offer", self.name, self.size]
                 if self.drop is not None:
                     offer.extend(self.drop)
                 return offer, b""
             if self.phase == "send":
                 try:
+                    if self.tree:
+                        return self._send_tree()
                     if not self.handle:
                         self.handle = self.path.open("rb")
                         if not os.path.samestat(self.source, os.fstat(self.handle.fileno())):
@@ -157,7 +286,8 @@ class FileTransfer:
             elif packet == ["invalid_drop"] and self.phase == "wait":
                 self._finish("Destino indisponível • solte na Área de Trabalho ou em uma pasta aberta")
             elif (not self.phase and not self.response and len(packet) in (3, 5)
-                  and packet[0] == "offer" and valid_offer(*packet[1:3]) and not data):
+                  and packet[0] in ("offer", "folder") and valid_offer(*packet[1:3]) and not data):
+                self.tree = packet[0] == "folder"
                 _, self.name, self.size = packet[:3]
                 self.drop = packet[3:] or None
                 self.directory = self.folder
@@ -178,8 +308,20 @@ class FileTransfer:
                     self.status = f"Receber {self.size:,} bytes? {self.name}"
             elif self.phase == "wait" and packet == ["accept"] and not data:
                 self.phase, self.count = "send", 0
+                self.digest = hashlib.sha256()
             elif self.phase == "ack" and packet == ["done"] and not data:
-                self._finish("Enviado • " + self.name)
+                if self.queue:
+                    if self.handle:
+                        self.handle.close()
+                        self.handle = None
+                    self._next()
+                else:
+                    self._finish("Enviado • " + self.name)
+            elif self.phase == "receive" and not self.response and self.tree:
+                try:
+                    self._receive_tree(packet, data)
+                except (OSError, ValueError, OverflowError):
+                    self._finish("Pasta inválida ou falha de gravação", ["cancel"])
             elif (self.phase == "receive" and not self.response
                   and len(data) == min(BLOCK, self.size - self.count)):
                 try:

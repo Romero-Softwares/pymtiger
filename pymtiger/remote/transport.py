@@ -6,6 +6,7 @@ import secrets
 import socket
 import ssl
 import struct
+import sys
 import threading
 import time
 import zlib
@@ -172,6 +173,29 @@ class Endpoint:
         self.outbox = None
         self.guard = threading.Lock()
         self.files = FileTransfer(auto_receive=auto_receive)
+
+    def send_files(self, paths, *, confirm=False, drop=None):
+        """Enfileira arquivos e pastas na sessão ativa."""
+        self.files.send_many(paths, confirm=confirm, drop=drop)
+
+    def paste_clipboard(self, hwnd=None, *, drop=None, allow_text=True):
+        """Processa uma colagem explícita do Windows. Retorna se foi tratada."""
+        if sys.platform != "win32":
+            raise NotImplementedError("Colagem nativa disponível apenas no Windows")
+        from ..win32_ui import clipboard_files, clipboard_text
+
+        paths = clipboard_files(hwnd)
+        if paths is not None:
+            self.files.drop_files(paths, drop=drop)
+            return True
+        if (not allow_text or not isinstance(self, RemoteViewer)
+                or self.state != State.CONTROL or not self.control_available or self.stop.is_set()):
+            return False
+        text = clipboard_text(hwnd)
+        if not text:
+            return False
+        self.paste(text)
+        return True
 
     def send_chat(self, text):
         if not valid_text(text, 1024):
@@ -361,6 +385,21 @@ class RemoteViewer(Endpoint):
             else:
                 raise PermissionError("Ação indisponível")
 
+    def paste(self, text):
+        text = text.replace("\r\n", "\n").replace("\r", "\n").expandtabs(4)
+        if not valid_text(text, 1_048_576):
+            raise ValueError("Texto muito longo ou com caracteres de controle")
+        with self.guard:
+            if self.stop.is_set() or self.state != State.CONTROL or not self.control_available:
+                raise PermissionError("Controle indisponível")
+            if len(self.actions) + 3 > self.actions.maxlen or any(k == "paste" for k, _ in self.actions):
+                raise BufferError("Entrada ocupada")
+            if self.transitions and self.desktop_control:
+                # Solta Ctrl esquerdo e direito sem perder a janela de destino.
+                for extended in (False, True):
+                    self.actions.append(("event", ("vk", 17, extended, False)))
+            self.actions.append(("paste", (text, 0)))
+
     def discard_input(self):
         with self.guard:
             self.actions.clear()
@@ -371,6 +410,11 @@ class RemoteViewer(Endpoint):
         if not self.actions:
             return "poll", None
         action = self.actions.popleft()
+        if action[0] == "paste":
+            text, offset = action[1]
+            if offset + 256 < len(text):
+                self.actions.appendleft(("paste", (text, offset + 256)))
+            return "insert", text[offset:offset + 256]
         if self.transitions and action[0] == "event":
             batch = ["batch", action[1]]
             while len(batch) < 25 and self.actions and self.actions[0][0] == "event":

@@ -12,9 +12,26 @@ from .transport import RemoteHost, RemoteViewer
 from .window import RemoteWindow
 
 
+class OfferRetry:
+    """Espera interrompível entre tentativas de disponibilizar um PC."""
+
+    def __init__(self):
+        self.delay = 2
+
+    def ready(self):
+        self.delay = 2
+
+    def wait(self, cancel, notify):
+        notify(self.delay)
+        stopped = cancel.wait(self.delay)
+        self.delay = min(60, self.delay * 2)
+        return not stopped
+
+
 class AccountSession(RemoteSession):
     supervised = True
     paused = False
+    on_availability = None
 
     def _change(self, state):
         if state != State.END:
@@ -28,6 +45,18 @@ class AccountSession(RemoteSession):
     def revoke(self):
         self.supervised = True
         super().revoke()
+        if self.on_availability:
+            self.on_availability(False)
+
+    def pause(self):
+        super().pause()
+        if self.on_availability and self.paused:
+            self.on_availability(False)
+
+    def resume(self):
+        super().resume()
+        if self.on_availability and self.can_reoffer:
+            self.on_availability(True)
 
     def request(self, peer):
         super().request(peer)
@@ -72,6 +101,8 @@ class Account:
             send(self.stream, **data)
         result = receive(self.stream)
         if "error" in result:
+            if result["error"] == "Aguarde um minuto para tentar novamente.":
+                raise BlockingIOError(result["error"])
             raise PermissionError(result["error"])
         return result
 
@@ -106,11 +137,11 @@ class Account:
         der = ssl.PEM_cert_to_DER_cert(ca if host else peer["ca"])
         code = hashlib.sha256(der + bytes.fromhex(identity)).hexdigest()[:12].upper()
         if host:
-            endpoint = RemoteHost(session, identity, *args, fps=fps, auto_receive=False)
+            endpoint = RemoteHost(session, identity, *args, fps=fps)
             endpoint.invite.secret = token
             params = ()
         else:
-            endpoint = RemoteViewer(*args, auto_receive=False)
+            endpoint = RemoteViewer(*args)
             params = (peer["token"],)
         view = RemoteWindow(endpoint, identity, code=code)
         link = self.stream.unwrap() if isinstance(self.stream, ssl.SSLSocket) else self.stream

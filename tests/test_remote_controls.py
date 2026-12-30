@@ -36,6 +36,33 @@ class Controls(unittest.TestCase):
         self.assertIsNone(RemoteSession.desktop(session.source, control=False).backend)
         self.assertIsNone(RemoteSession(session.source).backend)
 
+    def test_toolbar_icons_and_hover(self):
+        self.ep.state = State.VIEW
+        view = Sessao(self.ep, "", "Teste", code="123")
+        for view.width in (320, 900):
+            view.refresh()
+            self.assertEqual(len(view.boxes), 4 if sys.platform == "win32" else 3)
+            self.assertEqual(sum(c.operation == "text" for c in view.frame.commands), 1)
+            for key, box in list(view.boxes.items()):
+                x, y, w, h = box
+                self.assertTrue(0 <= x < x+w <= view.width)
+                def background():
+                    return next(c.args[4] for c in view.frame.commands
+                                if c.operation == "rect" and c.args[:4] == box)
+                normal = background()
+                view.mouse_move(x+w//2, y+h//2)
+                self.assertEqual(view.hover, key)
+                self.assertNotEqual(background(), normal)
+                view.mouse_leave()
+                self.assertEqual(background(), normal)
+        self.ep.state = State.CONTROL
+        view.refresh()
+        x, y, w, h = next(iter(view.boxes.values()))
+        view.mouse_move(x+w//2, y+h//2)
+        self.assertIsNotNone(view.hover)
+        view.remote_pointer(*view.screen[:2], "move")
+        self.assertIsNone(view.hover)
+
     def test_hover_without_keyboard(self):
         view = Sessao(self.ep, "", "Teste", code="123")
         for view.full in (False, True):

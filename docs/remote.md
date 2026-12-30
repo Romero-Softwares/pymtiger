@@ -1,6 +1,6 @@
 # PyMTiger Remote • laboratório
 
-API experimental desde a versão 3.4.0. A validação entre dois computadores físicos continua pendente. Requer Python 3.10 ou posterior.
+A API de assistência remota está disponível desde a versão 3.4.0 e requer Python 3.10 ou posterior.
 A interface de exemplo usa a própria PyMTiger. A biblioteca e o Remote dispensam
 pacotes adicionais. Para emitir credenciais temporárias, use uma distribuição
 do Python com OpenSSL 3 compartilhado e acessível pelo módulo ssl. O emissor
@@ -17,7 +17,7 @@ Execute `python assistencia_remota.py` na raiz do projeto. Consulte o [guia de c
 
 ## Transferência de arquivos no Windows
 
-Com a tela compartilhada, solte um arquivo do Explorador na janela de qualquer
+Com a tela compartilhada, solte arquivos e pastas do Explorador na janela de qualquer
 um dos dois PCs. O envio e o recebimento são automáticos na sessão autorizada.
 Com controle autorizado, solte na imagem remota sobre a Área de Trabalho,
 o painel de uma pasta aberta no Explorador ou uma subpasta. Sobre um arquivo
@@ -28,7 +28,16 @@ Nesse caso e nos envios sem coordenadas, o padrão é `~/Downloads/PyMTiger`.
 Use Cancelar durante a transferência.
 Atualize os dois lados para dispensar a confirmação em ambas as direções.
 
-O protocolo TLS v4 permite um arquivo regular por vez, até 1 GiB. A transferência
+No Windows, copie arquivos ou pastas no Explorador e pressione Ctrl+V no Remote.
+Com controle ativo, clique antes no fundo da pasta remota para escolher o destino.
+Sem foco na imagem ou em campos locais, o envio usa Downloads/PyMTiger.
+Para colar texto local, clique no campo remoto e use Ctrl+V. O texto é enviado
+como entrada Unicode, em blocos, sem substituir a área de transferência remota.
+Use Ctrl+Shift+V para repassar o atalho ao aplicativo remoto.
+
+O canal TLS v4 envia a seleção em fila. Atualize os dois PCs para enviar pastas
+e arquivos acima de 1 GiB. Pastas preservam subpastas vazias e aceitam até
+100 mil entradas e 128 níveis, sem links ou junções. A transferência
 confere SHA-256, não substitui arquivos nem os abre. Cancelar, pausar, mudar
 o estado de controle ou desconectar interrompe o envio. Pares antigos continuam
 com o protocolo anterior, sem transferência.

@@ -1,4 +1,4 @@
-﻿PyMTiger Remote experimental | Windows x64 em rede privada
+﻿PyMTiger Remote | Windows x64 em rede privada
 
 O X mantém o Remote em segundo plano, inclusive com compartilhamento ativo.
 Clique no ícone do PyMTiger Remote perto do relógio (ou em ícones ocultos)
@@ -10,18 +10,24 @@ O destino deve aplicar as permissões e clicar em Disponibilizar este PC.
 Marque Conexão direta para dispensar aprovação local na mesma conta.
 O Windows mantém o login e as permissões até clicar em Sair.
 Com Conexão direta e login salvo, o destino volta a ficar disponível quando
-o supervisor desconecta. No supervisor, clique em Atualizar para ver o novo código.
+o supervisor desconecta, quando a rede volta e ao reabrir o Remote.
+Deixe o app aberto na bandeja. O Remote não inicia sozinho com o Windows.
+No supervisor, clique em Atualizar para ver o novo código.
 No destino, use Cancelar espera ou Encerrar durante a sessão para parar.
-Pela ponte, o recebimento de arquivos exige confirmação.
+Na sessão autorizada pela ponte, arquivos e pastas são recebidos automaticamente
+nos dois sentidos. Destino padrão: Downloads/PyMTiger. Atualize os dois PCs.
 
 Rede local | instruções para o modo direto
 Arquivos (ambos os PCs atualizados)
-Com a tela compartilhada, solte um arquivo do Explorador na janela do Remote.
+Com a tela compartilhada, solte arquivos e pastas do Explorador na janela do Remote.
 O envio e o recebimento são automáticos em ambos os sentidos na sessão autorizada.
 Com controle autorizado, solte na imagem remota sobre a Área de Trabalho,
 uma pasta aberta no Explorador ou uma subpasta. Destinos ambíguos são recusados.
 Do Supervisionado para o Supervisor, o destino continua em Downloads\PyMTiger.
-Um arquivo por vez, até 1 GiB, sem sobrescrever.
+Ctrl+V envia arquivos e pastas copiados. Clique no fundo da pasta remota antes
+de colar ou use a janela sem foco na imagem para enviar a Downloads/PyMTiger.
+Para texto, clique no campo remoto e pressione Ctrl+V. O envio usa blocos Unicode.
+A fila para em caso de erro ou cancelamento. Nenhum arquivo é sobrescrito.
 Use Cancelar para interromper a transferência em andamento.
 Pausar ou mudar a autorização de controle interrompe a transferência.
 

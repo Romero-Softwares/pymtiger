@@ -39,8 +39,10 @@ class RemoteProfile:
             return None
         return json.loads(_transform(data, False))
 
-    def save(self, login, settings, recent=()):
-        data = json.dumps(dict(login=login, settings=settings, recent=list(recent))).encode()
+    def save(self, login, settings, recent=(), *, offering=False):
+        data = json.dumps(dict(login=login, settings=settings, recent=list(recent),
+                               offering=bool(offering and settings.get("allow")
+                                             and settings.get("direct")))).encode()
         encrypted = _transform(data, True)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with NamedTemporaryFile(dir=self.path.parent, delete=False) as tmp:

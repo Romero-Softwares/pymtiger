@@ -140,12 +140,18 @@ class TestRede(unittest.TestCase):
                         receiver.files.folder = Path(tmp) / str(receiver.host) / "inbox"
                         path = Path(tmp) / "ação.bin"
                         path.write_bytes(bytes(range(256)) * 1200)
-                        sender.drop_files([path])
+                        folder = Path(tmp) / str(sender.host) / "pasta"
+                        (folder / "vazia").mkdir(parents=True)
+                        (folder / "dados.txt").write_bytes(b"conteudo")
+                        sender.drop_files([path, folder])
                         self.assertNotEqual(sender.files.phase, "confirm")
                         self.assertNotIn("Confirmar", [action.label for action in receiver.session.page.actions])
                         wait(lambda: sender.files.status.startswith("Enviado"))
                         self.assertEqual((receiver.files.folder / path.name).read_bytes(),
                                          path.read_bytes())
+                        received = receiver.files.folder / folder.name
+                        self.assertTrue((received / "vazia").is_dir())
+                        self.assertEqual((received / "dados.txt").read_bytes(), b"conteudo")
             finally:
                 cancel.set()
                 for future in futures:

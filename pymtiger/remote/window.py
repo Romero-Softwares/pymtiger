@@ -4,11 +4,16 @@ import sys
 import threading
 import time
 
+from ..icons import Icon
 from ..native_ui import Window
 from ..ui import Action, App, Column, Field, Label, Page, Row
 from .session import State, Unavailable
 from .transport import RemoteHost
 from .windows import DesktopInput, desktop
+
+
+_CURSOR = Icon(((4, 3), (20, 11), (13, 13), (17, 20), (14, 22),
+                (10, 15), (5, 20), (4, 3)))
 
 
 def video_surface():
@@ -46,6 +51,7 @@ class RemoteWindow(BorderedWindow):
         self.host = remote is not None
         self.return_on_disconnect = False
         self.worker = self.last = self.video = None
+        self.paste_point = None
         self.typing = False
         self.remote_buttons = set()
         self.request_epoch = None
@@ -129,7 +135,7 @@ class RemoteWindow(BorderedWindow):
         self.text_drag = self.scroll_grab = None
         self.popup = self.search = self.palette = None
         self.frame.rect(0, 0, self.width, self.height, "#101820")
-        narrow = self.width < 660
+        narrow = self.width < 400
         top = 68 if narrow else 44
         self.frame.rect(0, 0, self.width, top, "#152840")
         status = self.status
@@ -138,39 +144,43 @@ class RemoteWindow(BorderedWindow):
         elif self.endpoint.control_available and not self.can_request():
             status = "Aguardando autorização"
         status = self.session.message or status
-        if self.files and (self.files.phase or self.drop_error):
+        if self.files and (self.files.status or self.drop_error):
             status = self.file_hint()
         elif self.can_request() and self.request_error:
             status = self.request_error
         buttons = []
         if self.can_request():
-            buttons.append(("Solicitar controle", "Controle" if narrow else "Solicitar controle", 148))
-        panel = "Painel" if narrow else "Chat e arquivos"
-        if getattr(self.endpoint, "chat", "") != self.seen_chat:
-            panel = "Chat •" if narrow else "Nova mensagem"
-        if self.files and self.files.phase == "pending":
-            panel = "Arquivo" if narrow else "Ver arquivo"
-        buttons.append(("Recolher painel", panel, 134))
+            buttons.append(("Solicitar controle", _CURSOR))
+        pending = self.files and self.files.phase == "pending"
+        unread = getattr(self.endpoint, "chat", "") != self.seen_chat
+        buttons.append(("Recolher painel", "file" if pending else "chat"))
         if sys.platform == "win32":
-            buttons.append(("Tela cheia", "Tela cheia", 104))
-        buttons.append(("Encerrar (Esc)", "Encerrar", 94))
-        left = 8 if narrow else self.width - 8 - sum(w + 6 for _, _, w in buttons)
+            buttons.append(("Tela cheia", "expand"))
+        buttons.append(("Encerrar (Esc)", "close"))
+        width = max(1, min(36, (self.width-10)//len(buttons)-6))
+        left = self.width - 2 - (width+6)*len(buttons)
         room = self.width if narrow else left
         self.frame.text(12, 19 if narrow else 27, self.fit(status, max(1, room-20), 14), "#ffffff", 14)
         keys = {a.label: ("a", i) for i, a in enumerate(self.session.page.actions)}
-        for label, caption, width in buttons:
+        y = top-38
+        for index, (label, _) in enumerate(buttons):
+            self.boxes[keys[label]] = left + index*(width+6), y, width, 32
+        # A página base calcula o hover com as posições do painel expandido.
+        self.hover = self.hit_test(*self.mouse_position) if self.mouse_position else None
+        for label, icon in buttons:
             key = keys[label]
-            if narrow:
-                width = max(1, (self.width-16)//len(buttons)-6)
-            y = top-37
-            self.boxes[key] = left, y, width, 30
-            color = "#ac3346" if caption == "Encerrar" else "#245da5"
-            if key in (self.focus, self.hover):
-                color = "#3978be"
-            self.frame.rect(left, y, width, 30, color, 6)
-            self.frame.text(left+width//2, y+20, self.fit(caption, max(1, width-6), 13),
-                            "#ffffff", 13, "middle")
-            left += width+6
+            left = self.boxes[key][0]
+            normal, hover, pressed = (("#972e43", "#db354f", "#721e32") if icon == "close"
+                                      else ("#274360", "#2375cc", "#164d90"))
+            color = pressed if key == self.pressed else hover if key == self.hover else normal
+            if key == self.focus:
+                self.frame.rect(left-2, y-2, width+4, 36, "#9ddaff", 10)
+            self.frame.rect(left, y, width, 32, color, 8)
+            size = min(22, width)
+            self.frame.icon(left+(width-size)//2, y+(32-size)//2, icon, "#ffffff", size)
+            if icon in ("file", "chat") and (pending or unread):
+                self.frame.circle(left+width-4, y+4, 5, color)
+                self.frame.circle(left+width-4, y+4, 4, "#ffbe46" if pending else "#45efc1")
         if self.focus not in self.boxes:
             self.set_focus(None)
         if self.pressed not in self.boxes:
@@ -182,7 +192,7 @@ class RemoteWindow(BorderedWindow):
             return self.files.status
         if not self.files.epoch:
             return "Arquivos indisponíveis • requer sessão ativa e ambos os PCs atualizados"
-        return self.drop_error or self.files.status or "Solte um arquivo aqui para enviar ao outro PC"
+        return self.drop_error or self.files.status or "Arraste arquivos ou pastas ou use Ctrl+V"
 
     def drop_at(self, paths, point):
         if self.host or self.files.phase == "pending":
@@ -203,17 +213,29 @@ class RemoteWindow(BorderedWindow):
     def drop_files(self, paths, *, drop=None):
         self.drop_error = ""
         try:
-            if len(paths) != 1:
-                raise ValueError("Solte um arquivo por vez")
-            if self.files.phase == "pending":
-                self.files.destination(paths[0])
-            else:
-                self.files.send(paths[0], drop=drop)
+            self.files.drop_files(paths, drop=drop)
         except (ValueError, BufferError) as exc:
             self.drop_error = str(exc)
         except OSError:
             self.drop_error = "Falha ao acessar arquivo"
         self.refresh()
+
+    def remote_paste(self, hwnd, repeat=False):
+        if not self.files or self.state not in (State.CONTROL, State.VIEW):
+            return False
+        if repeat:
+            return True
+        try:
+            point = self.paste_point if self.typing and self.live_input() else None
+            if not self.endpoint.paste_clipboard(hwnd, drop=point, allow_text=self.typing):
+                return False
+            self.drop_error = ""
+        except (BufferError, PermissionError, ValueError) as exc:
+            self.drop_error = str(exc)
+        except OSError:
+            self.drop_error = "Não foi possível ler a área de transferência"
+        self.refresh()
+        return True
 
     def authorize_control(self):
         self.remote.decide_control(True)
@@ -333,11 +355,14 @@ class RemoteWindow(BorderedWindow):
         point = (max(0, min(sw-1, int((x-a)*sw/w))),
                  max(0, min(sh-1, int((y-b)*sh/h))))
         if kind == "move":
+            if self.hover is not None:
+                self.mouse_leave()
             self.forward(kind, *point)
             return True
         if kind == "down":
             self.set_focus(None)
             self.typing = True
+            self.paste_point = point
             self.remote_buttons.add(value)
         elif kind == "up":
             if value not in self.remote_buttons:
@@ -452,9 +477,14 @@ class RemoteWindow(BorderedWindow):
             fields["invite"] = ep.invite.secret if self.state == State.IDLE else ""
         elif not self.code:
             fields["invite"] = "•" * len(secret)
+        position = self.mouse_position
+        if not self.host and not self.full and not self.details and ep.sink.frame is not None:
+            # Evita um segundo refresh por hover em controles ocultos.
+            self.mouse_position = self.hover = None
         try:
             super().refresh(reuse=reuse)
         finally:
+            self.mouse_position = position
             if not self.host and not self.code:
                 fields["invite"] = secret
         self.shimmer = self.state != State.END

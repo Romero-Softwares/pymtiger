@@ -20,6 +20,29 @@ print(destino.sequence, quadro.width, quadro.height, len(quadro.rgb))
 
 A saída é 2 320 180 172800. O primeiro número identifica o segundo quadro. Os dois seguintes indicam largura e altura em pixels. Cada pixel usa três bytes RGB. MemorySink rejeita sequências repetidas ou anteriores com ValueError.
 
+## Transferências sem abrir a janela
+
+Com uma sessão ativa, use a mesma API em `RemoteHost` e `RemoteViewer`.
+
+```python
+def enviar(conexao):
+    conexao.send_files(["relatorio.pdf", "dados.csv", "fotos"])
+
+def ao_colar(conexao):
+    return conexao.paste_clipboard()
+```
+
+O envio preserva subpastas vazias. Acompanhe `conexao.files.status` e use
+`conexao.files.cancel()` para cancelar. A fila é uma instância de
+`pymtiger.remote.FileTransfer`. Uma fila ocupada gera `BufferError`.
+
+No Windows, chame `paste_clipboard()` em resposta a uma ação do usuário.
+Arquivos e pastas têm prioridade. Com recebimento manual pendente, colar uma
+pasta seleciona o destino antes de `conexao.files.accept()`. Somente o
+`RemoteViewer` com controle autorizado envia texto. Use `allow_text=False`
+para aceitar apenas arquivos e pastas. O retorno é `False` se a colagem
+não for tratada. Em outros sistemas, use `send_files()` ou `viewer.paste(texto)`.
+
 ## Demonstração completa
 
 Na raiz do repositório, abra o painel de assistência.
@@ -32,4 +55,4 @@ Na aba Supervisionado, escolha a imagem sintética e clique em Abrir os dois per
 
 ## Requisitos e limites
 
-O módulo é experimental. O painel usa OpenSSL 3 para emitir credenciais de teste. A imagem sintética permite conferir a transmissão sem expor janelas pessoais. A captura real e o controle do Windows exigem cuidados adicionais e autorização do supervisionado.
+O painel usa OpenSSL 3 para emitir credenciais de teste. A imagem sintética permite conferir a transmissão sem expor janelas pessoais. A captura real e o controle do Windows exigem cuidados adicionais e autorização do supervisionado.

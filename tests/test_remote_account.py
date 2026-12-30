@@ -66,6 +66,20 @@ class AccountTests(unittest.TestCase):
             self.wait(lambda: b.endpoint.sink.frame is not None)
             self.assertFalse(b.endpoint.control_available)
             self.assertIsNone(viewer.stream)
+            a.endpoint.files.folder = self.root / "host-downloads"
+            b.endpoint.files.folder = self.root / "viewer-downloads"
+            source = self.root / "teste.txt"
+            source.write_bytes(b"direto")
+            folder = self.root / "pasta"
+            folder.mkdir()
+            (folder / "item").write_bytes(b"conteudo")
+            self.wait(lambda: a.endpoint.files.epoch and b.endpoint.files.epoch)
+            for sender, receiver in ((b.endpoint, a.endpoint), (a.endpoint, b.endpoint)):
+                sender.send_files([source, folder])
+                self.wait(lambda: not sender.files.phase)
+                dest = receiver.files.folder
+                self.assertEqual((dest / source.name).read_bytes(), b"direto")
+                self.assertEqual((dest / "pasta" / "item").read_bytes(), b"conteudo")
         finally:
             for view in (a, b):
                 view.endpoint.close()
@@ -76,6 +90,40 @@ class AccountTests(unittest.TestCase):
         while not predicate() and time.monotonic() < end:
             time.sleep(.02)
         self.assertTrue(predicate())
+
+    def test_direct_host_recovers_lost_offer(self):
+        import os
+        from unittest.mock import patch
+        from exemplos.remote import rede
+
+        panel = rede.Seletor(self.root, account_first=True)
+        panel.account = self.client(register=True)
+        panel.saved = True
+        panel.connected_at = time.monotonic()
+        panel.settings = dict(allow=True, direct=True, full=False, name="Destino",
+                              resolution="960×540", quality="Original", fps="10")
+        login = (self.address, "pc@example.org", "teste-local-123")
+        with patch.dict(os.environ, PYMTIGER_REMOTE_CA=str(self.ca)), \
+                patch.object(panel, "saved_login", return_value=login), \
+                patch.object(rede, "monitors", return_value=[None]), \
+                patch.object(rede, "Monitor"), \
+                patch.object(AccountSession, "desktop", side_effect=lambda *a, **kw: AccountSession(Synthetic())):
+            panel.offer(None, None)
+            try:
+                self.wait(lambda: panel.status.startswith("Disponível"))
+                first = panel.account
+                old = self.client().devices()
+                self.assertEqual(list(old.values()), ["Destino"])
+                first.close()
+                self.wait(lambda: panel.account is not None and panel.account is not first
+                          and panel.status.startswith("Disponível"))
+                new = self.client().devices()
+                self.assertEqual(list(new.values()), ["Destino"])
+                self.assertTrue(old.keys().isdisjoint(new))
+            finally:
+                panel.cancel_attempt(None, None)
+                panel.task.join(5)
+            self.assertFalse(panel.task.is_alive())
 
     def test_direct_host_returns_after_viewer_disconnect(self):
         import os

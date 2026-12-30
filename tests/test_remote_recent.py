@@ -31,11 +31,23 @@ class RecentTests(unittest.TestCase):
         panel.view = None
         panel.refresh()
         for expected in ("Offline", "Online", "Sem confirmação"):
-            panel.next_check = 0
-            panel.refresh()
+            panel.list_devices({}, {})
             panel.task.join(3)
             panel.refresh()
             self.assertIn(expected, panel.recent.line(0))
             self.assertEqual(panel.codes, [("new", "PC")] if expected == "Online" else [])
         panel.logout({}, {})
         self.assertFalse(panel.recent.names)
+
+    def test_idle_list_stays_still_after_recovery(self):
+        panel = Seletor(Path("."), account_first=True)
+        panel.account = Mock()
+        panel.account.devices.return_value = {"1": "PC"}
+        panel.next_check = 0
+        panel.refresh()
+        panel.task.join(3)
+        panel.refresh()
+        self.assertIsNone(panel.next_check)
+        self.assertFalse(panel.shimmer)
+        self.assertIsNone(panel.task)
+        panel.account.devices.assert_called_once_with()

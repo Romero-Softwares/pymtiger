@@ -79,13 +79,21 @@ python -S -c "import os; os.environ['PYMTIGER_REMOTE_CA']='build/ponte-local/ca.
    No modo supervisionado confira o código nos dois PCs antes de compartilhar.
 5. Com **Conexão direta** e login salvo, quando o supervisor desconecta,
    o destino volta a aguardar com um novo código. O supervisor consulta a
-   lista a cada 10 segundos enquanto estiver livre e conectado à conta.
-   **Atualizar** antecipa a consulta. No destino, use **Cancelar espera**
+   lista ao entrar na conta e ao retornar da sessão com login salvo.
+   Os indicadores refletem a última consulta. Use **Atualizar** para buscar
+   novos códigos e conferir o estado atual. No destino, use **Cancelar espera**
    ou **Encerrar** durante a sessão para parar. Uma pausa em vigor ou
    revogação impede o retorno automático. No modo supervisionado a oferta
-   continua valendo para uma conexão. Reabrir o app restaura apenas o login e as opções.
-   Após falha de rede, use **Atualizar** para reconectar.
-   O recebimento de arquivos pela ponte exige confirmação.
+   continua valendo para uma conexão. No modo direto, o Remote salva a escolha
+   de disponibilizar junto ao login e retoma a espera quando o app é aberto.
+   Após uma queda de rede, tenta novamente em 2, 4, 8, 16, 32 e depois a cada
+   60 segundos. Se o servidor rejeitar o login, confira as credenciais.
+   Fechar pelo X mantém o Remote na bandeja. Encerrar pela bandeja deixa
+   o PC offline até abrir o app novamente. Não há inicialização automática
+   do Windows. Perfis antigos exigem um clique em **Disponibilizar este PC**.
+   Na sessão autorizada, arquivos e pastas são recebidos automaticamente
+   nos dois sentidos. O destino padrão é `~/Downloads/PyMTiger`.
+   Atualize os dois PCs para dispensar o aceite em ambas as direções.
 
 A aba **Rede local** mantém o pareamento direto sem conta. O painel
 de laboratório anterior permanece acessível com

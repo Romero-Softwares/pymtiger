@@ -1,12 +1,18 @@
 # Histórico de versões
 
+## v3.5.2
+
+- O [Remote por conta](https://github.com/Romero-Softwares/pymtiger/blob/v3.5.2/docs/remote-contas.md) recebe arquivos automaticamente durante a sessão, sem confirmação por transferência. Mantém o cancelamento e a proteção contra sobrescrita.
+- A [API do Remote](https://github.com/Romero-Softwares/pymtiger/blob/v3.5.2/docs/pymtiger.remote.md) permite enviar vários arquivos e pastas em fila. No Windows, aceita arrastar e soltar e colar arquivos, pastas e texto. Atualize os dois computadores.
+- O [exemplo para Windows](https://github.com/Romero-Softwares/pymtiger/blob/v3.5.2/exemplos/remote/rede.py) preserva a reconexão automática e elimina a atualização periódica que fazia a lista de PCs piscar.
+
 ## v3.5.1
 
 - O emissor de certificados do Remote também funciona com o OpenSSL 1.1.1 do Python 3.10 para Windows.
 - A ponte do Remote aceita pares de sockets locais no Linux. A opção de baixa latência TCP fica restrita às conexões IPv4 e IPv6.
 - O [Remote por conta](https://github.com/Romero-Softwares/pymtiger/blob/v3.5.1/docs/remote-contas.md) mostra os três últimos PCs conectados e atualiza a disponibilidade a cada dez segundos.
 - Encerrar a supervisão retorna à tela principal. Com conexão direta e login salvo, o destino pode voltar a aceitar conexões após a saída do supervisor.
-- O [exemplo para Windows](https://github.com/Romero-Softwares/pymtiger/blob/v3.5.1/assistencia_remota.py) inclui tela cheia, bandeja e transferência de arquivos. O Remote continua experimental.
+- O [exemplo para Windows](https://github.com/Romero-Softwares/pymtiger/blob/v3.5.1/assistencia_remota.py) inclui tela cheia, bandeja e transferência de arquivos.
 - O editor de layout preserva a rolagem durante o arraste.
 
 ## v3.4.0
@@ -15,7 +21,7 @@
 - Melhorias na seleção de texto em campos simples e multilinha.
 - O Android ganha o gesto de puxar para atualizar. O portal inclui guias de módulos.
 - [Demonstração da personalização](https://github.com/Romero-Softwares/pymtiger/blob/v3.4.0/exemplos/interface/exemplo_personalizacao.py) no desktop e na web.
-- O Remote é experimental. A validação entre dois computadores físicos continua pendente.
+- A versão 3.4.0 introduziu a API de assistência remota `pymtiger.remote`.
 
 - [PyMTiger Remote](https://github.com/Romero-Softwares/pymtiger/blob/v3.4.0/docs/remote.md) adiciona sessões consentidas de laboratório,
   transporte TLS mútuo, imagem sintética, captura de monitor no Windows e editor isolado.

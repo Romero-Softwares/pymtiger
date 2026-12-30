@@ -10,7 +10,7 @@ Preserve as regras de proxy da Central, do controle antigo e do portal.
 
 ## Instalação
 
-1. Pare o servi?o e fa?a backup. Instale o wheel da PyMTiger 3.5.1 no
+1. Pare o servi?o e fa?a backup. Instale o wheel da PyMTiger 3.5.2 no
    ambiente do servidor e copie `server/pymtiger_remote_api.py` ao lado de
    `routes.py`. O adaptador usa o FastAPI e o Uvicorn com WebSocket j?
    presentes no servidor. A ponte vem de `pymtiger.remote.bridge` quando

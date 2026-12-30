@@ -15,8 +15,9 @@ import time
 from pymtiger.remote.window import BorderedWindow
 from pymtiger.remote.profile import RemoteProfile
 from pymtiger.remote.recent import RecentDevices
+from pymtiger.remote.session import Unavailable
 from pymtiger.ui import Action, App, Appearance, ButtonStyle, Column, Field, Label, Page, Row, Theme
-from pymtiger.remote.account import Account, AccountSession
+from pymtiger.remote.account import Account, AccountSession, OfferRetry
 from pymtiger.remote.transport import address, read_exact
 from .assistencia import (Monitor, RemoteHost, RemoteSession,
                           RemoteViewer, Sessao, monitors, show_window)
@@ -188,6 +189,7 @@ class Seletor(BorderedWindow):
     def __init__(self, folder, *, account_first=False, profile=None):
         self.profile = profile
         self.saved = False
+        self.offering = False
         self.identity = None
         self.connected_at = 0
         self.account_task = False
@@ -298,7 +300,11 @@ class Seletor(BorderedWindow):
                 self.session.state.update(server=server, email=email)
                 self.apply_settings(self.session.state, record["settings"], save=False)
                 self.session.reset()
-                self.list_devices(None, None)
+                if record.get("offering") and self.settings.get("allow") and self.settings.get("direct"):
+                    self.offering = True
+                    self.offer(None, None)
+                else:
+                    self.list_devices(None, None)
 
     def apply_settings(self, state, fields, *, save=True):
         if save and self.saved:
@@ -324,7 +330,7 @@ class Seletor(BorderedWindow):
         self.account = Account(*self.saved_login())
         self.connected_at = time.monotonic()
 
-    def background(self, action, *, authenticated=False, pairing=False):
+    def background(self, action, *, authenticated=False, pairing=False, retry=None):
         if self.task:
             return
         self.account_task = True
@@ -334,18 +340,30 @@ class Seletor(BorderedWindow):
         self.status = "Conectando…"
 
         def run():
-            try:
-                if authenticated and self.saved and (
-                        not self.account or time.monotonic() - self.connected_at >= 780):
-                    self.reconnect()
-                if self.cancel.is_set():
+            while not self.cancel.is_set():
+                try:
+                    if authenticated and self.saved and (
+                            not self.account or time.monotonic() - self.connected_at >= 780):
+                        self.reconnect()
+                    if not self.cancel.is_set():
+                        action()
                     return
-                action()
-            except Exception as exc:
-                self.error = exc
-                if self.account:
-                    self.account.close()
-                    self.account = None
+                except Exception as exc:
+                    if self.account:
+                        self.account.close()
+                        self.account = None
+                    if (not retry or not self.offering or isinstance(exc, PermissionError)
+                            or not isinstance(exc, (OSError, EOFError, Unavailable))):
+                        self.error = exc
+                        return
+                    if isinstance(exc, BlockingIOError):
+                        retry.delay = 60
+
+                    def waiting(delay):
+                        self.status = f"Offline • nova tentativa em {delay}s • Cancelar espera para parar"
+                    if not retry.wait(self.cancel, waiting):
+                        return
+                    self.status = "Reconectando…"
         self.task = threading.Thread(target=run)
         self.frame_ms = 100
         self.shimmer = True
@@ -378,6 +396,7 @@ class Seletor(BorderedWindow):
             except OSError as exc:
                 raise ValueError("Não foi possível apagar o login salvo.") from exc
         self.saved = False
+        self.offering = False
         self.identity = None
         self.recent = RecentDevices()
         self.next_check = None
@@ -396,7 +415,7 @@ class Seletor(BorderedWindow):
     def update_list(self):
         devices = self.account.devices()
         self.codes = self.recent.update(devices, self.codes[0] if self.codes else None)
-        self.next_check = time.monotonic() + 10
+        self.next_check = None
         self.show_device()
         self.status = self.history_warning or "Conectado • " + self.settings_notice
 
@@ -432,25 +451,43 @@ class Seletor(BorderedWindow):
             self.view.on_connected = lambda: self.remember_device(name)
         self.background(start, authenticated=True, pairing=True)
 
+    def set_offering(self, enabled):
+        if self.offering == enabled:
+            return
+        if self.profile and self.saved:
+            self.profile.save(self.saved_login(), self.settings, self.recent.names, offering=enabled)
+        self.offering = enabled
+
     def offer(self, state, fields):
+        if self.task:
+            return
         options = self.settings
         if not options.get("allow"):
             raise ValueError("Em Configurações, permita o acesso e clique em Aplicar.")
+        self.set_offering(bool(self.saved and options.get("direct")))
+        retry = OfferRetry() if self.offering else None
 
         def start():
-            monitor = Monitor(monitors()[0])
+            screens = monitors()
+            if not screens:
+                raise Unavailable("Nenhum monitor disponível.")
+            monitor = Monitor(screens[0])
             monitor.max_size = tuple(map(int, options["resolution"].split("×")))
             monitor.set_color_depth({"Econômica": 4, "Equilibrada": 6, "Original": 8}[options["quality"]])
             session = AccountSession.desktop(monitor, control=options["full"])
             session.supervised = not options.get("direct", False)
+            if retry:
+                session.on_availability = self.set_offering
 
             def ready(code):
+                if retry:
+                    retry.ready()
                 self.status = f"Disponível • {code} • " + ("supervisionado" if session.supervised
                                                         else "direto • Cancelar espera para parar")
             self.view = self.account.share(self.directory / secrets.token_hex(8),
                                            options["name"], session, ready, int(options["fps"]))
             self.view.return_on_disconnect = self.saved and not session.supervised
-        self.background(start, authenticated=True, pairing=True)
+        self.background(start, authenticated=True, pairing=True, retry=retry)
 
     def supervisor(self, state, fields):
         target = fields["target"]
@@ -499,6 +536,7 @@ class Seletor(BorderedWindow):
         self.cancel.set()
         if self.account and self.account_task:
             self.account.close()
+        self.set_offering(False)
         self.notice = "Cancelando…"
 
     def refresh(self, *, reuse=False):
@@ -523,14 +561,20 @@ class Seletor(BorderedWindow):
                 if self.saved and self.account_task and self.pairing:
                     self.list_devices(None, None)
             elif self.error is not None:
+                self.set_offering(False)
                 self.notice = f"Falha ao conectar. {self.error}"
                 self.status = self.notice
                 if self.saved and not self.account:
                     self.status = "Use Atualizar para reconectar ou Sair para trocar o login. " + str(self.error)
+                    if (self.account_task and not self.pairing and isinstance(self.error, (OSError, EOFError))
+                            and not isinstance(self.error, PermissionError)):
+                        delay = 60 if isinstance(self.error, BlockingIOError) else 10
+                        self.next_check = time.monotonic() + delay
+                        self.status = f"Offline • nova consulta em {delay}s."
             elif self.view:
                 self.window_command = "finish" if getattr(self, "tray", None) else "close"
             reuse = False
-        polling = self.next_check is not None and self.account is not None and not self.view
+        polling = self.next_check is not None and (self.saved or self.account is not None) and not self.view
         if polling and not self.task and time.monotonic() >= self.next_check:
             self.list_devices(None, None)
             reuse = False
@@ -564,6 +608,8 @@ def abrir():
                 renew = (selector.view.return_on_disconnect is True
                          and selector.view.remote.can_reoffer
                          and not selector.view.worker.is_alive())
+                if selector.offering and not renew:
+                    selector.set_offering(False)
                 selector.view = None
                 selector.notice = "Sessão encerrada. Você pode iniciar outra conexão."
                 if selector.account_task:

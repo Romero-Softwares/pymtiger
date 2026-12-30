@@ -11,7 +11,7 @@ Comece pelo [primeiro aplicativo](../README.md#instalação-e-primeiro-aplicativ
 | Inspecionar duas curvas no mesmo intervalo | [Sinais, FFT e histórico](dados.md) | `python -m exemplos.dados.exemplo_sinais` |
 | Criar telas, temas e sessões | [Interfaces](interfaces.md) | `python -m exemplos.interface.exemplo_universal` |
 | Personalizar campos, seleção e links | [pymtiger.ui](pymtiger.ui.md) | `python -m exemplos.interface.exemplo_personalizacao` |
-| Testar quadros e assistência local | [pymtiger.remote](pymtiger.remote.md) · [Painel experimental](remote.md) · [Remote por conta](remote-contas.md) | `python -m exemplos.remote.assistencia` |
+| Testar quadros e assistência local | [pymtiger.remote](pymtiger.remote.md) · [Painel de assistência remota](remote.md) · [Remote por conta](remote-contas.md) | `python -m exemplos.remote.assistencia` |
 | Desenhar painéis com luz e materiais | [Gráficos e ícones](graficos.md) | `python -m exemplos.graficos.exemplo_efeitos` |
 | Explorar uma cena interativa | [Motor 3D](motor_3d.md) | `python -m exemplos.cenas.exemplo_orbita` |
 

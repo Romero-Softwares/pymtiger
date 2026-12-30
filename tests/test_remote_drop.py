@@ -15,4 +15,4 @@ class DropTests(unittest.TestCase):
             handle = allocate(0, len(data))
             self.assertTrue(handle)
             c.memmove(handle, data, len(data))
-            self.assertEqual(_dropped_files(handle), names if len(names) == 1 else [])
+            self.assertEqual(_dropped_files(handle), names)

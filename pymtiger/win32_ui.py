@@ -964,17 +964,31 @@ def frame_hit(view, x, y):
     return 1  # HTCLIENT
 
 
-def _dropped_files(handle):
+def clipboard_files(hwnd):
+    if not user.OpenClipboard(hwnd):
+        raise OSError("Área de transferência ocupada")
+    try:
+        handle = user.GetClipboardData(15)  # CF_HDROP pertence ao Windows
+        return _dropped_files(handle, finish=False) if handle else None
+    finally:
+        user.CloseClipboard()
+
+
+def _dropped_files(handle, *, finish=True):
     shell = c.WinDLL("shell32")
     query = bind(shell, "DragQueryFileW", w.UINT, P, w.UINT, S, w.UINT)
     try:
-        if query(handle, 0xffffffff, None, 0) != 1:
-            return []
-        size = query(handle, 0, None, 0)
-        path = c.create_unicode_buffer(size + 1)
-        return [path.value] if size and query(handle, 0, path, size + 1) == size else []
+        paths = []
+        for index in range(query(handle, 0xffffffff, None, 0)):
+            size = query(handle, index, None, 0)
+            path = c.create_unicode_buffer(size + 1)
+            if not size or query(handle, index, path, size + 1) != size:
+                return []
+            paths.append(path.value)
+        return paths
     finally:
-        bind(shell, "DragFinish", None, P)(handle)
+        if finish:
+            bind(shell, "DragFinish", None, P)(handle)
 
 
 def _remote_mouse(view, hwnd, msg, wp, lp, dpi):
@@ -1277,6 +1291,12 @@ def _show(view, surface_factory):
                 view.release_controls()
                 if captured:
                     user.ReleaseCapture()
+            elif (msg == 256 and wp == 86 and hasattr(view, "remote_paste")
+                  and user.GetKeyState(17) & 0x8000 and not user.GetKeyState(18) & 0x8000
+                  and not user.GetKeyState(16) & 0x8000
+                  and (view.typing or not view.focus or view.focus[0] != "f")
+                  and view.remote_paste(hwnd, bool(lp & (1 << 30)))):
+                return 0
             elif (msg in (256, 257, 258, 260, 261, 262) and hasattr(view, "live_input")
                   and view.typing and view.live_input()):
                 if msg in (258, 262):
