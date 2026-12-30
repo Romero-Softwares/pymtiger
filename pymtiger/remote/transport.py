@@ -149,7 +149,9 @@ class Channel:
 
 
 def video_channel(stream):
-    stream.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    # socketpair() usa sockets Unix no Linux e TCP no Windows.
+    if stream.family in (socket.AF_INET, socket.AF_INET6):
+        stream.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
     protocol = stream.selected_alpn_protocol() if ssl.HAS_ALPN else None
     channel = Channel(stream, blocks=protocol in (REMOTE_V4, REMOTE_V3, REMOTE_V2, codec.PROTOCOL))
     channel.extended = protocol in (REMOTE_V4, REMOTE_V3, REMOTE_V2)

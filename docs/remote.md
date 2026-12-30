@@ -3,7 +3,8 @@
 API experimental desde a versão 3.4.0. A validação entre dois computadores físicos continua pendente. Requer Python 3.10 ou posterior.
 A interface de exemplo usa a própria PyMTiger. A biblioteca e o Remote dispensam
 pacotes adicionais. Para emitir credenciais temporárias, use uma distribuição
-do Python com OpenSSL 3 compartilhado e acessível pelo módulo ssl. A função
+do Python com OpenSSL 3 compartilhado e acessível pelo módulo ssl. O emissor
+também aceita o OpenSSL 1.1.1 do Python 3.10 para Windows. A função
 `pymtiger.remote.credentials.issue` usa ctypes para acessar esse provedor.
 Não é necessário instalar o utilitário openssl ou cryptography. PyInstaller
 é usado apenas para empacotar o executável.

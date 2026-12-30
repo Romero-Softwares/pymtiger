@@ -90,9 +90,17 @@ class TestRede(unittest.TestCase):
         from exemplos.remote.rede import discover, pair
         from pymtiger.remote import RemoteSession, State, Synthetic
 
-        def free_port():
-            with socket.create_server(("127.0.0.1", 0)) as sock:
-                return sock.getsockname()[1]
+        def discovery_port():
+            for _ in range(32):
+                with socket.create_server(("", 0)) as sock:
+                    port = sock.getsockname()[1]
+                    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+                        try:
+                            udp.bind(("", port))
+                        except OSError:
+                            continue
+                        return port
+            self.fail("Nenhuma porta disponível para TCP e UDP")
 
         def wait(condition):
             end = time.monotonic() + 5
@@ -101,7 +109,9 @@ class TestRede(unittest.TestCase):
             self.assertTrue(condition())
 
         cancel = threading.Event()
-        discovery, video = free_port(), free_port()
+        with socket.create_server(("127.0.0.1", 0)) as video_socket:
+            video = video_socket.getsockname()[1]
+            discovery = discovery_port()
         session = RemoteSession(Synthetic())
 
         def open_role(host):

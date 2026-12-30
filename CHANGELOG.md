@@ -1,10 +1,12 @@
 # Histórico de versões
 
-## v3.5.0
+## v3.5.1
 
-- O [Remote por conta](https://github.com/Romero-Softwares/pymtiger/blob/v3.5.0/docs/remote-contas.md) mostra os três últimos PCs conectados e atualiza a disponibilidade a cada dez segundos.
+- O emissor de certificados do Remote também funciona com o OpenSSL 1.1.1 do Python 3.10 para Windows.
+- A ponte do Remote aceita pares de sockets locais no Linux. A opção de baixa latência TCP fica restrita às conexões IPv4 e IPv6.
+- O [Remote por conta](https://github.com/Romero-Softwares/pymtiger/blob/v3.5.1/docs/remote-contas.md) mostra os três últimos PCs conectados e atualiza a disponibilidade a cada dez segundos.
 - Encerrar a supervisão retorna à tela principal. Com conexão direta e login salvo, o destino pode voltar a aceitar conexões após a saída do supervisor.
-- O [exemplo para Windows](https://github.com/Romero-Softwares/pymtiger/blob/v3.5.0/assistencia_remota.py) inclui tela cheia, bandeja e transferência de arquivos. O Remote continua experimental.
+- O [exemplo para Windows](https://github.com/Romero-Softwares/pymtiger/blob/v3.5.1/assistencia_remota.py) inclui tela cheia, bandeja e transferência de arquivos. O Remote continua experimental.
 - O editor de layout preserva a rolagem durante o arraste.
 
 ## v3.4.0

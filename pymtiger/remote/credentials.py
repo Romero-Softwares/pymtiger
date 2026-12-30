@@ -13,12 +13,13 @@ P, I, S = c.c_void_p, c.c_int, c.c_char_p
 
 
 def _provider():
-    if ssl.OPENSSL_VERSION_INFO[0] != 3:
-        raise RuntimeError("O emissor requer Python com ssl baseado em OpenSSL 3")
+    legacy = ssl.OPENSSL_VERSION_INFO[:3] == (1, 1, 1)
+    if not legacy and ssl.OPENSSL_VERSION_INFO[0] != 3:
+        raise RuntimeError("O emissor requer Python com OpenSSL 3 ou 1.1.1")
     # Nunca procurar bibliotecas no PATH ou no diretório atual.
     module = Path(_ssl.__file__)
     if os.name == "nt":
-        module = module.with_name("libcrypto-3.dll")
+        module = module.with_name("libcrypto-1_1.dll" if legacy else "libcrypto-3.dll")
     return c.CDLL(str(module))
 
 
@@ -56,8 +57,15 @@ def issue(directory, ip):
         output = {}
         for role in ("ca", "host", "viewer"):
             ca = role == "ca"
-            key = own("EVP_PKEY", call("EVP_PKEY_Q_keygen", P, (P, S, S),
-                                       None, None, b"EC", S(b"prime256v1")))
+            if ssl.OPENSSL_VERSION_INFO[:3] == (1, 1, 1):
+                nid = call("OBJ_txt2nid", I, (S,), b"prime256v1")
+                ec = own("EC_KEY", call("EC_KEY_new_by_curve_name", P, (I,), nid))
+                call("EC_KEY_generate_key", I, (P,), ec)
+                key = own("EVP_PKEY", call("EVP_PKEY_new", P))
+                call("EVP_PKEY_set1_EC_KEY", I, (P, P), key, ec)
+            else:
+                key = own("EVP_PKEY", call("EVP_PKEY_Q_keygen", P, (P, S, S),
+                                           None, None, b"EC", S(b"prime256v1")))
             cert = own("X509", call("X509_new", P))
             call("X509_set_version", I, (P, c.c_long), cert, 2)
             serial = call("X509_get_serialNumber", P, (P,), cert)
@@ -72,7 +80,7 @@ def issue(directory, ip):
                 authority, issuer, signer = cert, name, key
             call("X509_set_issuer_name", I, (P, P), cert, issuer)
             call("X509_set_pubkey", I, (P, P), cert, key)
-            # X509V3_CTX do OpenSSL 3, inicializado pela própria biblioteca.
+            # X509V3_CTX inicializado pela própria biblioteca.
             ctx = (P * 32)()
             call("X509V3_set_ctx", None, (P, P, P, P, P, I), ctx, authority, cert, None, None, 0)
             extensions = {
