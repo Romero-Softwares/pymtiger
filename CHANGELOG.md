@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## v3.6.0
+
+- DesktopScope abre os gráficos sincronizados na janela nativa da PyMTiger com barra própria e cursores A e B.
+- ScopeTrigger captura amostras antes e depois do disparo. Use scope_html para exportar a inspeção.
+- Tooltip permite personalizar as dicas dos controles no desktop e na web.
+
 ## v3.5.5
 
 - No Linux, o Remote procura uma libcrypto compatível nos diretórios do sistema quando o Python oculta os símbolos do OpenSSL e a biblioteca ainda não foi carregada.

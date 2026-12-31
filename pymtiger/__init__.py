@@ -9,7 +9,7 @@ from .core import DARK, LIGHT, VIOLET, Signal, Theme, gradient
 if _TYPE_CHECKING:
     from .analytics import BloomFilter, MovingAverage, RunningStats
     from .borders import Border
-    from .ui import Button
+    from .ui import Button, Tooltip
     from .layout import Panel
     from .icons import Icon, Icon3D, ICON_GROUPS, ICON_NAMES
     from .picture import Picture
@@ -30,13 +30,15 @@ if _TYPE_CHECKING:
     from .dashboard import Dashboard
     from .widgets import Instrument, Gauge, Metric, Tank, Trend, ICONS, Histogram, Heatmap, Sparkline
     from .plot import LivePlot, PlotRange, StartUnavailableError
+    from .scope import ScopeTrigger, scope_html
+    from .desktop_scope import DesktopScope
     from .property_editor import PropertyEditor, PropertySpec
     from .designer import LayoutDesigner, LayoutGeometry
 
 _EXPORTS = {
     "analytics": "BloomFilter MovingAverage RunningStats",
     "borders": "Border",
-    "ui": "Button",
+    "ui": "Button Tooltip",
     "icons": "Icon Icon3D ICON_GROUPS ICON_NAMES",
     "picture": "Picture",
     "controls": "Toggle",
@@ -56,6 +58,8 @@ _EXPORTS = {
     "dashboard": "Dashboard",
     "widgets": "Instrument Gauge Metric Tank Trend ICONS Histogram Heatmap Sparkline",
     "plot": "LivePlot PlotRange StartUnavailableError",
+    "scope": "ScopeTrigger scope_html",
+    "desktop_scope": "DesktopScope",
     "property_editor": "PropertyEditor PropertySpec",
     "designer": "LayoutDesigner LayoutGeometry",
 }
@@ -78,9 +82,9 @@ def __dir__():
     return sorted(set(globals()) | _SUBMODULES | set(__all__))
 
 
-__all__ = ["Border", "Panel", "Button", "Icon", "Icon3D", "ICON_GROUPS", "ICON_NAMES", "Picture", "Drawing", "Command", "Slides", "Dashboard", "Instrument", "DARK", "LIGHT", "VIOLET", "Signal", "Theme", "gradient",
+__all__ = ["Border", "Panel", "Button", "Tooltip", "Icon", "Icon3D", "ICON_GROUPS", "ICON_NAMES", "Picture", "Drawing", "Command", "Slides", "Dashboard", "Instrument", "DARK", "LIGHT", "VIOLET", "Signal", "Theme", "gradient",
            "Gauge", "Metric", "Tank", "Trend", "ICONS", "Toggle", "LivePlot", "PlotRange", "Heatmap",
-           "StartUnavailableError",
+           "StartUnavailableError", "ScopeTrigger", "scope_html", "DesktopScope",
            "PropertyEditor", "PropertySpec",
            "LayoutDesigner",
            "LayoutGeometry",

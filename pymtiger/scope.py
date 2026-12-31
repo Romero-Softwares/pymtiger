@@ -1,5 +1,7 @@
 """Visualizador offline de intervalos sincronizados do LivePlot."""
 import json
+from collections.abc import Mapping
+from dataclasses import asdict
 from base64 import b64encode
 from html import escape
 from math import isfinite, log10
@@ -67,8 +69,72 @@ canvas.onpointermove=e=>{
 </script></html>"""
 
 
-def scope_html(*plots, rate=None):
-    """Captura a interseção visível dos canais sem alterar a aquisição."""
+class ScopeTrigger:
+    """Disparo único. Consulte após cada lote e rearme com reset()."""
+
+    def __init__(self, level, *, before, after, edge="rising", hysteresis=0):
+        if edge not in ("rising", "falling"):
+            raise ValueError("Borda inválida")
+        if any(type(n) is not int or n < 0 for n in (before, after)):
+            raise ValueError("Informe quantidades inteiras não negativas")
+        self.level, self.hysteresis = float(level), float(hysteresis)
+        if not isfinite(self.level) or not isfinite(self.hysteresis) or self.hysteresis < 0:
+            raise ValueError("Nível ou histerese inválida")
+        self.before, self.after, self.edge = before, after, edge
+        self.reset()
+
+    def reset(self, plot=None):
+        """Sem fonte, relê o histórico. Com fonte, espera novas amostras."""
+        self.index = self._next = self._source = None
+        self._armed = False
+        if plot is not None:
+            self._source = plot
+            self._next = max(0, plot.count - 1)
+
+    def poll(self, plot):
+        """Retorna [início, fim) quando completo. Detecta perda do histórico."""
+        if self.before + self.after + 1 > plot.capacity:
+            raise ValueError("Captura maior que o buffer")
+        if self._source is not None and self._source is not plot:
+            raise ValueError("Rearme antes de trocar a fonte")
+        self._source = plot
+        stop = plot.count
+        first = max(0, stop - plot.capacity)
+        if self._next is None:
+            self._next = first
+        if self.index is None and self._next < first:
+            raise BufferError("Amostras perdidas entre consultas")
+        sign = 1 if self.edge == "rising" else -1
+        while self.index is None and self._next < stop:
+            i = self._next
+            value = plot.sample(i)
+            self._next += 1
+            if value is None:
+                self._armed = False
+                continue
+            delta = sign * (value - self.level)
+            if delta < 0 and delta <= -self.hysteresis:
+                self._armed = True
+            elif self._armed and delta >= 0:
+                self._armed = False
+                if i >= self.before:
+                    self.index = i
+        if self.index is not None:
+            start, end = self.index - self.before, self.index + self.after + 1
+            if start < first:
+                raise BufferError("Captura expirada")
+            if end <= stop:
+                return start, end
+
+
+def _capture(*plots, rate=None, tooltip=None, markers=(), bounds=None, details=None):
+    """Captura canais sincronizados. details mapeia índices absolutos a campos."""
+    from .ui import Tooltip
+
+    if tooltip is None:
+        tooltip = Tooltip("Amostra", background="#102338", border="#51ebcc")
+    if not isinstance(tooltip, Tooltip):
+        raise TypeError("Use Tooltip")
     if rate is not None:
         rate = float(rate)
         if not isfinite(rate) or rate <= 0:
@@ -78,6 +144,12 @@ def scope_html(*plots, rate=None):
     intervals = [plot.interval() for plot in plots]
     start = max(a for a, _ in intervals)
     stop = min(b for _, b in intervals)
+    if bounds is not None:
+        start, stop = bounds
+        if any(type(i) is not int for i in (start, stop)) or any(
+            start < max(0, p.count - p.capacity) or stop > p.count for p in plots
+        ):
+            raise ValueError("Intervalo fora do histórico comum")
     if start >= stop:
         raise ValueError("Sem amostras em comum")
     channels = []
@@ -85,8 +157,44 @@ def scope_html(*plots, rate=None):
         s = plot.signal
         channels.append(dict(name=s.name, unit=s.unit, low=s.low, high=s.high,
                              values=[plot.sample(i) for i in range(start, stop)]))
+    notes = []
+    for index, label in markers:
+        if type(index) is not int or not start <= index < stop or not isinstance(label, str):
+            raise ValueError("Marcador inválido")
+        notes.append([index - start, label])
+    records = []
+    if details is not None:
+        if not isinstance(details, Mapping):
+            raise TypeError("details deve mapear índices a campos")
+        for index, fields in details.items():
+            if type(index) is not int or not start <= index < stop:
+                raise ValueError("Detalhe fora da captura")
+            if not isinstance(fields, Mapping):
+                raise TypeError("Informe campos por amostra")
+            for key, value in fields.items():
+                if not isinstance(key, str) or not key.strip():
+                    raise ValueError("Nome de campo inválido")
+                if type(value) not in (str, int, float, bool, type(None)):
+                    raise TypeError("Use valores escalares nos detalhes")
+                if isinstance(value, float) and not isfinite(value):
+                    raise ValueError("Detalhe não finito")
+            if fields:
+                records.append([index - start, list(fields.items())])
+    config = dict(tip=asdict(tooltip), notes=notes, records=records)
+    return start, channels, rate, config
+
+
+def scope_html(*plots, rate=None, tooltip=None, markers=(), bounds=None, details=None):
+    """Gera a página autônoma de inspeção de sinais."""
+    start, channels, rate, config = _capture(
+        *plots, rate=rate, tooltip=tooltip, markers=markers, bounds=bounds, details=details
+    )
+    template = _PAGE.replace("__RATE__", json.dumps(rate))
+    # Insere os dados uma única vez, inclusive quando um nome contém um token.
+    head, tail = template.split("__DATA__")
     payload = json.dumps([start, channels], separators=(",", ":"), allow_nan=False)
-    return _PAGE.replace("__RATE__", json.dumps(rate)).replace("__DATA__", payload.replace("<", "\\u003c"))
+    return (head.replace("__CONFIG__", json.dumps(config).replace("<", "\\u003c")) +
+            payload.replace("<", "\\u003c") + tail)
 
 
 _PAGE = r"""<!doctype html><html lang="pt-BR"><meta charset="utf-8">
@@ -103,20 +211,97 @@ div{position:relative;margin-top:12px;background:linear-gradient(#253955 1px,tra
 linear-gradient(90deg,#253955 1px,transparent 1px);background-size:10% 25%}
 canvas{display:block;width:100%;height:clamp(140px,24vh,340px);cursor:crosshair;touch-action:none}
 i{position:absolute;inset:0 auto 0 0;background:#56efce33;border-left:1px solid #56efce;pointer-events:none}
+#tip{position:fixed;z-index:5;pointer-events:none;white-space:pre-wrap;overflow-wrap:anywhere;box-sizing:border-box;max-height:80vh;overflow:hidden}
+aside{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+aside span{position:absolute;height:100%;border-left:2px dashed currentColor;font:bold 13px monospace;white-space:nowrap}
+aside b{background:#091222;padding:2px 5px}
+article output{display:block;margin-top:6px}
+#measure{color:#ffce78}button:hover{background:#305179}
+#details{display:block;white-space:pre-wrap;overflow-wrap:anywhere;max-height:10em;overflow:auto}
 </style>
 <header><h1>Inspeção de sinais</h1><button id="undo">Desfazer</button>
 <button id="redo">Refazer</button><button id="reset">Vista inicial</button></header>
 <p>Arraste para ampliar um trecho. Clique para medir uma amostra em todos os canais.</p>
 <nav><output id="range"></output><button id="csv">Exportar CSV</button></nav>
-<p>Roda ou teclas + e − para zoom. Setas ← e → deslocam a janela. Home restaura a vista.</p>
-<main></main>
+<p>Arraste para ampliar no tempo. Alt + arraste seleciona uma área. Alt + roda ajusta a escala vertical do canal. Roda ou + e − ampliam no tempo. Home restaura a vista.</p>
+<nav><button id="pinA">Fixar A</button><button id="pinB">Fixar B</button>
+<button id="clear">Limpar A/B</button><button id="note">Anotar</button>
+<button id="save">Salvar sessão HTML</button><output id="measure"></output></nav>
+<p>A e B fixam cursores. Arraste as linhas para movê-los. M anota. Shift + ← ou → percorre amostras. Shift + arraste desloca. Esc limpa a leitura.</p>
+<section id="notes"></section>
+<main></main><output id="details"></output><output id="tip" role="tooltip" hidden></output>
 <script>
 "use strict";
+const config=__CONFIG__;
 const [origin,channels]=__DATA__;
 const rate=__RATE__;
-const length0=channels[0].values.length, historyViews=[[0,length0]];
-let current=0, anchor=null, cursor=null;
+const initialAxes=channels.map(()=>[-1,1]);
+const length0=channels[0].values.length, historyViews=[[0,length0,initialAxes]];
+let current=0, anchor=null, cursor=null, dragging=-1;
 const byId=id=>document.getElementById(id);
+const {tip,notes}=config, bubble=byId("tip"), source=document.currentScript;
+const pins=config.pins??[null,null];
+const records=new Map(config.records.map(([i,fields])=>[i,new Map(fields)]));
+const fieldNames=[...new Set(config.records.flatMap(([,fields])=>fields.map(([key])=>key)))];
+if(config.view) historyViews.push(config.view), current++;
+const shell=source ? "<!doctype html><html lang='pt-BR'>"+document.head.outerHTML+
+    "<body>"+Array.from(document.body.children).filter(el=>el!==source).map(el=>el.outerHTML).join("") : "";
+Object.assign(bubble.style,{background:tip.background,color:tip.color,
+    border:tip.border?"1px solid "+tip.border:"none",fontSize:tip.font_size+"px",
+    padding:tip.padding+"px",borderRadius:tip.radius+"px",maxWidth:"min(94vw,"+tip.max_width+"px)"});
+function saveSession(){
+    const state=JSON.stringify({...config,pins,view:historyViews[current]}).replaceAll("<","\\u003c");
+    const code=source.textContent.replace(/^const config=.*;$/m,()=>"const config="+state+";");
+    const link=document.createElement("a");
+    link.href=URL.createObjectURL(new Blob([shell,"\x3cscript>",code,"<\/script></body></html>"],
+        {type:"text/html;charset=utf-8"}));
+    link.download="inspecao.html"; link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+}
+byId("save").onclick=saveSession;
+const fmtValue=v=>v===null?"lacuna":String(Number(v.toPrecision(7)));
+function hover(e,i){
+    move(i);
+    bubble.textContent=tip.text+" #"+(origin+i)+(rate?" · "+fmtValue((origin+i)/rate)+" s":"")+
+        channels.map(c=>"\n"+c.name+"  "+fmtValue(c.values[i])+" "+c.unit).join("")+
+        notes.filter(([j])=>j===i).map(([,s])=>"\n◆ "+s).join("")+detailText(i);
+    bubble.hidden=false;
+    const w=bubble.offsetWidth,h=bubble.offsetHeight;
+    bubble.style.left=Math.max(0,e.clientX+w+16>window.innerWidth?e.clientX-w-12:e.clientX+12)+"px";
+    bubble.style.top=Math.max(0,Math.min(e.clientY+14,window.innerHeight-h-4))+"px";
+}
+function pin(k){
+    if(cursor===null) return;
+    pins[k]=cursor; instruments();
+}
+byId("pinA").onclick=()=>pin(0);
+byId("pinB").onclick=()=>pin(1);
+byId("clear").onclick=()=>{pins.fill(null); instruments()};
+byId("note").onclick=()=>{
+    if(cursor===null) return;
+    const label=window.prompt("Anotação em #"+(origin+cursor));
+    if(label?.trim()){notes.push([cursor,label.trim()]); instruments()}
+};
+function instruments(){
+    const [u,v]=pins;
+    let text=pins.map((p,k)=>(k?"B":"A")+(p===null?" —":" #"+(origin+p))).join(" · ");
+    if(u!==null && v!==null){
+        text+=" · Δn "+(v-u);
+        if(rate) text+=" · Δt "+fmtValue((v-u)/rate)+" s"+(u===v?"":" · 1/|Δt| "+fmtValue(rate/Math.abs(v-u))+" Hz");
+    }
+    byId("measure").textContent=text;
+    const list=byId("notes");
+    list.textContent="";
+    notes.forEach(([i,label],k)=>{
+        const jump=document.createElement("button"), del=document.createElement("button");
+        jump.textContent="#"+(origin+i)+" · "+label;
+        jump.onclick=()=>{const [a,b]=historyViews[current];navigate(i-(b-a-1)/2,b-a);move(i)};
+        del.textContent="×"; del.title="Excluir "+label;
+        del.onclick=()=>{notes.splice(k,1);instruments()};
+        list.append(jump,del);
+    });
+    for(const p of panels) p.decorate(...historyViews[current]);
+}
 function summary(values,a,b,unit){
     let n=0, lo=Infinity, hi=-Infinity, mean=0, power=0, scale=0;
     for(let i=a;i<b;i++){
@@ -136,19 +321,31 @@ function summary(values,a,b,unit){
     return n+"/"+(b-a)+" válidas · Mín "+fmt(lo)+" · Máx "+fmt(hi)+
         " · Média "+fmt(scale*(mean/n))+" · RMS "+fmt(scale*Math.sqrt(power/n))+" "+unit;
 }
+function detailText(i){
+    const fields=records.get(i);
+    return fields?Array.from(fields,([k,v])=>"\n"+k+": "+(v??"—")).join(""):"";
+}
+function csvText(label){
+    if(/^\s*[=+@-]/.test(label)) label="'"+label;
+    return '"'+label.replaceAll('"','""')+'"';
+}
 function csv(a,b){
     const headers=["amostra"];
     if(rate) headers.push("tempo_s");
     for(const c of channels){
-        let label=c.name+" ("+c.unit+")";
-        if(/^\s*[=+@-]/.test(label)) label="'"+label;
-        headers.push('"'+label.replaceAll('"','""')+'"');
+        headers.push(csvText(c.name+" ("+c.unit+")"));
     }
+    for(const key of fieldNames) headers.push(csvText("Detalhe · "+key));
     const rows=[headers.join(",")];
     for(let i=a;i<b;i++){
         const row=[origin+i];
         if(rate) row.push((origin+i)/rate);
         for(const c of channels) row.push(c.values[i]);
+        const fields=records.get(i);
+        for(const key of fieldNames){
+            const v=fields?.get(key);
+            row.push(typeof v==="string"?csvText(v):v);
+        }
         rows.push(row.join(","));
     }
     return rows.join("\r\n")+"\r\n";
@@ -195,7 +392,7 @@ function renderer(canvas, data, y) {
         gl.attachShader(program,s);
         gl.deleteShader(s);
     }
-    shader(gl.VERTEX_SHADER,"attribute vec2 p; uniform vec2 view; void main(){gl_Position=vec4((p.x-view.x)*view.y-1.,p.y,0.,1.);gl_PointSize=4.;}");
+    shader(gl.VERTEX_SHADER,"attribute vec2 p; uniform vec2 view,axis; void main(){gl_Position=vec4((p.x-view.x)*view.y-1.,(p.y-axis.x)*axis.y,0.,1.);gl_PointSize=4.;}");
     shader(gl.FRAGMENT_SHADER,"precision mediump float; void main(){gl_FragColor=vec4(.32,.93,.8,1.);}");
     gl.linkProgram(program);
     if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
@@ -214,7 +411,9 @@ function renderer(canvas, data, y) {
     gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STATIC_DRAW);
     gl.enableVertexAttribArray(pos); gl.vertexAttribPointer(pos,2,gl.FLOAT,false,0,0);
-    return (a,b)=>{
+    const axis=gl.getUniformLocation(program,"axis");
+    return (a,b,center,gain)=>{
+        gl.uniform2f(axis,center,gain);
         gl.viewport(0,0,canvas.width,canvas.height);
         gl.clear(gl.COLOR_BUFFER_BIT);
         gl.uniform2f(view,b-a===1?a-.5:a,2/Math.max(1,b-a-1));
@@ -233,7 +432,7 @@ function renderer(canvas, data, y) {
         }
     };
 }
-function panel({name,unit,low,high,values}){
+function panel({name,unit,low,high,values},channel){
     const card=document.createElement("article");
     card.innerHTML="<section><strong></strong><output></output><small></small></section><div><canvas></canvas><i hidden></i></div>";
     document.querySelector("main").append(card);
@@ -241,9 +440,19 @@ function panel({name,unit,low,high,values}){
     const info=card.querySelector("output"), mark=card.querySelector("i");
     const stats=document.createElement("output");
     card.append(stats);
-    let lastView=null;
+    let lastView=null, lastPins=null;
     let canvas=card.querySelector("canvas"), gpu;
-    const y=v=>.96*Math.max(-1,Math.min(1,2*(v-low)/(high-low)-1));
+    const y=v=>2*((v-low)/(high-low))-1;
+    const limits=()=>historyViews[current][2][channel];
+    function rescale(a,b,lo,hi){
+        const axes=historyViews[current][2].slice();
+        axes[channel]=[lo,hi];
+        select(a,b,axes);
+    }
+    function fraction(e){
+        const r=box.getBoundingClientRect();
+        return Math.max(0,Math.min(1,(.98-(e.clientY-r.top)/r.height)/.96));
+    }
     function fallback(){
         const next=canvas.cloneNode();
         canvas.replaceWith(next); canvas=next; gpu=null;
@@ -270,25 +479,73 @@ function panel({name,unit,low,high,values}){
         });
     }else fallback();
     const box=mark.parentNode;
+    const layer=document.createElement("aside"), reading=document.createElement("output");
+    box.append(layer);card.append(reading);
+    let pan=false, pinnedClick=false, area=false, startY;
     box.addEventListener("wheel",e=>{
         if(e.ctrlKey || !e.deltaY || anchor!==null) return;
         e.preventDefault();
+        if(e.altKey){
+            const [lo,hi]=limits(), t=fraction(e);
+            const size=Math.min(2,Math.max(.0001,(hi-lo)*(e.deltaY>0?2:.5)));
+            if(size===hi-lo) return;
+            const bottom=Math.max(-1,Math.min(1-size,lo+t*(hi-lo-size)));
+            const [a,b]=historyViews[current];
+            rescale(a,b,bottom,bottom+size);
+            return;
+        }
         zoom(e.deltaY>0?2:.5,index(e));
     },{passive:false});
     function index(e){
         const [a,b]=historyViews[current], r=box.getBoundingClientRect();
         return a+Math.round(Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*(b-a-1));
     }
+    function hit(e){
+        const [a,b]=historyViews[current], r=box.getBoundingClientRect();
+        const distance=pins.map(i=>i===null || i<a || i>=b ? Infinity :
+            Math.abs(e.clientX-r.left-r.width*(b-a===1?.5:(i-a)/(b-a-1))));
+        if(Math.min(...distance)>7) return -1;
+        if(distance[0]===distance[1]) return e.clientY-r.top<22?0:1;
+        return distance[0]<distance[1]?0:1;
+    }
     box.onpointerdown=e=>{
-        if(!e.isPrimary || e.button!==0) return;
+        if(!e.isPrimary || e.button!==0 || anchor!==null) return;
+        bubble.hidden=true; pan=e.shiftKey; pinnedClick=false;
+        area=e.altKey && !pan; startY=fraction(e);
+        dragging=pan || area ? -1 : hit(e);
         box.setPointerCapture(e.pointerId); anchor=index(e); move(anchor);
     };
-    box.onpointermove=e=>{if(e.isPrimary && anchor!==null) move(index(e))};
-    box.onpointercancel=()=>{anchor=null; move(null)};
+    box.onpointermove=e=>{
+        if(!e.isPrimary) return;
+        if(anchor!==null){
+            move(index(e));
+            if(area){
+                const endY=fraction(e);
+                mark.style.top=(98-96*Math.max(startY,endY))+"%";
+                mark.style.bottom=(2+96*Math.min(startY,endY))+"%";
+            }
+        }else{
+            canvas.style.cursor=!e.shiftKey && !e.altKey && hit(e)>=0?"ew-resize":"crosshair";
+            if(!pinnedClick) hover(e,index(e));
+        }
+    };
+    box.onpointerleave=()=>{bubble.hidden=true;pinnedClick=false};
+    box.onpointercancel=e=>{if(e.isPrimary){anchor=null; dragging=-1; move(null)}};
     box.onpointerup=e=>{
         if(!e.isPrimary || anchor===null) return;
         const end=index(e), start=anchor; anchor=null;
-        if(start===end) move(end);
+        if(dragging>=0){
+            move(end);pin(dragging);dragging=-1;pinnedClick=true;
+        }else if(area && Math.abs(startY-fraction(e))*box.clientHeight>=5){
+            const [lo,hi]=limits(), endY=fraction(e);
+            const [a,b]=historyViews[current];
+            const lower=lo+(hi-lo)*Math.min(startY,endY);
+            const upper=lo+(hi-lo)*Math.max(startY,endY);
+            const width=Math.max(.0001,upper-lower), bottom=Math.min(lower,1-width);
+            rescale(start===end?a:Math.min(start,end),start===end?b:Math.max(start,end)+1,bottom,bottom+width);
+        }else if(pan){
+            const [a,b]=historyViews[current];navigate(a+start-end,b-a);move(null);
+        }else if(start===end){pinnedClick=true;hover(e,end)}
         else select(Math.min(start,end),Math.max(start,end)+1);
     };
     function draw(a,b){
@@ -296,19 +553,47 @@ function panel({name,unit,low,high,values}){
         const h=Math.max(1,Math.round(canvas.clientHeight*devicePixelRatio));
         if(canvas.width!==w) canvas.width=w;
         if(canvas.height!==h) canvas.height=h;
-        if(gpu) return gpu(a,b);
+        const [lo,hi]=limits(), center=(lo+hi)/2, gain=1.92/(hi-lo);
+        const label=x=>Number((low+(high-low)*((x+1)/2)).toPrecision(10));
+        card.querySelector("strong").textContent=name+" · "+label(lo)+" a "+label(hi)+" "+unit;
+        if(gpu) return gpu(a,b,center,gain);
         const ctx=canvas.getContext("2d");
         ctx.clearRect(0,0,w,h);
         ctx.strokeStyle=ctx.fillStyle="#51ebcc"; ctx.lineWidth=1.5*devicePixelRatio;
         ctx.beginPath();
-        trace(ctx,values,a,b,w,h,y);
+        trace(ctx,values,a,b,w,h,v=>(y(v)-center)*gain);
         ctx.stroke();
     }
     return {
+        decorate(a,b){
+            if(cursor===null) pinnedClick=false;
+            layer.textContent="";
+            function line(i,label,color,row){
+                if(i===null || i<a || i>=b) return;
+                const el=document.createElement("span"), tag=document.createElement("b");
+                const x=b-a===1?50:100*(i-a)/(b-a-1);
+                el.style.left="min("+x+"%, calc(100% - 2px))";
+                el.style.color=color;
+                tag.style.position="absolute";tag.style.top=row*22+"px";
+                if(x>50) tag.style.right="0";
+                tag.textContent=label;el.append(tag);layer.append(el);
+            }
+            const [u,v]=pins;
+            line(u,"A","#ffce78",0);line(v,"B","#cbb2ff",1);
+            for(const [i,label] of notes) line(i,label,"#91cbff",2);
+            if(lastPins && lastPins[0]===u && lastPins[1]===v) return;
+            lastPins=[u,v];
+            reading.textContent=pins.map((i,k)=>i===null?"":(k?"B ":"A ")+fmtValue(values[i])+" "+unit).filter(Boolean).join(" · ");
+            if(u!==null && v!==null){
+                const d=values[u]===null || values[v]===null?null:values[v]-values[u];
+                reading.textContent+=" · Δ "+fmtValue(d)+" "+unit+" · "+summary(values,Math.min(u,v),Math.max(u,v)+1,unit);
+            }
+        },
         measure(a,b){
+            mark.style.top=mark.style.bottom="0";
             mark.hidden=cursor===null;
             if(mark.hidden){info.textContent="";return}
-            const v=values[cursor], other=anchor??cursor;
+            const v=values[cursor], other=dragging>=0?cursor:(anchor??cursor);
             mark.style.left=(b-a===1?50:100*(Math.min(cursor,other)-a)/(b-a-1))+"%";
             mark.style.width=100*Math.abs(cursor-other)/Math.max(1,b-a-1)+"%";
             info.textContent="#"+(origin+cursor)+" · "+(v===null?"lacuna":v.toPrecision(6)+" "+unit);
@@ -325,6 +610,8 @@ function panel({name,unit,low,high,values}){
 const panels=channels.map(panel);
 function move(i){
     cursor=i;
+    byId("details").textContent=records.has(i)?"Amostra #"+(origin+i)+detailText(i):"";
+    for(const id of ["pinA","pinB","note"]) byId(id).disabled=i===null;
     for(const p of panels) p.measure(...historyViews[current]);
 }
 function render(){
@@ -334,7 +621,7 @@ function render(){
     byId("undo").disabled=current===0;
     byId("redo").disabled=current===historyViews.length-1;
     for(const p of panels) p.draw(a,b);
-    anchor=null; move(null);
+    anchor=null; dragging=-1; bubble.hidden=true; move(null); instruments();
 }
 function navigate(start,size){
     const a=Math.max(0,Math.min(length0-size,Math.round(start)));
@@ -349,21 +636,32 @@ function zoom(factor,center){
 window.addEventListener("keydown",e=>{
     if(anchor!==null || e.ctrlKey || e.altKey || e.metaKey) return;
     const [a,b]=historyViews[current], n=b-a;
-    if(e.key==="Home") select(0,length0);
+    if(e.key==="Escape"){bubble.hidden=true;move(null)}
+    else if(e.key==="a" || e.key==="A") pin(0);
+    else if(e.key==="b" || e.key==="B") pin(1);
+    else if(e.key==="m" || e.key==="M") byId("note").onclick();
+    else if(e.key==="Home") select(0,length0,initialAxes);
+    else if(e.shiftKey && (e.key==="ArrowLeft" || e.key==="ArrowRight")){
+        const delta=e.key==="ArrowLeft"?-1:1;
+        const next=cursor===null?(delta>0?a:b-1):Math.max(0,Math.min(length0-1,cursor+delta));
+        if(next<a || next>=b) navigate(a+delta,n);
+        bubble.hidden=true;
+        move(next);
+    }
     else if(e.key==="ArrowLeft" || e.key==="ArrowRight")
         navigate(a+(e.key==="ArrowLeft"?-1:1)*Math.ceil(n/5),n);
     else if(["+","=","-"].includes(e.key)) zoom(e.key==="-"?2:.5,cursor??(a+b-1)/2);
     else return;
     e.preventDefault();
 });
-function select(a,b){
-    const [s,t]=historyViews[current];
-    if(a!==s || b!==t) historyViews.splice(++current,Infinity,[a,b]);
+function select(a,b,axes=historyViews[current][2]){
+    const [s,t,previous]=historyViews[current];
+    if(a!==s || b!==t || axes!==previous) historyViews.splice(++current,Infinity,[a,b,axes]);
     render();
 }
 byId("undo").onclick=()=>{if(current>0){current--; render()}};
 byId("redo").onclick=()=>{if(current+1<historyViews.length){current++; render()}};
-byId("reset").onclick=()=>select(0,length0);
+byId("reset").onclick=()=>select(0,length0,initialAxes);
 window.addEventListener("resize",render);
 render();
 </script></html>"""

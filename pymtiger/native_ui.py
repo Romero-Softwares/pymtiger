@@ -1,7 +1,7 @@
 """Controles da PyMTiger para superfícies nativas."""
 import sys
 from functools import lru_cache
-from .ui import Field, Label, Link, Widget, Slider, Switch, RadioButton, TextArea, DatePicker
+from .ui import Field, Label, Link, Widget, Slider, Switch, RadioButton, TextArea, DatePicker, Tooltip
 from .editing import Editor, boundaries
 from . import panels
 from .ui import Bar, Button, DisplayText, ImageView, SceneView, SlidesView, TreeView, FilePicker
@@ -335,14 +335,14 @@ class Window(Editor):
             d.text(center, self.bottom+(48 if icon else 36),
                    self.fit(s.translate(page.title), max(1, width-12), 14), color, 14, "middle")
 
-    def _field_width(self, text, size):
+    def _field_width(self, text, size, weight=400):
         if self.frame.pixel_font:
             from .pixel_font import measure
             return measure(text, size)
         if sys.platform == "win32":
             from .win32_ui import measure
             try:
-                return measure(text, size, 400)
+                return measure(text, size, weight)
             except OSError:
                 pass
         from unicodedata import east_asian_width
@@ -547,7 +547,7 @@ class Window(Editor):
             self.pick(self.pressed, x, y)
             self.refresh(reuse=not self.session._listeners)
             return True
-        if hit == self.hover:
+        if hit == self.hover and self.label_tip_at(previous) == self.label_tip_at((x, y)):
             if self.dynamic_gloss or (hit and isinstance(self.control(hit), SlidesView)
                                       and previous != (x, y)):
                 self.refresh(reuse=True)
@@ -562,6 +562,7 @@ class Window(Editor):
         return True
 
     def mouse_leave(self):
+        self.hidden_tip = None
         changed = self.hover and self.session.emit(self.control(self.hover), "leave")
         self.mouse_position = self.hover = None
         self.refresh(reuse=not changed)
@@ -628,6 +629,7 @@ class Window(Editor):
             if parent and s.values[parent[0].key] != parent[1]:
                 self.open = None
         self.boxes = {}
+        self.label_tips = {}
         self._previous_offsets = getattr(self, "visible_offsets", {})
         self.visible_offsets = {}
         self.area_start = {}
@@ -814,6 +816,9 @@ class Window(Editor):
                 if isinstance(item, Field):
                     draw_field(indices[item.key], item, left, y, width)
                 elif isinstance(item, Label):
+                    if item.tooltip:
+                        height = item.height if isinstance(item, DisplayText) else item.appearance.height or 38
+                        self.label_tips[left, y, width, height] = item.tooltip
                     text = item.text(s.state) if callable(item.text) else s.translate(item.text)
                     if isinstance(item, DisplayText):
                         draw_title(d, item, text, t, left, y, width)
@@ -971,19 +976,14 @@ class Window(Editor):
             d.rect((self.width-width)//2, self.bottom-60, width, 42, INK, 18)
             d.text(self.width//2, self.bottom-34, fit(s.toast, width-24, 15), WHITE, 15, "middle")
         elif not s.dialog and self.open is None and not self.menu:
-            target = self.hover if self.hover in self.boxes else self.focus
-            if target in self.boxes and target != self.hidden_tip and (tip := self.control(target).tooltip):
-                tip = s.translate(tip)
+            label = self.label_tip_at(self.mouse_position)
+            target = self.hover if self.hover in self.boxes else label or self.focus
+            if label and target == label and label != self.hidden_tip:
+                self.draw_tooltip(d, self.label_tips[label], *self.mouse_position)
+            elif target in self.boxes and target != self.hidden_tip and (tip := self.control(target).tooltip):
                 x, y, _, h = self.boxes[target]
                 px, py = self.mouse_position if target == self.hover and self.mouse_position else (x, y+h-20)
-                limit = min(300, self.width-8)
-                width = min(limit, 24+len(tip)*10)
-                if width < limit and fit(tip, width-20, 14) != tip:
-                    width = min(limit, 24+len(tip)*11)
-                left = min(px+8, self.width-width-4)
-                top = min(py+24, self.height-36)
-                d.rect(left, top, width, 32, INK, 8)
-                d.text(left+10, top+21, fit(tip, width-20, 14), WHITE)
+                self.draw_tooltip(d, tip, px, py)
         if s.dialog:
             self.draw_dialog(s.dialog)
         if self.search:
@@ -1052,6 +1052,53 @@ class Window(Editor):
                     phase = (effect.phase + elapsed/effect.period) % 1
                     current = replace(effect, phase=phase, period=None)
                     d.commands[index] = replace(cmd, args=(*cmd.args[:-1], current))
+
+    def label_tip_at(self, position):
+        if position:
+            x, y = position
+            for box in self.label_tips:
+                left, top, width, height = box
+                if left <= x < left + width and top <= y < top + height:
+                    return box
+
+    def draw_tooltip(self, drawing, tip, px, py):
+        if isinstance(tip, str):
+            theme = self.session.theme
+            tip = Tooltip(tip, background=theme.ink, color=theme.surface)
+        text = self.session.translate(tip.text)
+        pad, size = tip.padding, tip.font_size
+        limit = min(tip.max_width, self.width - 8) - 2 * pad
+        step = size + 4
+        rows = (self.height - 8 - 2 * pad) // step
+        if not text or limit < 1 or rows < 1:
+            return
+        lines = []
+        for paragraph in text.splitlines():
+            line = ""
+            for word in paragraph.split():
+                candidate = f"{line} {word}" if line else word
+                if line and self._field_width(candidate, size, 600) > limit:
+                    lines.append(line)
+                    if len(lines) >= rows:
+                        break
+                    line = word
+                else:
+                    line = candidate
+            lines.append(line)
+            if len(lines) > rows:
+                lines = lines[:rows]
+                lines[-1] += "…"
+                break
+        width = min(limit, max(self._field_width(line, size, 600) for line in lines) + 4)
+        height = len(lines) * step + 2 * pad
+        left = max(4, min(px + 8, self.width - width - 2 * pad - 4))
+        top = py + 24
+        if top + height > self.height - 4:
+            top = max(4, min(py - height - 8, self.height - height - 4))
+        drawing.rect(left, top, width + 2 * pad, height, tip.background, tip.radius, tip.border)
+        for i, line in enumerate(lines):
+            drawing.text(left + pad, top + pad + size + i * step,
+                         self.fit(line, width, size), tip.color, size)
 
     def draw_dialog(self, dialog):
         fit = self.fit
@@ -1507,7 +1554,7 @@ class Window(Editor):
                     self.activate("a", int(command[1:]))
                     return self.refresh()
         if name == "Escape" and self.open is None:
-            self.hidden_tip = self.hover or self.focus
+            self.hidden_tip = self.hover or self.label_tip_at(self.mouse_position) or self.focus
             self.toast_until = None
             s.toast = ""
             return self.refresh()

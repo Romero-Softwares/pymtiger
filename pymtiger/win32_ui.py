@@ -1401,12 +1401,24 @@ def _show(view, surface_factory):
             view.remote_dpi = dpi
             view.remote.backend.window = (hwnd, view)
         client = getattr(view, "client_size", False) and not view.titlebar
-        if dpi != 96 or client:
+        fit_work_area = getattr(view, "fit_work_area", False)
+        if dpi != 96 or client or fit_work_area:
             if client:
                 width, height = window_size(*initial, dpi)
             else:
                 _, _, width, height = scale_bounds((0, 0, *initial), 96, dpi)
-            if not user.SetWindowPos(hwnd, None, 0, 0, width, height, 0x16):
+            x, y, flags = 0, 0, 0x16
+            if fit_work_area:
+                monitor = bind(user, "MonitorFromWindow", P, P, I)(hwnd, 2)
+                info = _MonitorInfo(c.sizeof(_MonitorInfo))
+                if monitor and bind(user, "GetMonitorInfoW", I, P, P)(monitor, c.byref(info)):
+                    area = info.work
+                    width = min(width, area.right - area.left)
+                    height = min(height, area.bottom - area.top)
+                    x = area.left + (area.right - area.left - width) // 2
+                    y = area.top + (area.bottom - area.top - height) // 2
+                    flags = 0x14  # Permite posicionar dentro da área útil.
+            if not user.SetWindowPos(hwnd, None, x, y, width, height, flags):
                 raise c.WinError(c.get_last_error())
         def invalidate(bounds):
             nonlocal displayed, transition

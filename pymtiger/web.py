@@ -9,7 +9,7 @@ from threading import RLock
 from time import monotonic
 from urllib.parse import parse_qs, quote
 from .ui import (Grid, Label, Link, Field, TextArea, Slider, ProgressBar, DatePicker,
-                 Switch, RadioButton, ColorPicker, Tabs)
+                 Switch, RadioButton, ColorPicker, Tabs, Tooltip)
 from .drawing import Drawing
 from .ui import DisplayText, ImageView, ProgressRing, SceneView, SlidesView
 from .slide_web import EMBEDDED_JS
@@ -57,10 +57,31 @@ function filter() {
     resultCount.textContent = resultCount.dataset.label + ' ' + results.childElementCount;
 }
 query.oninput = filter;
-document.addEventListener('focusin', e => {
-    hint.textContent = e.target.title || '';
+const hintStyle = hint.style.cssText;
+function showHint(target) {
+    hint.style.cssText = hintStyle;
+    hint.textContent = target.dataset.tip || target.title || '';
     hint.hidden = !hint.textContent;
+    if (!target.dataset.tip) return;
+    const box = target.getBoundingClientRect();
+    hint.style.cssText += ';bottom:auto;z-index:9999;pointer-events:none;white-space:pre-wrap;' +
+        'overflow-wrap:anywhere;box-sizing:border-box;' + target.dataset.tipStyle;
+    hint.style.left = Math.max(4, Math.min(box.left, innerWidth - hint.offsetWidth - 4)) + 'px';
+    const below = box.bottom + 6;
+    hint.style.top = (below + hint.offsetHeight <= innerHeight - 4 ? below :
+        Math.max(4, box.top - hint.offsetHeight - 6)) + 'px';
+}
+document.addEventListener('focusin', e => showHint(e.target));
+document.addEventListener('pointerover', e => {
+    const target = e.target.closest('[data-tip]');
+    if (target && !target.contains(e.relatedTarget)) showHint(target);
 });
+document.addEventListener('pointerout', e => {
+    const target = e.target.closest('[data-tip]');
+    if (target && !target.contains(e.relatedTarget)) hint.hidden = true;
+});
+window.addEventListener('scroll', () => hint.hidden = true, true);
+window.addEventListener('resize', () => hint.hidden = true);
 document.addEventListener('focusout', () => hint.hidden = true);
 if (toast) toast.querySelector('button').onclick = () => toast.hidden = true;
 function openPalette() {
@@ -151,10 +172,21 @@ def appearance_css(item, *, position=True, body=True):
     return ";".join(rules)
 
 
+def tooltip_attributes(session, value):
+    if isinstance(value, Tooltip):
+        border = f"1px solid {value.border}" if value.border else "none"
+        rules = (f"background:{value.background};color:{value.color};border:{border};"
+                 f"font-size:{value.font_size}px;padding:{value.padding}px;"
+                 f"border-radius:{value.radius}px;max-width:min({value.max_width}px,100vw - 8px)")
+        text = esc(session.translate(value.text))
+        return f' data-tip="{text}" data-tip-style="{esc(rules)}" aria-description="{text}"' if text else ""
+    return f' title="{esc(session.translate(value))}"' if value else ""
+
+
 def attributes(session, item):
     from .effects import button_style
     disabled = "" if session.is_enabled(item) else " disabled"
-    tip = f' title="{esc(session.translate(item.tooltip))}"' if item.tooltip else ""
+    tip = tooltip_attributes(session, item.tooltip)
     if getattr(item, "shortcut", None):
         tip += f' data-key="{esc(item.shortcut)}" aria-keyshortcuts="Control+{esc(item.shortcut[-1])}"'
     style = button_style(getattr(item, "effects", None) if not disabled else None,
@@ -326,6 +358,9 @@ def layout_html(session):
             return (f'<div class="grid" style="display:grid;gap:{item.gap}px;grid-template-columns:{tracks}">'
                     + ''.join(map(visit, item.children)) + '</div>')
         if isinstance(item, Label):
+            tip = tooltip_attributes(session, item.tooltip)
+            if tip:
+                tip += ' tabindex="0"'
             text = item.text(session.state) if callable(item.text) else session.translate(item.text)
             if isinstance(item, DisplayText):
                 family, fallback, weight = item.font
@@ -336,10 +371,10 @@ def layout_html(session):
                          f"font:{weight} {item.size}px/1.5 '{family}',{fallback};color:{face};"
                          f"padding:2px {item.depth+2}px {item.depth+2}px 2px;"
                          f"text-shadow:{shadows or 'none'}")
-                return f'<span style="{style}">{esc(text)}</span>'
+                return f'<span style="{style}"{tip}>{esc(text)}</span>'
             css = appearance_css(item)
             attrs = f' style="display:block;{css}"' if css else ""
-            return f'<span{attrs}>{esc(text)}</span>'
+            return f'<span{attrs}{tip}>{esc(text)}</span>'
         if isinstance(item, Field):
             return control(item, fields[item.key], session)
         i = indices[id(item)]

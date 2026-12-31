@@ -52,6 +52,36 @@ class Appearance:
         return x + self.x, y + self.y, min(self.width or available, available)
 
 
+@dataclass(frozen=True)
+class Tooltip:
+    """Dica traduzível. Medidas em pixels, cores em #RRGGBB."""
+
+    text: str
+    background: str = "#242429"
+    color: str = "#ffffff"
+    border: str | None = None
+    font_size: int = 14
+    padding: int = 10
+    radius: int = 8
+    max_width: int = 300
+
+    def __post_init__(self):
+        if not isinstance(self.text, str):
+            raise TypeError("Use texto na dica")
+        colors = (self.background, self.color)
+        if self.border is not None:
+            colors += (self.border,)
+        for color in colors:
+            if not isinstance(color, str) or not fullmatch(r"#[0-9a-fA-F]{6}", color):
+                raise ValueError("Use cores #RRGGBB")
+        for name in ("font_size", "padding", "radius", "max_width"):
+            value = getattr(self, name)
+            if type(value) is not int or value < int(name in ("font_size", "max_width")):
+                raise ValueError(f"Medida inválida em {name}")
+        if self.max_width < 2 * self.padding + self.font_size + 2:
+            raise ValueError("Largura insuficiente para o texto da dica")
+
+
 @dataclass(frozen=True, kw_only=True)
 class Widget:
     appearance: Appearance = Appearance()
@@ -63,7 +93,7 @@ class Widget:
         default="auto",
         metadata={"pymtiger.editor": ("Cursor", "choice", CURSORS)},
     )
-    tooltip: str = data_field(
+    tooltip: str | Tooltip = data_field(
         default="",
         metadata={"pymtiger.editor": ("Dica", "text", ())},
     )
@@ -71,6 +101,8 @@ class Widget:
     def __post_init__(self):
         if not isinstance(self.appearance, Appearance):
             raise TypeError("Use Appearance")
+        if not isinstance(self.tooltip, (str, Tooltip)):
+            raise TypeError("Use str ou Tooltip")
         if self.cursor not in CURSORS:
             raise ValueError("Cursor inválido")
 

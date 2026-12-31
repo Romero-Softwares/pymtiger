@@ -1,6 +1,6 @@
-# API 3.5.5
+# API 3.6.0
 
-Guias da versão · [Personalização com pymtiger.ui](pymtiger.ui.md) · [Quadros de teste com pymtiger.remote](pymtiger.remote.md)
+Guias da versão · [DesktopScope, ScopeTrigger e scope_html](inspecao-sinais.md) · [Personalização com pymtiger.ui](pymtiger.ui.md) · [Quadros de teste com pymtiger.remote](pymtiger.remote.md)
 
 ### Personalização de formulários no desktop e na web
 

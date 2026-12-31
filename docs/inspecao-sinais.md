@@ -1,0 +1,91 @@
+# Inspeção de sinais
+
+## Aplicativo para PC
+
+Execute `python -S -m exemplos.graficos.exemplo_motor` na raiz do projeto. O exemplo usa `DesktopScope(*canais, rate=1000).run()` em uma
+janela nativa da PyMTiger com barra de título própria. A opção `--html` continua disponível para exportação.
+
+Passe o mouse para ler os canais. Use as setas para avançar amostra por
+amostra. Clique em **Carga**, pressione **A**, clique em **Alívio** e
+pressione **B**. Confira Δt de 500 ms e use **Ver A–B** para ampliar o
+intervalo. As linhas podem ser arrastadas. **Falha E-01** mostra a lacuna
+de 100 amostras da rotação.
+
+Arraste ou gire a roda para ampliar o tempo. Segure Alt ao arrastar para
+selecionar um retângulo ou ao girar a roda para ajustar só a amplitude
+do canal. Shift com arraste desloca o tempo. Home restaura os eixos.
+Ctrl+Z e Ctrl+Y percorrem as vistas. Use M para anotar e CSV para exportar
+o trecho visível. **Salvar vista** grava escalas, cursores, posição e notas
+em JSON. **Abrir vista** exige a mesma captura carregada.
+
+## Página HTML
+
+Execute `python -S -m exemplos.graficos.exemplo_inspecao` na raiz e abra
+`saidas/inspecao.html`. O arquivo é autônomo e inclui as amostras originais
+dos dois canais. Cada painel usa a escala do respectivo LivePlot.
+
+Passe o ponteiro para comparar canais. Clique para manter a leitura até
+sair do painel e usar os botões. A e B fixam os cursores, M cria uma nota.
+Arraste para ampliar ou use Shift ao arrastar para deslocar a janela.
+Com Alt pressionado, arraste um retângulo em qualquer direção para ampliar
+o intervalo de tempo em todos os canais e a amplitude apenas no painel ativo.
+Alt + roda amplia ou reduz a escala vertical em torno do ponteiro. A roda
+sozinha ajusta o tempo. Desfazer e Refazer recuperam as duas escalas.
+Home restaura a vista inicial. A sessão HTML conserva a escala de cada painel.
+O recorte vertical é visual. As estatísticas e o CSV incluem todas as
+amostras da janela de tempo, inclusive as que saem da faixa vertical.
+
+Arraste a linha A ou B para reposicioná-la. Solte para atualizar as medidas.
+Se as linhas coincidirem, arraste pela letra A ou B no topo do painel.
+O CSV cobre a janela visível. Salvar sessão HTML preserva toda a captura,
+a janela atual, os cursores, o estilo da dica e as notas. O arquivo inclui
+dados fora do zoom. Confira o conteúdo antes de compartilhá-lo.
+
+## Detalhes por amostra
+
+Use índices absolutos dentro da captura, inclusive nas lacunas.
+
+```python
+html = scope_html(tensao, corrente, bounds=(500, 700), rate=10000,
+                  details={510: {"Sensor": "I-02", "Qualidade": "Sem leitura"},
+                           525: {"Sensor": "I-02", "Qualidade": "Normal"}})
+```
+
+Cada campo aceita texto, número finito, booleano ou None. Para identificadores
+longos ou com zeros à esquerda, use texto. Os campos aparecem na dica e
+abaixo dos gráficos. O CSV reserva uma coluna por campo da captura e deixa
+as células sem valor vazias. A sessão HTML preserva todos os detalhes.
+
+Use Shift + ← ou Shift + → para avançar ou voltar uma amostra, inclusive
+quando vários pontos ocupam o mesmo pixel. Ao cruzar a borda, a janela
+acompanha a leitura. Pressione A ou B para fixar o ponto escolhido.
+
+O intervalo entre cursores inclui ambas as pontas nas estatísticas.
+As lacunas ficam fora da média e do RMS. A diferença é B menos A.
+O inverso da duração só equivale à frequência do sinal se o intervalo
+representar um período completo. O tempo é o índice absoluto dividido
+pela taxa em amostras por segundo.
+
+## Integração com aquisição
+
+Use `ScopeTrigger(5, before=200, after=600, edge="rising", hysteresis=0.25)`.
+Em subida, uma leitura de até 4,75 arma o disparo e uma leitura de pelo
+menos 5 o aciona. Em descida (`falling`) o sentido se inverte. Uma lacuna
+desarma a detecção. Chame `poll(canal)` após cada lote sincronizado.
+O retorno é None até a captura ficar completa. Passe o par de índices
+retornado a `scope_html(*canais, bounds=intervalo)`. O fim é exclusivo.
+Sem bounds, a captura usa a interseção das vistas atuais.
+
+Dimensione os buffers para o intervalo e a demora entre consultas.
+Se o histórico necessário expirar, poll lança BufferError. Use
+`reset(canal)` para aguardar outro evento ou `reset()` para reexaminar
+o histórico retido. Sincronize a cópia com o produtor se houver gravações
+concorrentes. A página é uma captura estática e pode ser inspecionada
+enquanto a aquisição segue no aplicativo.
+
+## Verificação
+
+Execute `python -S -m unittest discover -s tests -p "test_scope*.py"`.
+O teste de interação usa Node quando disponível. Para conferir a exportação,
+execute `python -S -m exemplos.graficos.exemplo_motor --html` e abra
+`saidas/motor.html` no navegador.

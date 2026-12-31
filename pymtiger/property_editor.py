@@ -39,7 +39,7 @@ class PropertyEditor:
 
     def properties(self):
         """Return properties explicitly marked for editing on the component."""
-        from .ui import Column, Row
+        from .ui import Column, Row, Tooltip
 
         result = []
         for item in fields(self.target):
@@ -53,6 +53,8 @@ class PropertyEditor:
             if not isinstance(label, str) or not isinstance(choices, tuple):
                 raise TypeError(f"Metadados de edição inválidos em {item.name}.")
             value = getattr(self.target, item.name)
+            if item.name == "tooltip" and isinstance(value, Tooltip):
+                value = value.text
             expected = _KINDS[kind]
             editable = type(value) is expected
             if choices and editable and value not in choices:
@@ -134,4 +136,8 @@ class PropertyEditor:
         if isinstance(self.target, Column):
             return Column(*self.target.children,
                           gap=changes.get("gap", self.target.gap))
+        if "tooltip" in changes:
+            from .ui import Tooltip
+            if isinstance(self.target.tooltip, Tooltip):
+                changes["tooltip"] = replace(self.target.tooltip, text=changes["tooltip"])
         return replace(self.target, **changes)
