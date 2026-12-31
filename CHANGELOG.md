@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## v3.5.5
+
+- No Linux, o Remote procura uma libcrypto compatível nos diretórios do sistema quando o Python oculta os símbolos do OpenSSL e a biblioteca ainda não foi carregada.
+- A emissão de certificados informa quando o provedor necessário está indisponível.
+- O exemplo de medição encerra as sessões entre trocas completas e propaga erros das threads antes de apresentar os resultados.
+
 ## v3.5.4
 
 - O Remote reutiliza a libcrypto carregada no Linux quando o Python oculta os símbolos do OpenSSL.

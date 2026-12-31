@@ -13,18 +13,33 @@ from pymtiger.remote import credentials
 class CompatibilityTests(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "linux" and hasattr(os, "RTLD_NOLOAD"),
                          "Linux com RTLD_NOLOAD")
-    def test_linux_loaded_library_issues_certificates(self):
+    def test_linux_system_library_issues_certificates_without_preload(self):
         load = credentials.c.CDLL
 
         def hidden_symbols(name, mode):
             if name == credentials._ssl.__file__:
                 return object()
+            if mode == os.RTLD_NOLOAD:
+                raise OSError("not loaded")
+            self.assertTrue(Path(name).is_absolute())
             return load(name, mode=mode)
 
         with TemporaryDirectory() as tmp, patch.object(credentials.c, "CDLL", hidden_symbols):
             path = Path(tmp) / "tls"
-            credentials.issue(path, "127.0.0.1")
+            fingerprint = credentials.issue(path, "127.0.0.1")
             self.assertTrue((path / "host.pem").is_file())
+            medir.cycle(path, fingerprint, samples=2)
+
+    def test_linux_no_system_provider(self):
+        with patch.object(sys, "platform", "linux"), \
+                patch.object(credentials.c, "CDLL", side_effect=OSError("missing")):
+            with self.assertRaisesRegex(RuntimeError, "diretórios do sistema"):
+                credentials._provider()
+
+    def test_worker_error_aborts_measurement(self):
+        with patch.object(medir.RemoteHost, "run", side_effect=ValueError("Cabeçalho inválido")):
+            with self.assertRaisesRegex(ValueError, "Cabeçalho inválido"):
+                medir.cycle(Path("."), "0" * 64)
 
     def test_loaded_crypto(self):
         posix = SimpleNamespace(name="posix", RTLD_NOLOAD=4)

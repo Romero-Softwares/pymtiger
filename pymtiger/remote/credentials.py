@@ -1,4 +1,4 @@
-"""Credenciais efêmeras de laboratório usando o provedor já carregado por ssl."""
+"""Credenciais efêmeras de laboratório com OpenSSL nativo."""
 import _ssl
 import ctypes as c
 from contextlib import ExitStack
@@ -8,8 +8,18 @@ import os
 from pathlib import Path
 import secrets
 import ssl
+import sys
 
 P, I, S = c.c_void_p, c.c_int, c.c_char_p
+
+
+def _linux_paths(soname):
+    arch = getattr(sys.implementation, "_multiarch", "")
+    if arch and arch not in (".", "..") and "/" not in arch:
+        yield f"/usr/lib/{arch}/{soname}"
+        yield f"/lib/{arch}/{soname}"
+    for root in ("/usr/lib64", "/lib64", "/usr/lib", "/lib"):
+        yield f"{root}/{soname}"
 
 
 def _provider():
@@ -22,9 +32,12 @@ def _provider():
         module = module.with_name("libcrypto-1_1.dll" if legacy else "libcrypto-3.dll")
     symbol = "EC_KEY_new_by_curve_name" if legacy else "EVP_PKEY_Q_keygen"
     candidates = [(str(module), c.DEFAULT_MODE)]
+    soname = "libcrypto.so.1.1" if legacy else "libcrypto.so.3"
     if os.name == "posix" and hasattr(os, "RTLD_NOLOAD"):
-        # Somente reutilize uma libcrypto carregada, sem abrir outro arquivo.
-        candidates.append(("libcrypto.so.1.1" if legacy else "libcrypto.so.3", os.RTLD_NOLOAD))
+        candidates.append((soname, os.RTLD_NOLOAD))
+    if sys.platform == "linux":
+        # Python com OpenSSL estático pode ocultar os símbolos de _ssl.
+        candidates.extend((path, c.DEFAULT_MODE) for path in _linux_paths(soname))
     for name, mode in candidates:
         try:
             lib = c.CDLL(name, mode=mode)
@@ -33,7 +46,9 @@ def _provider():
             return lib
         except (OSError, AttributeError) as exc:
             cause = exc
-    raise RuntimeError(f"{ssl.OPENSSL_VERSION}: libcrypto indisponivel para emitir "
+    detail = (f"{soname} não carregada ou incompatível e sem provedor compatível "
+              "nos diretórios do sistema" if sys.platform == "linux" else "libcrypto indisponível")
+    raise RuntimeError(f"{ssl.OPENSSL_VERSION}: {detail} para emitir "
                        f"certificados ({symbol}, X509_new)") from cause
 
 

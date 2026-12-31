@@ -8,7 +8,10 @@ também aceita o OpenSSL 1.1.1 do Python 3.10 para Windows. A função
 `pymtiger.remote.credentials.issue` usa ctypes para acessar esse provedor.
 No Linux, se o módulo não expõe os símbolos necessários, o emissor tenta
 reutilizar a libcrypto da versão correspondente já carregada no processo
-com RTLD_NOLOAD. Uma compilação estática com símbolos ocultos pode impedir a emissão.
+com RTLD_NOLOAD. Se ela não estiver carregada, tenta a mesma ABI
+(`libcrypto.so.3` ou `libcrypto.so.1.1`) por caminhos absolutos nos diretórios
+de sistema lib, lib64 e multiarch. Se o Python oculta os símbolos e não há
+biblioteca compartilhada compatível, a emissão falha antes de criar a pasta.
 Não é necessário instalar o utilitário openssl ou cryptography. PyInstaller
 é usado apenas para empacotar o executável.
 O Python usa ssl, secrets, socket, zlib e threading. No Windows, user32, GDI e

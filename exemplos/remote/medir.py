@@ -42,30 +42,43 @@ def cycle(path, fingerprint, samples=5):
     workers = []
     errors = []
 
+    def wait_for(condition, timeout=6):
+        wait(lambda: errors or condition(), timeout)
+        if errors:
+            raise errors[0]
+
     def launch(endpoint, *args):
         def run():
             try:
                 endpoint.run(*args)
             except OSError as error:
-                if not host.stop.is_set() and session.state != State.END:
+                if endpoint is host or not host.stop.is_set():
                     errors.append(error)
+            except Exception as error:
+                errors.append(error)
 
         worker = Thread(target=run)
         workers.append(worker)
         worker.start()
+        return worker
 
     viewer = None
     try:
-        launch(host)
-        wait(host.ready.is_set)
+        server = launch(host)
+        wait_for(host.ready.is_set)
         viewer = RemoteViewer(path/"ca.pem", path/"viewer.pem", path/"viewer.key", port=host.port, sink=sink)
         launch(viewer, host.invite.secret)
-        wait(lambda: session.state == State.WAIT)
+        wait_for(lambda: session.state == State.WAIT)
         start = monotonic()
         session.approve()
-        wait(lambda: len(sink.times) == samples, timeout=6 + samples * 0.1)
+        wait_for(lambda: len(sink.times) == samples, timeout=6 + samples * 0.1)
         first = sink.times[0]
         fps = sink.fps()
+        # show() precede a resposta do viewer. Termine a troca antes do shutdown.
+        host.stop.set()
+        server.join(6)
+        if server.is_alive():
+            raise TimeoutError("Host não concluiu a última troca")
     finally:
         host.close()
         if viewer:
