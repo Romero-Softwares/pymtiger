@@ -1,5 +1,7 @@
 # Guias da PyMTiger
 
+[Sobrecarga do motor](inspecao-sinais.md) · [Motor overload](motor-overload.md) · [Tarefas / Tasks](tasks.md)
+
 [English quickstart](english.md) · [Medições de desempenho](benchmarks.md) · [Índice para assistentes de IA](../llms.txt)
 
 Comece pelo [primeiro aplicativo](../README.md#instalação-e-primeiro-aplicativo). Para os exemplos, abra o terminal na raiz do código-fonte.

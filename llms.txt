@@ -1,8 +1,14 @@
-# PyMTiger
+# PyMTiger 3.6.1
 
-> Python 3.10+ library for desktop and local web applications, industrial telemetry, real-time plotting and 3D scenes. The base package uses the Python standard library.
+> Python 3.10+ for Android apps, Windows and Linux desktop GUIs, local web apps, industrial telemetry and 3D scenes. No mandatory third-party Python packages.
 
-Install with `python -m pip install pymtiger`. The links below follow the main branch. For a specific release, consult docs/api.md in the matching Git tag.
+Install with `python -m pip install pymtiger==3.6.1`. Links follow main and may include unpublished work. For release code use tag v3.6.1. Run exemplos from a matching source checkout.
+
+- [Motor overload in English](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/motor-overload.md) and [Portuguese](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/inspecao-sinais.md). Import DesktopScope, LivePlot, ScopeTrigger, scope_html and Tooltip from pymtiger.
+- [Bilingual tasks](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/tasks.md) cover Modbus, 3D, SQLite and shared forms.
+- [Android](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/roteiro-mobile.md) needs a separate SDK, NDK, JDK, Gradle and host project for builds.
+- [Remote](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/docs/remote.md) requires consent. Synthetic frames do not measure network or physical capture performance.
+- [Full motor simulation](https://raw.githubusercontent.com/Romero-Softwares/pymtiger/main/exemplos/graficos/exemplo_motor.py)
 
 ## Start here
 

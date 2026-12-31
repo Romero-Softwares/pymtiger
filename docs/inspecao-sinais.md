@@ -1,4 +1,41 @@
-# Inspeção de sinais
+# Como medir uma sobrecarga em três gráficos sincronizados
+
+Com a PyMTiger, alinhe corrente, tensão e rotação pelo tempo. Na simulação, a borda de 10 A localiza a entrada da carga. O alívio ocorre 500 ms depois, mesmo que a corrente já tenha caído abaixo de 10 A.
+
+[English](motor-overload.md) · [API](api.md) · [Outras tarefas](tasks.md)
+
+## Exemplo instalável
+
+Use Python 3.10+ e `python -m pip install pymtiger==3.6.1`. Salve como `motor.py` e execute `python motor.py` em uma pasta gravável. Esta versão curta usa quatro pontos a 4 Hz.
+
+```python
+from pathlib import Path
+from pymtiger import LivePlot, ScopeTrigger, Tooltip, scope_html
+
+amps = LivePlot("I", "A", 0, 14)
+volts = LivePlot("U", "V", 0, 25)
+rpm = LivePlot("Speed", "rpm", 0, 2000)
+trigger = ScopeTrigger(10, before=1, after=2)
+amps.extend([3, 12, 8, 3])
+volts.extend([24, 21, 22, 24])
+rpm.extend([1800, 1700, None, 1600])
+bounds = trigger.poll(amps)
+assert bounds == (0, 4) and trigger.index == 1
+release = 3
+print((release - trigger.index) * 1000 / 4, "ms")
+page = scope_html(amps, volts, rpm, rate=4, bounds=bounds,
+                  markers=[(1, "Load"), (release, "Release")],
+                  tooltip=Tooltip("Motor", padding=12))
+Path("motor.html").write_text(page, encoding="utf-8")
+```
+
+Saída esperada de `500.0 ms`. Copie motor.html para outro PC e abra sem internet em um navegador com JavaScript. A lacuna no índice 2 representa ausência de leitura. Zero indicaria eixo parado.
+
+## Simulação completa do repositório
+
+Extraia [v3.6.1](https://github.com/Romero-Softwares/pymtiger/archive/refs/tags/v3.6.1.zip). Na raiz, use `python -m exemplos.graficos.exemplo_motor --html` para gerar saidas/motor.html sem tela ou `python -m exemplos.graficos.exemplo_motor` para abrir a janela no Windows ou Linux com X11 ou XWayland. Se faltar exemplos, confira a pasta atual e o [código da versão](https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/exemplos/graficos/exemplo_motor.py).
+
+A 1 kHz há 4.001 posições por canal de 0 a 4 s. Na amostra 1.500, confira 12 A × 21 V = 252 W. Compare 1,5 s e 2,0 s. Entre 2.700 e 2.799 inclusive, só a rotação falha. Pressione Home antes de exportar o CSV completo e confira 100 células vazias. No segundo PC, recarregue a captura antes de importar o JSON da vista.
 
 ## Aplicativo para PC
 

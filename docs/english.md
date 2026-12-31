@@ -1,5 +1,7 @@
 # PyMTiger for Android mobile apps, desktop GUIs and local web dashboards in Python
 
+[Sobrecarga do motor](inspecao-sinais.md) · [Motor overload](motor-overload.md) · [Tarefas / Tasks](tasks.md)
+
 [Português](index.md) · [API reference](api.md) · [Performance measurements](benchmarks.md)
 
 Use the same Python page and callbacks in a Windows or Linux window and a local browser. For a monitoring application, collect samples in batches and reduce the data to a chart's display width.

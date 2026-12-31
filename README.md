@@ -1,5 +1,7 @@
 # PyMTiger — Aplicativos mobile para Android, desktop e web local em Python
 
+[Sobrecarga do motor](https://github.com/Romero-Softwares/pymtiger/blob/main/docs/inspecao-sinais.md) · [Motor overload](https://github.com/Romero-Softwares/pymtiger/blob/main/docs/motor-overload.md) · [Tarefas / Tasks](https://github.com/Romero-Softwares/pymtiger/blob/main/docs/tasks.md)
+
 Consulte o [perfil Android em pyproject.toml](https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/perfil-android.md) para configurar a identidade, a versão e os SDKs do aplicativo.
 
 **Build Android mobile apps, desktop GUIs and local web apps in Python.**

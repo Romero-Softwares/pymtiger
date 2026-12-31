@@ -1,11 +1,20 @@
 {
   "$schema": "https://context7.com/schema/context7.json",
   "projectTitle": "PyMTiger",
-  "description": "Build Windows, Linux and local browser interfaces in Python. Share SQLite workflows, simulate Modbus devices and plot live telemetry.",
-  "folders": ["docs"],
-  "excludeFiles": ["roteiro-local.md", "migracao-2.0.md"],
+  "description": "Python library for Android apps, Windows and Linux desktop interfaces, local web apps, synchronized signal plots, Modbus simulation and 3D scenes. Includes trigger-based capture and offline HTML export.",
+  "folders": [
+    "docs"
+  ],
+  "excludeFiles": [
+    "roteiro-local.md",
+    "migracao-2.0.md",
+    "PyMTiger-3.5.3-testes.txt",
+    "PyMTiger-3.5.4-reteste.txt",
+    "PyMTiger-3.5.5-reteste.txt"
+  ],
   "rules": [
     "Use pymtiger.ui for App, Page, Field and Action. Import LivePlot and DataStream from pymtiger.",
-    "Run exemplos modules from the source tree. They are separate from the installed wheel."
+    "Run exemplos modules from the source tree. They are separate from the installed wheel.",
+    "Import DesktopScope, LivePlot, ScopeTrigger, Tooltip and scope_html from pymtiger. Match API examples to the installed release."
   ]
 }
