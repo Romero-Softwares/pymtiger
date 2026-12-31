@@ -6,19 +6,37 @@ from threading import Thread, active_count
 from time import monotonic, process_time, sleep
 import tracemalloc
 
-from pymtiger.remote import RemoteHost, RemoteViewer, RemoteSession, State, Synthetic
+from pymtiger.remote import MemorySink, RemoteHost, RemoteViewer, RemoteSession, State, Synthetic
 from .certificados import issue
 
 
-def wait(condition):
-    deadline = monotonic() + 6
+def wait(condition, timeout=6):
+    deadline = monotonic() + timeout
     while not condition():
         if monotonic() >= deadline:
             raise TimeoutError("Sem progresso")
         sleep(.002)
 
 
-def cycle(path, fingerprint):
+class TimedSink(MemorySink):
+    def __init__(self, samples):
+        super().__init__()
+        if samples < 2:
+            raise ValueError("Informe pelo menos dois quadros")
+        self.samples = samples
+        self.times = []
+
+    def show(self, sequence, frame):
+        super().show(sequence, frame)
+        if len(self.times) < self.samples:
+            self.times.append(monotonic())
+
+    def fps(self):
+        return (len(self.times) - 1) / (self.times[-1] - self.times[0])
+
+
+def cycle(path, fingerprint, samples=5):
+    sink = TimedSink(samples)
     session = RemoteSession(Synthetic(1280, 720))
     host = RemoteHost(session, fingerprint, path/"ca.pem", path/"host.pem", path/"host.key", port=0)
     workers = []
@@ -40,16 +58,14 @@ def cycle(path, fingerprint):
     try:
         launch(host)
         wait(host.ready.is_set)
-        viewer = RemoteViewer(path/"ca.pem", path/"viewer.pem", path/"viewer.key", port=host.port)
+        viewer = RemoteViewer(path/"ca.pem", path/"viewer.pem", path/"viewer.key", port=host.port, sink=sink)
         launch(viewer, host.invite.secret)
         wait(lambda: session.state == State.WAIT)
         start = monotonic()
         session.approve()
-        wait(lambda: viewer.sink.frame is not None)
-        first = monotonic()
-        sequence = viewer.sink.sequence
-        wait(lambda: viewer.sink.sequence >= sequence + 4)
-        fps = (viewer.sink.sequence-sequence)/(monotonic()-first)
+        wait(lambda: len(sink.times) == samples, timeout=6 + samples * 0.1)
+        first = sink.times[0]
+        fps = sink.fps()
     finally:
         host.close()
         if viewer:

@@ -1,6 +1,7 @@
 import base64
 import csv
 import hashlib
+import importlib.util
 import io
 import os
 import re
@@ -48,6 +49,8 @@ class DistributionTests(unittest.TestCase):
                 self.assertEqual(int(size), len(content), name)
 
     def test_offline_install_and_public_api(self):
+        if importlib.util.find_spec("ensurepip") is None:
+            self.skipTest("Python sem ensurepip para instalar pip no ambiente isolado")
         checker = backend.ROOT / "tools" / "conferir_pacote.py"
         env = dict(os.environ, PIP_CONFIG_FILE=os.devnull)
 

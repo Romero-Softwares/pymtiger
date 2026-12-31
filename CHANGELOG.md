@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## v3.5.4
+
+- O Remote reutiliza a libcrypto carregada no Linux quando o Python oculta os símbolos do OpenSSL.
+- O exemplo de medição calcula FPS pelos intervalos entre imagens recebidas, mesmo com mensagens intercaladas.
+- Em ambientes sem ensurepip, a suíte sinaliza a ausência do recurso e mantém as verificações de integridade dos pacotes.
+
 ## v3.5.3
 
 - O [Remote](https://github.com/Romero-Softwares/pymtiger/blob/v3.5.3/docs/remote.md) reaproveita regiões da tela que não mudaram durante a conversão de cores, reduzindo o processamento sem perder qualidade de imagem.

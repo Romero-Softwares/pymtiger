@@ -20,7 +20,21 @@ def _provider():
     module = Path(_ssl.__file__)
     if os.name == "nt":
         module = module.with_name("libcrypto-1_1.dll" if legacy else "libcrypto-3.dll")
-    return c.CDLL(str(module))
+    symbol = "EC_KEY_new_by_curve_name" if legacy else "EVP_PKEY_Q_keygen"
+    candidates = [(str(module), c.DEFAULT_MODE)]
+    if os.name == "posix" and hasattr(os, "RTLD_NOLOAD"):
+        # Somente reutilize uma libcrypto carregada, sem abrir outro arquivo.
+        candidates.append(("libcrypto.so.1.1" if legacy else "libcrypto.so.3", os.RTLD_NOLOAD))
+    for name, mode in candidates:
+        try:
+            lib = c.CDLL(name, mode=mode)
+            getattr(lib, symbol)
+            getattr(lib, "X509_new")
+            return lib
+        except (OSError, AttributeError) as exc:
+            cause = exc
+    raise RuntimeError(f"{ssl.OPENSSL_VERSION}: libcrypto indisponivel para emitir "
+                       f"certificados ({symbol}, X509_new)") from cause
 
 
 def issue(directory, ip):

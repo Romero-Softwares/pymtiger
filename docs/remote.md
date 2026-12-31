@@ -6,6 +6,9 @@ pacotes adicionais. Para emitir credenciais temporárias, use uma distribuição
 do Python com OpenSSL 3 compartilhado e acessível pelo módulo ssl. O emissor
 também aceita o OpenSSL 1.1.1 do Python 3.10 para Windows. A função
 `pymtiger.remote.credentials.issue` usa ctypes para acessar esse provedor.
+No Linux, se o módulo não expõe os símbolos necessários, o emissor tenta
+reutilizar a libcrypto da versão correspondente já carregada no processo
+com RTLD_NOLOAD. Uma compilação estática com símbolos ocultos pode impedir a emissão.
 Não é necessário instalar o utilitário openssl ou cryptography. PyInstaller
 é usado apenas para empacotar o executável.
 O Python usa ssl, secrets, socket, zlib e threading. No Windows, user32, GDI e
@@ -298,10 +301,16 @@ e TLS. Os tempos incluem codificação, reconstrução e comparação local.
 | Ruído integral | 2.765.651 | 2.764.801 | 149,96 | 3,48 |
 | Cor uniforme variável | 12.080 | 4 | 12,80 | 3,43 |
 
-Em `python -m exemplos.remote.medir`, 20 ciclos TLS locais com cor uniforme
-passaram de 10,77 para 16,32 FPS de recepção. A comparação inclui a mudança
-do intervalo mínimo de 85 para 50 ms. O p95 até o primeiro quadro passou
-de 69,1 para 68,5 ms. Não mede captura física, desenho ou desempenho na LAN.
+Em `python -S -m exemplos.remote.medir`, a versão 3.5.4 conta cinco imagens
+por ciclo na entrada de MemorySink e divide quatro intervalos pelo tempo
+entre a primeira e a última entrega. Mensagens de controle também avançam a
+sequência do canal, o que invalidava a comparação de FPS das versões anteriores.
+
+No Windows com Python 3.13.15 e fonte sintética de 1280 × 720, 20 ciclos TLS
+locais levaram 6,81 s, com média de 15,99 FPS, p95 de 62,4 ms da aprovação
+ao primeiro quadro e nenhuma thread adicional ao final. Uma sessão separada
+com `cycle(path, fingerprint, samples=101)` registrou 16,05 FPS.
+Esses valores não medem captura física, desenho ou desempenho na LAN.
 
 ## Relatório de execução local
 
