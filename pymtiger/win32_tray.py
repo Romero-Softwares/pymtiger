@@ -23,6 +23,8 @@ _create = bind(user, "CreatePopupMenu", P)
 _append = bind(user, "AppendMenuW", I, P, w.UINT, c.c_size_t, S)
 _track = bind(user, "TrackPopupMenu", I, P, w.UINT, I, I, I, P, P)
 _destroy = bind(user, "DestroyMenu", I, P)
+_item_at = bind(user, "MenuItemFromPoint", I, P, P, w.POINT)
+_message_pos = bind(user, "GetMessagePos", w.DWORD)
 
 
 class Tray:
@@ -32,7 +34,13 @@ class Tray:
         self.title = title
         self.restart = _register("TaskbarCreated")
         self.hidden = self.exiting = False
+        self._active_menu = None
         self.data = None
+
+    def menu_hit(self, hwnd, x, y):
+        menu = self._active_menu
+        return bool(menu and self.data and self.data.hwnd == hwnd
+                    and _item_at(None, menu, w.POINT(x, y)) in (0, 1))
 
     def attach(self, hwnd, icon):
         self.data = _Icon(c.sizeof(_Icon), hwnd, 1, 7, self.callback, icon, self.title)
@@ -58,15 +66,21 @@ class Tray:
             self.restore()
             return
         try:
-            if not (user.GetCursorPos(c.byref(point)) and
-                    _append(menu, 0, 1, "Abrir " + self.title) and
+            if not user.GetCursorPos(c.byref(point)):
+                # A mensagem preserva coordenadas assinadas em monitores à esquerda ou acima.
+                pos = _message_pos()
+                point.x = c.c_short(pos).value
+                point.y = c.c_short(pos >> 16).value
+            if not (_append(menu, 0, 1, "Abrir " + self.title) and
                     _append(menu, 0, 2, "Encerrar " + self.title)):
                 self.restore()
                 return
             _foreground(hwnd)
+            self._active_menu = menu
             choice = _track(menu, 0x102, point.x, point.y, 0, hwnd, None)
             user.PostMessageW(hwnd, 0, 0, 0)
         finally:
+            self._active_menu = None
             _destroy(menu)
         if choice == 1:
             self.restore()

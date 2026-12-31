@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## v3.5.3
+
+- O [Remote](https://github.com/Romero-Softwares/pymtiger/blob/v3.5.3/docs/remote.md) reaproveita regiões da tela que não mudaram durante a conversão de cores, reduzindo o processamento sem perder qualidade de imagem.
+- No Windows, recusas temporárias de comandos de mouse ou teclado preservam a autorização de controle quando é possível liberar as entradas com segurança.
+- O exemplo de acesso pela rede passa a usar resolução máxima de 1920 × 1080 por padrão.
+
 ## v3.5.2
 
 - O [Remote por conta](https://github.com/Romero-Softwares/pymtiger/blob/v3.5.2/docs/remote-contas.md) recebe arquivos automaticamente durante a sessão, sem confirmação por transferência. Mantém o cancelamento e a proteção contra sobrescrita.

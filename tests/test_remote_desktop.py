@@ -130,6 +130,67 @@ class DesktopTests(unittest.TestCase):
                         send.assert_not_called()
                         self.assertIsNone(device.target)
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows")
+    def test_cursor_refusal_keeps_video(self):
+        from pymtiger.remote.session import Unavailable
+
+        device = DesktopInput(Mock(selection=(1, 0, 0, 320, 180)))
+        session = RemoteSession(Synthetic(), device)
+        session.request("viewer")
+        session.approve()
+        session.snapshot()
+        session.request_control(session.epoch)
+        session.decide_control(True)
+        epoch = session.epoch
+        api = Mock()
+        api.SetCursorPos.side_effect = [0, 1, 1, 0, 1]
+        with patch("pymtiger.remote.windows.desktop"), patch.object(device, "_send") as send, \
+                patch("pymtiger.win32_ui.bind", lambda lib, name, *args: getattr(api, name)):
+            self.assertTrue(session.event(epoch, ["move", 1, 2]))
+            self.assertTrue(session.event(epoch, ["move", 3, 4]))
+            api.SetCursorPos.assert_called_with(3, 4)
+            self.assertTrue(session.event(epoch, ["down", "left", 3, 4]))
+            self.assertFalse(session.event(epoch, ["move", 5, 6]))
+            send.assert_called_with(single_mouse=(4, 0))
+            self.assertFalse(device.held)
+            self.assertEqual(session.state, State.CONTROL)
+            self.assertIsNotNone(session.snapshot())
+            self.assertFalse(session.event(epoch, ["left", 5, 6]))
+            self.assertTrue(session.event(session.epoch, ["move", 7, 8]))
+            api.SetCursorPos.assert_called_with(7, 8)
+            device.monitor.check.side_effect = Unavailable("Monitor alterado")
+            with self.assertRaises(Unavailable):
+                session.event(session.epoch, ["move", 1, 2])
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows")
+    def test_repeated_input_refusals_and_partial_send(self):
+        device = DesktopInput(Mock(selection=(1, 0, 0, 320, 180)))
+        session = RemoteSession(Synthetic(), device)
+        session.request("viewer")
+        session.approve()
+        session.snapshot()
+        session.request_control(session.epoch)
+        session.decide_control(True)
+        api = Mock()
+        api.SendInput.return_value = 0
+        api.GetForegroundWindow.return_value = 20
+        with patch("pymtiger.remote.windows.desktop"), patch(
+                "pymtiger.win32_ui.bind", lambda lib, name, *args: getattr(api, name)):
+            for _ in range(50):
+                epoch = session.epoch
+                self.assertFalse(session.event(epoch, ["down", "left", 1, 2]))
+                self.assertEqual(session.state, State.CONTROL)
+                self.assertNotEqual(session.epoch, epoch)
+                self.assertFalse(device.held)
+            device.target = 20
+            self.assertFalse(session.insert(session.epoch, "a"))
+            self.assertEqual(session.state, State.CONTROL)
+            api.SendInput.return_value = 2
+            self.assertTrue(session.event(session.epoch, ["left", 1, 2]))
+            api.SendInput.return_value = 1
+            self.assertFalse(session.event(session.epoch, ["left", 1, 2]))
+            self.assertEqual(session.state, State.VIEW)
+
     def test_bounds_and_generation(self):
         device = DesktopInput(Monitor((1, -3840, 0, 0, 2160)))
         size = (1920, 1080)

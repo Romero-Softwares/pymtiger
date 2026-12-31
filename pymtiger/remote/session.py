@@ -11,6 +11,14 @@ class Unavailable(RuntimeError):
     """Plataforma ou fonte indisponível."""
 
 
+class InputRejected(Unavailable):
+    """O Windows recusou a entrada em uma área de trabalho já verificada."""
+
+
+class InputNotSent(InputRejected):
+    """Nenhum evento da chamada foi aplicado pelo Windows."""
+
+
 class State(str, Enum):
     IDLE = "Inativo"
     WAIT = "Aguardando aprovação"
@@ -92,6 +100,7 @@ class RemoteSession:
         self.peer = ""
         self.pending = False
         self.geometry = None
+        self._capture_reference = None
 
     @classmethod
     def desktop(cls, monitor=None, *, control=True, clock=monotonic):
@@ -108,6 +117,7 @@ class RemoteSession:
         return cls(monitor, DesktopInput(monitor) if control else None, clock=clock)
 
     def _change(self, state):
+        self._capture_reference = None
         previous = self.state
         self.state = state
         self.epoch = secrets.token_hex(16)
@@ -150,13 +160,26 @@ class RemoteSession:
                 raise PermissionError("Sem solicitação válida")
             self._change(State.CONTROL if allow else State.VIEW)
 
+    def _reject_input(self, error):
+        # Descarte o lote e a fila antiga sem repetir cliques ou texto.
+        if isinstance(error, InputNotSent):
+            self.backend.release()
+            if getattr(self.backend, "held", None) == {}:
+                self.epoch = secrets.token_hex(16)
+                return
+        self._change(State.VIEW)
+
     def insert(self, epoch, text):
         with self.lock:
             if self.state != State.CONTROL or epoch != self.epoch:
                 return False
             if not valid_text(text, 256):
                 raise ValueError("Entrada inválida")
-            self.backend.insert(text)
+            try:
+                self.backend.insert(text)
+            except InputRejected as error:
+                self._reject_input(error)
+                return False
             return True
 
     def event(self, epoch, event):
@@ -164,7 +187,11 @@ class RemoteSession:
             if (self.state != State.CONTROL or self.epoch != epoch
                     or not self.geometry or not getattr(self.backend, "desktop_control", False)):
                 return False
-            self.backend.event(event, self.geometry)
+            try:
+                self.backend.event(event, self.geometry)
+            except InputRejected as error:
+                self._reject_input(error)
+                return False
             return True
 
     def revoke(self):
@@ -188,11 +215,18 @@ class RemoteSession:
                 self._change(State.END)
 
     def snapshot(self):
-        state, epoch, _ = self.status()
+        with self.lock:
+            state, epoch, _ = self.status()
+            reference = self._capture_reference
         if state not in (State.VIEW, State.CONTROL):
             return None
         try:
-            frame = self.source.capture()
+            incremental = getattr(type(self.source), "capture_incremental", None)
+            if incremental is None:
+                frame = self.source.capture()
+                reference = None
+            else:
+                frame, reference = incremental(self.source, reference)
         except Exception:
             self.close()
             raise
@@ -205,6 +239,7 @@ class RemoteSession:
                 self.pause()
                 return None
             self.geometry = size
+            self._capture_reference = reference
             return frame
 
 

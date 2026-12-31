@@ -5,7 +5,7 @@ backend-path = ["."]
 
 [project]
 name = "pymtiger"
-version = "3.5.2"
+version = "3.5.3"
 authors = [{name = "MTD Softwares"}]
 license = "Apache-2.0"
 license-files = ["LICENSE"]
@@ -25,7 +25,7 @@ classifiers = [
 [project.urls]
 Quickstart = "https://github.com/Romero-Softwares/pymtiger/blob/main/docs/english.md"
 Documentation = "https://merotec.online/pymtiger/"
-API = "https://github.com/Romero-Softwares/pymtiger/blob/v3.5.2/docs/api.md"
+API = "https://github.com/Romero-Softwares/pymtiger/blob/v3.5.3/docs/api.md"
 Changelog = "https://github.com/Romero-Softwares/pymtiger/releases"
 Repository = "https://github.com/Romero-Softwares/pymtiger"
 Issues = "https://github.com/Romero-Softwares/pymtiger/issues"

@@ -63,6 +63,15 @@ class Controls(unittest.TestCase):
         view.remote_pointer(*view.screen[:2], "move")
         self.assertIsNone(view.hover)
 
+    def test_hover_after_disconnect_preserves_message(self):
+        view = Sessao(self.ep, "", "Teste", code="123")
+        view.refresh()
+        view.session.message = "Sessão encerrada"
+        self.ep.stop.set()
+        self.assertFalse(view.remote_pointer(*view.screen[:2], "move"))
+        self.assertEqual(view.session.message, "Sessão encerrada")
+        self.assertFalse(self.ep.actions)
+
     def test_hover_without_keyboard(self):
         view = Sessao(self.ep, "", "Teste", code="123")
         for view.full in (False, True):

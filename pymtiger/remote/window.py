@@ -1,4 +1,5 @@
 """Janela nativa de assistência supervisionada."""
+from contextlib import nullcontext
 from ipaddress import IPv4Address
 import sys
 import threading
@@ -9,7 +10,7 @@ from ..native_ui import Window
 from ..ui import Action, App, Column, Field, Label, Page, Row
 from .session import State, Unavailable
 from .transport import RemoteHost
-from .windows import DesktopInput, desktop
+from .windows import DesktopInput, desktop, filtered_scale, video_dib
 
 
 _CURSOR = Icon(((4, 3), (20, 11), (13, 13), (17, 20), (14, 22),
@@ -22,10 +23,11 @@ def video_surface():
     class VideoSurface(Surface):
         def remote_video(self, x, y, width, height, sw, sh, pixels):
             # DIB de cima para baixo. A escala fica a cargo do GDI da PyMTiger.
-            source = (I * 10)(40, sw, -sh, (32 << 16) | 1)
-            if gdi.StretchDIBits(self.dc, x, y, width, height, 0, 0, sw, sh,
-                                 pixels, source, 0, 0xCC0020) == -1:
-                raise c.WinError()
+            source = (I * 10)(40, sw, -sh, (24 << 16) | 1)
+            with filtered_scale(self.dc) if width < sw or height < sh else nullcontext():
+                if gdi.StretchDIBits(self.dc, x, y, width, height, 0, 0, sw, sh,
+                                     pixels, source, 0, 0xCC0020) == -1:
+                    raise c.WinError()
     return VideoSurface
 
 
@@ -39,7 +41,7 @@ class BorderedWindow(Window):
 class RemoteWindow(BorderedWindow):
     """Visualizador ou anfitrião com controles integrados e autorização local."""
     bar_height = 34
-    frame_ms = 50
+    frame_ms = 33
     refining = True
     width, height = 900, 720
 
@@ -342,6 +344,8 @@ class RemoteWindow(BorderedWindow):
 
     def live_input(self):
         return (not self.host and self.state == State.CONTROL and self.screen
+                and not self.endpoint.stop.is_set() and self.endpoint.state == State.CONTROL
+                and self.endpoint.control_available
                 and self.source_size and self.endpoint.desktop_control
                 and getattr(self.endpoint, "transitions", False))
 
@@ -374,7 +378,10 @@ class RemoteWindow(BorderedWindow):
     def forward(self, *event):
         try:
             self.endpoint.event(*event)
-        except (PermissionError, BufferError) as exc:
+        except PermissionError:
+            # A autorização pode ter mudado entre o evento nativo e a fila.
+            self.release_controls()
+        except BufferError as exc:
             self.session.message = str(exc)
 
     def context_menu(self, x, y):
@@ -537,10 +544,7 @@ class RemoteWindow(BorderedWindow):
             self.frame.rect(x-3, top-3, w+6, h+6, "#00876a" if self.typing else "#152840")
         if sys.platform == "win32":
             if frame is not self.last:
-                pixels = bytearray(frame.width*frame.height*4)
-                for i in range(3):
-                    pixels[i::4] = frame.rgb[2-i::3]
-                self.video = bytes(pixels)
+                self.video = video_dib(frame, self.last, self.video)
                 self.last = frame
             self.frame.add("remote_video", x, top, w, h, frame.width, frame.height, self.video)
         else:

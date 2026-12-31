@@ -4,7 +4,7 @@ import sys
 from contextlib import contextmanager
 from struct import pack
 
-from .session import Frame, Unavailable
+from .session import Frame, InputNotSent, InputRejected, Unavailable
 
 
 @contextmanager
@@ -59,6 +59,70 @@ def monitors():
         return result
 
 
+def swap_red_blue(pixels):
+    result = bytearray(pixels)
+    result[::3] = pixels[2::3]
+    result[2::3] = pixels[::3]
+    return bytes(result)
+
+
+def _convert_pixels(pixels, previous=None, converted=None, table=None):
+    def convert(data):
+        result = swap_red_blue(data)
+        return result.translate(table) if table is not None else result
+
+    if previous is None or converted is None or len(previous) != len(pixels):
+        return convert(pixels)
+    if pixels == previous:
+        return converted
+    # Blocos alinhados a pixels RGB. Compare antes de alocar as partes alteradas.
+    block = 3 * 16384
+    view = memoryview(pixels)
+    changed = []
+    for start in range(0, len(pixels), block):
+        if not previous.startswith(view[start:start + block], start):
+            changed.append(start)
+            if len(changed) * block * 2 >= len(pixels):
+                return convert(pixels)
+    saved = memoryview(converted)
+    parts = []
+    offset = 0
+    for start in changed:
+        parts.append(saved[offset:start])
+        offset = start + block
+        parts.append(convert(pixels[start:offset]))
+    parts.append(saved[offset:])
+    return b"".join(parts)
+
+
+def video_dib(frame, previous=None, dib=None):
+    row = frame.width * 3
+    padding = bytes(-row % 4)
+    if not padding:
+        if previous and (previous.width, previous.height) == (frame.width, frame.height):
+            return _convert_pixels(frame.rgb, previous.rgb, dib)
+        return swap_red_blue(frame.rgb)
+    pixels = swap_red_blue(frame.rgb)
+    return b"".join(pixels[i:i + row] + padding for i in range(0, len(pixels), row))
+
+
+@contextmanager
+def filtered_scale(dc):
+    from ..win32_ui import P, I, bind, c, gdi, w
+    mode = bind(gdi, "SetStretchBltMode", I, P, I)
+    origin = bind(gdi, "SetBrushOrgEx", I, P, I, I, P)
+    point = w.POINT()
+    previous = mode(dc, 4)  # HALFTONE
+    saved = previous and origin(dc, 0, 0, c.byref(point))
+    try:
+        yield
+    finally:
+        if previous:
+            mode(dc, previous)
+        if saved:
+            origin(dc, point.x, point.y, None)
+
+
 class Monitor:
     max_size = (1920, 1080)
     color_table = None
@@ -85,6 +149,9 @@ class Monitor:
             return shell_folder(*point)
 
     def capture(self):
+        return self.capture_incremental(None)[0]
+
+    def capture_incremental(self, reference):
         self.check()
         _, x, y, right, bottom = self.selection
         sw, sh = right - x, bottom - y
@@ -101,7 +168,7 @@ class Monitor:
             try:
                 dc = gdi.CreateCompatibleDC(screen)
                 bits = P()
-                header = pack("<IiiHH6I", 40, width, -height, 1, 32, 0, 0, 0, 0, 0, 0)
+                header = pack("<IiiHH6I", 40, width, -height, 1, 24, 0, 0, 0, 0, 0, 0)
                 bitmap = gdi.CreateDIBSection(screen, header, 0, c.byref(bits), None, 0)
                 if not dc or not bitmap or not bits:
                     raise Unavailable("Superfície indisponível")
@@ -112,12 +179,15 @@ class Monitor:
                     copied = gdi.BitBlt(dc, 0, 0, width, height, screen, x, y, 0x00CC0020)
                 else:
                     stretch = bind(gdi, "StretchBlt", I, P, I, I, I, I, P, I, I, I, I, I)
-                    copied = stretch(dc, 0, 0, width, height, screen, x, y, sw, sh, 0x00CC0020)
+                    with filtered_scale(dc):
+                        copied = stretch(dc, 0, 0, width, height, screen, x, y, sw, sh, 0x00CC0020)
                 if not copied:
                     raise Unavailable(f"Captura recusada pelo Windows ({c.get_last_error()})")
                 if not gdi.GdiFlush():
                     raise Unavailable("Falha na cópia")
-                bgra = c.string_at(bits, width*height*4)
+                row = width * 3
+                stride = (row + 3) & ~3
+                bgr = c.string_at(bits, stride * height)
             finally:
                 if old:
                     gdi.SelectObject(dc, old)
@@ -127,13 +197,14 @@ class Monitor:
                     gdi.DeleteDC(dc)
                 bind(user, "ReleaseDC", I, P, P)(None, screen)
         self.check()
-        rgb = bytearray(width*height*3)
-        for index in range(3):
-            rgb[index::3] = bgra[2-index::4]
-        pixels = bytes(rgb)
-        if self.color_table is not None:
-            pixels = pixels.translate(self.color_table)
-        return Frame(width, height, pixels)
+        if stride != row:
+            bgr = b"".join(bgr[i:i + row] for i in range(0, len(bgr), stride))
+        table = self.color_table
+        previous, converted = None, None
+        if reference and reference[0] == table:
+            _, previous, converted = reference
+        pixels = _convert_pixels(bgr, previous, converted, table)
+        return Frame(width, height, pixels), (table, bgr, pixels)
 
 
 class DesktopInput:
@@ -232,7 +303,12 @@ class DesktopInput:
             if not root or not owner(root, c.byref(pid)):
                 return
             local = pid.value == os.getpid()
-            if local:
+            # O menu da bandeja tem janela própria. Não liberar o painel de autorização.
+            tray = getattr(self.window[1], "tray", None) if local and self.window else None
+            if tray and tray.menu_hit(self.window[0], x, y):
+                if kind != "move" and not (button == "left" and kind in ("down", "left")):
+                    return
+            elif local:
                 if not self.window or root != self.window[0]:
                     return
                 view = self.window[1]
@@ -259,7 +335,10 @@ class DesktopInput:
             if title.value.startswith("PyMTiger Remote"):
                 return
             if not bind(user, "SetCursorPos", I, I, I)(x, y):
-                raise Unavailable("Cursor indisponível")
+                if kind == "move" and not self.held:
+                    # O próximo movimento traz a posição absoluta atualizada.
+                    return
+                raise InputNotSent("Cursor indisponível")
             if kind == "move":
                 return
             if kind in ("wheel", "hwheel"):
@@ -317,5 +396,8 @@ class DesktopInput:
                       for vk, scan, flags in keys for up in (0, 2)]
         count = len(events)
         send = bind(user, "SendInput", I, I, P, I)
-        if send(count, (Input * count)(*events), c.sizeof(Input)) != count:
-            raise Unavailable("Entrada recusada pelo Windows")
+        sent = send(count, (Input * count)(*events), c.sizeof(Input))
+        if sent == 0:
+            raise InputNotSent("Entrada recusada pelo Windows")
+        if sent != count:
+            raise InputRejected("Entrada recusada pelo Windows")
