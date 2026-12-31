@@ -1,4 +1,4 @@
-# API 3.6.0
+# API 3.6.1
 
 Guias da versão · [DesktopScope, ScopeTrigger e scope_html](inspecao-sinais.md) · [Personalização com pymtiger.ui](pymtiger.ui.md) · [Quadros de teste com pymtiger.remote](pymtiger.remote.md)
 
@@ -568,6 +568,10 @@ True
 
 ## pymtiger
 
+- `DesktopScope(*plots, rate, title='Inspeção de sinais', initial=None, bounds=None, details=None, markers=())`
+- `ScopeTrigger(level, *, before, after, edge='rising', hysteresis=0)` — Disparo único. Consulte após cada lote e rearme com reset().
+- `scope_html(*plots, rate=None, tooltip=None, markers=(), bounds=None, details=None)` — Gera a página autônoma de inspeção de sinais.
+- `Tooltip(text: str, background: str = '#242429', color: str = '#ffffff', border: str | None = None, font_size: int = 14, padding: int = 10, radius: int = 8, max_width: int = 300) -> None` — Dica traduzível. Medidas em pixels, cores em #RRGGBB.
 - `StartUnavailableError(requested, available)` deriva de `ValueError`. Com
   `require_start=True`, indica que o índice solicitado precede o primeiro
   disponível. Consulte o [guia de captura contínua](captura-continua.md).

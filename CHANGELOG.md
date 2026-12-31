@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## v3.6.1
+
+- A inspeção de sinais usa a janela nativa da PyMTiger, com barra própria e cursores A e B.
+- A referência pública inclui DesktopScope, ScopeTrigger, scope_html e Tooltip.
+- A instalação continua sem dependências externas.
+
 ## v3.6.0
 
 - DesktopScope abre os gráficos sincronizados na janela nativa da PyMTiger com barra própria e cursores A e B.
