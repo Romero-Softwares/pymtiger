@@ -1,6 +1,6 @@
 # Guias da PyMTiger
 
-[Sobrecarga do motor](inspecao-sinais.md) · [Motor overload](motor-overload.md) · [Tarefas / Tasks](tasks.md)
+Com a PyMTiger 3.6.1, [meça uma sobrecarga de 500 ms](inspecao-sinais.md) ou [exporte gráficos para HTML offline e simule alarmes Modbus sem CLP](tasks.md). O HTML usa a biblioteca instalada. O simulador exige os fontes.
 
 [English quickstart](english.md) · [Medições de desempenho](benchmarks.md) · [Índice para assistentes de IA](../llms.txt)
 

@@ -1,0 +1,1837 @@
+[
+  {
+    "module": "pymtiger",
+    "name": "DesktopScope",
+    "signature": "DesktopScope(*plots, rate, title='Inspeção de sinais', initial=None, bounds=None, details=None, markers=())",
+    "description": "Janela de inspeção de sinais sincronizados com cursores e exportação.",
+    "platforms": [
+      "Windows",
+      "Linux"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "ScopeTrigger",
+    "signature": "ScopeTrigger(level, *, before, after, edge='rising', hysteresis=0)",
+    "description": "Disparo único. Consulte após cada lote e rearme com reset().",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "scope_html",
+    "signature": "scope_html(*plots, rate=None, tooltip=None, markers=(), bounds=None, details=None)",
+    "description": "Gera a página autônoma de inspeção de sinais.",
+    "platforms": [
+      "Python",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Tooltip",
+    "signature": "Tooltip(text: str, background: str = '#242429', color: str = '#ffffff', border: str | None = None, font_size: int = 14, padding: int = 10, radius: int = 8, max_width: int = 300) -> None",
+    "description": "Dica traduzível. Medidas em pixels, cores em #RRGGBB.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "StartUnavailableError",
+    "signature": "StartUnavailableError(requested, available)",
+    "description": "deriva de `ValueError`. Com",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "AdaptiveRow",
+    "signature": "AdaptiveRow(*children, breakpoint=640, weights=None, stacked_weights=None, gap=16)",
+    "description": "Empilha os filhos quando a largura lógica fica abaixo do limite.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "AnalyzedTelemetry",
+    "signature": "AnalyzedTelemetry(name, unit, low, high, *, window=8, sigma=3, **options)",
+    "description": "Estatísticas cumulativas e média móvel reiniciada após lacunas.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Bloom",
+    "signature": "Bloom(threshold: float = 0.7, blur: int = 6, intensity: float = 1) -> None",
+    "description": "Espalha a luz das camadas anteriores acima do limiar de luminância.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "BloomFilter",
+    "signature": "BloomFilter(capacity: int, false_positive_rate: float = 0.01)",
+    "description": "Filtro particionado para chaves str, bytes ou int, distintas por tipo.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Border",
+    "signature": "Border(style: str = 'solid', color: str = '#38bdf8', width: float | tuple = 1, radius: float | tuple = 0, glow: float = 0, opacity: float = 1, colors: tuple = (), speed: float = 1, hover: 'Border | None' = None, focus: 'Border | None' = None, pressed: 'Border | None' = None, disabled: 'Border | None' = None) -> None",
+    "description": "Configuração da borda de um componente.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Button",
+    "signature": "Button(label, callback=None, **kwargs)",
+    "description": "Action(label: str, callback: Callable, validate: bool = True, icon: str | None = None, effects: object = None, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', shortcut: str | None = None, reversible: bool = False, style: pymtiger.ui.ButtonStyle | None = None, border: pymtiger.borders.Border | None = None)",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Card",
+    "signature": "Card(title, value, detail='', *, effects=None, image=None, border=None)",
+    "description": "Cartão para agrupar conteúdo visual.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Column",
+    "signature": "Column(*children, weights=None, gap=16)",
+    "description": "Organiza componentes em uma coluna.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Command",
+    "signature": "Command(operation: str, args: tuple) -> None",
+    "description": "Descreve um comando da interface.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "DARK",
+    "signature": "DARK",
+    "description": "Tema escuro predefinido.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Dashboard",
+    "signature": "Dashboard(title, *widgets, columns=3, theme=Theme(background='#10151e', panel='#1b2330', line='#334155', text='#f1f5fc', muted='#afbed2', accent='#51dfc3', secondary='#81acff', warning='#ffc568', danger='#ff8293', font='Segoe UI'), effects=None, border=None)",
+    "description": "Painel de indicadores.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "DataStream",
+    "signature": "DataStream(capacity=100000, *, overflow='drop_oldest', refresh_rate=60, max_per_frame=2048, clock=<built-in function monotonic>)",
+    "description": "Fila FIFO limitada. O consumidor chama drain ou tick na própria thread.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Drawing",
+    "signature": "Drawing(width, height, *, pixel_font=False)",
+    "description": "Superfície de desenho.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Equipment",
+    "signature": "Equipment(name, kind, mode='Desconhecido')",
+    "description": "Representa um equipamento do painel industrial.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "FillController",
+    "signature": "FillController(level, *, start, stop)",
+    "description": "Simula o enchimento com um sinal `Telemetry`. Use limites na escala do sinal, com `start < stop` e parada abaixo do alarme, se houver.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Gauge",
+    "signature": "Gauge(signal, *, icon='pulse', effects=None)",
+    "description": "Instrumento extensível. draw recebe a lista de desenho do quadro.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Glass",
+    "signature": "Glass(color: str = '#ffffff', opacity: float = 0.15, blur: int = 6) -> None",
+    "description": "Desfoca as camadas anteriores antes de aplicar a tonalidade.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Gloss",
+    "signature": "Gloss(color: str = '#ffffff', opacity: float = 0.35) -> None",
+    "description": "Tint(color: str = '#ffffff', opacity: float = 0.35)",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Glow",
+    "signature": "Glow(color: str = '#32ddff', opacity: float = 0.65, blur: int = 10) -> None",
+    "description": "Efeito de brilho externo.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Gradient",
+    "signature": "Gradient(colors: tuple, angle: float = 90, radial: bool = False, opacity: float = 1) -> None",
+    "description": "Configuração de gradiente de cores.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Grid",
+    "signature": "Grid(*children, columns=2, gap=16)",
+    "description": "Grade uniforme, preenchida por linha, com a última linha alinhada à esquerda.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Histogram",
+    "signature": "Histogram(signal, *, bins=10, icon='pulse', effects=None)",
+    "description": "Distribuição das leituras dentro da escala do sinal.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Heatmap",
+    "signature": "Heatmap(signal, rows, columns, *, low_color='#1c71d8', high_color='#ff8994', icon='pulse', effects=None)",
+    "description": "Matriz rolante com cores proporcionais à escala e células vazias para lacunas. Aceita `Signal` ou `LivePlot`; com `LivePlot`, usa as amostras retidas mais recentes, inclusive após a volta do anel.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "ICONS",
+    "signature": "ICONS",
+    "description": "Catálogo de ícones.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "ICON_GROUPS",
+    "signature": "ICON_GROUPS",
+    "description": "Agrupamentos de ícones.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "ICON_NAMES",
+    "signature": "ICON_NAMES",
+    "description": "Nomes de ícones disponíveis.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Icon",
+    "signature": "Icon(*paths, border=None)",
+    "description": "Símbolo local formado por polilinhas em uma grade de 24 unidades.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Icon3D",
+    "signature": "Icon3D(name, *, border=None)",
+    "description": "Versão preenchida e em relevo de um símbolo do catálogo.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Inbox",
+    "signature": "Inbox(signal, capacity=128)",
+    "description": "Fila limitada para um sinal. Em sobrecarga descarta a chegada mais antiga.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "InboxStats",
+    "signature": "InboxStats(pending: int, in_flight: int, accepted: int, rejected: int, dropped: int, peak_pending: int) -> None",
+    "description": "Estatísticas da fila de entrada.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "InnerShadow",
+    "signature": "InnerShadow(color: str = '#000000', opacity: float = 0.55, blur: int = 6) -> None",
+    "description": "Efeito de sombra interna.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Instrument",
+    "signature": "Instrument(signal, *, icon='pulse', effects=None)",
+    "description": "Instrumento extensível. draw recebe a lista de desenho do quadro.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "LayoutDesigner",
+    "signature": "LayoutDesigner(layout: pymtiger.ui.Grid, _undo: tuple = (), _redo: tuple = ()) -> None",
+    "description": "Reordena componentes por caminho de grades e cria prévias em memória. As edições preservam os contêineres `Row` e `Column` e suas restrições no editor de propriedades.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "LayoutGeometry",
+    "signature": "LayoutGeometry(width, height, boxes)",
+    "description": "Medidas dos componentes para uma largura lógica de prévia.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "LIGHT",
+    "signature": "LIGHT",
+    "description": "Tema claro predefinido.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Light3D",
+    "signature": "Light3D(position: tuple = (-3, 5, 4), color: str = '#ffffff', intensity: float = 90) -> None",
+    "description": "Luz de uma cena tridimensional.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "LiquidGlass",
+    "signature": "LiquidGlass(color: str = '#ffffff', opacity: float = 0.15, blur: int = 1, strength: float = 12) -> None",
+    "description": "Configuração visual de vidro líquido.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "LivePlot",
+    "signature": "LivePlot(name, unit, low, high, *, capacity=65536, view=None, auto_y=False)",
+    "description": "Buffer circular com blocos binários completos. Use push para alimentar.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Material3D",
+    "signature": "Material3D(gloss: float = 0.7, reflectivity: float = 0.25, shininess: float = 32, sky: str = '#c3e6ff', ground: str = '#162338', metallic: float = 0, roughness: float = 0.35, transmission: float = 0, ior: float = 1.5) -> None",
+    "description": "Propriedades de material para renderização 3D.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Mesh",
+    "signature": "Mesh(vertices: tuple, faces: tuple, sphere_radius: float | None = None) -> None",
+    "description": "Malha tridimensional definida por vértices e faces.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Metal",
+    "signature": "Metal(colors: tuple = ('#54677a', '#edf6ff', '#8a9eae', '#405368', '#bfcddb'), angle: float = 78, radial: bool = False, opacity: float = 1) -> None",
+    "description": "Efeito visual metálico.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Metric",
+    "signature": "Metric(signal, *, icon='pulse', effects=None)",
+    "description": "Instrumento extensível. draw recebe a lista de desenho do quadro.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "ModbusClient",
+    "signature": "ModbusClient(transport, unit, allow_write=False)",
+    "description": "Uma conexão por cliente. Use rtu() ou tcp(). Escritas exigem opt-in.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "ModbusError",
+    "signature": "ModbusError(code)",
+    "description": "Exceção informada pelo equipamento.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "MovingAverage",
+    "signature": "MovingAverage(window)",
+    "description": "Média das últimas N amostras, incluindo janelas incompletas.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Panel",
+    "signature": "Panel(child, *, border=None, padding=12, effects=None)",
+    "description": "Contêiner visual do painel.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "PropertyEditor",
+    "signature": "PropertyEditor(target)",
+    "description": "Editor portável de propriedades expostas por componentes imutáveis.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "PropertySpec",
+    "signature": "PropertySpec(name, label, kind, value, choices=(), editable=True)",
+    "description": "Descritor de uma propriedade editável.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Picture",
+    "signature": "Picture(source, *, fit='contain', resolution=192, border=None)",
+    "description": "PNG ou PPM P3 de arquivo ou bytes. Decodifica apenas na criação.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "PlotRange",
+    "signature": "PlotRange()",
+    "description": "Intervalo absoluto [start, stop) compartilhável entre gráficos.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "PointerGloss",
+    "signature": "PointerGloss(color: str = '#ffffff', opacity: float = 0.35, center: tuple = (0.5, 0.5)) -> None",
+    "description": "Brilho associado à posição do ponteiro.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Progress",
+    "signature": "Progress(label, value, *, color=None, effects=None, border=None)",
+    "description": "Barra de progresso com fração fixa ou calculada a cada desenho.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Reflection",
+    "signature": "Reflection(opacity: float = 0.45) -> None",
+    "description": "Espelha a área imediatamente acima do destino.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Row",
+    "signature": "Row(*children, weights=None, gap=16)",
+    "description": "Organiza componentes em uma linha.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "RunningStats",
+    "signature": "RunningStats()",
+    "description": "Estatísticas populacionais pelo algoritmo de Welford, em espaço constante.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Sample",
+    "signature": "Sample(timestamp: float, value: float | None, source: str = '', quality: str = 'good') -> None",
+    "description": "Amostra de telemetria.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "SampleArchive",
+    "signature": "SampleArchive(path, *, read_only=False)",
+    "description": "Arquivo SQLite. Use uma instância por thread e feche com `with`. Com `read_only=True`, abre um arquivo existente para leitura, sem criar o banco ou a tabela. O SQLite rejeita tentativas de gravação.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Scene3D",
+    "signature": "Scene3D(title='', *, yaw=-30, pitch=25, wireframe=False, distance=None, transparent=False, lights=None)",
+    "description": "Cena de malhas tridimensionais com controles de câmera.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Screen",
+    "signature": "Screen(title, content, *, width=1000, height=560, theme=Theme(background='#10151e', panel='#1b2330', line='#334155', text='#f1f5fc', muted='#afbed2', accent='#51dfc3', secondary='#81acff', warning='#ffc568', danger='#ff8293', font='Segoe UI'), effects=None, border=None)",
+    "description": "Uma árvore de componentes ou um dicionário de páginas.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Selector",
+    "signature": "Selector(options, on_change=None, *, initial=None)",
+    "description": "Controle de seleção.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "SerialPort",
+    "signature": "SerialPort(port, baudrate=9600, *, parity='N', stopbits=1, timeout=1.0, rs485_rts=None, delay_before_tx=0, delay_before_rx=0)",
+    "description": "8 bits, sem controle de fluxo. Timeout em segundos por operação.",
+    "platforms": [
+      "Windows",
+      "Linux"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Shimmer",
+    "signature": "Shimmer(color: str = '#ffffff', opacity: float = 0.35, phase: float = 0.5, angle: float = 15, period: float | None = None) -> None",
+    "description": "Efeito visual de brilho animado.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Signal",
+    "signature": "Signal(name, unit, low, high, *, warning=None, alarm=None, capacity=120)",
+    "description": "Série de amostras equidistantes. None representa perda de leitura.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Slides",
+    "signature": "Slides(width, height, *, duration=0.55, interval=4, vertical=False, background='#10182a', reduced_motion=False, clock=<built-in function monotonic>)",
+    "description": "Sequência de telas para apresentação.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Sparkline",
+    "signature": "Sparkline(signal, *, icon='pulse', effects=None)",
+    "description": "Curva compacta com a última leitura e lacunas de aquisição.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "StreamStats",
+    "signature": "StreamStats(state: str, pending: int, received: int, delivered: int, dropped: int, peak_pending: int, samples_per_second: float, last_latency_ms: float, retries: int) -> None",
+    "description": "Estatísticas do fluxo de dados.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Table",
+    "signature": "Table(headers, rows, *, border=None)",
+    "description": "Tabela de apresentação de dados.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Tank",
+    "signature": "Tank(signal, *, icon='pulse', effects=None)",
+    "description": "Instrumento extensível. draw recebe a lista de desenho do quadro.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Telemetry",
+    "signature": "Telemetry(name, unit, low, high, *, ttl=5, hysteresis=0, clock=<built-in function time>, plot=None, **options)",
+    "description": "Um fluxo ordenado por sinal. Chame `expire()` no ciclo de atualização. Com `plot=meu_live_plot`, também em `AnalyzedTelemetry`, cada leitura aceita gera uma posição no gráfico. Leituras ausentes, vencidas ou com qualidade diferente de `good` geram lacunas. A expiração de um valor válido gera uma lacuna uma única vez. Leituras rejeitadas por ordem ou horário futuro não são inseridas. Os índices do gráfico seguem os eventos do sinal, sem interpolar tempo ou repor descartes da fila. Use `SampleArchive` para consultar horários e qualidades originais.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Theme",
+    "signature": "Theme(background: str = '#10151e', panel: str = '#1b2330', line: str = '#334155', text: str = '#f1f5fc', muted: str = '#afbed2', accent: str = '#51dfc3', secondary: str = '#81acff', warning: str = '#ffc568', danger: str = '#ff8293', font: str = 'Segoe UI') -> None",
+    "description": "Conjunto de parâmetros visuais da interface.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Toggle",
+    "signature": "Toggle(on_change=None, *, checked=False)",
+    "description": "Controle de alternância.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Transition",
+    "signature": "Transition(timestamp: float, before: str, after: str, acknowledged: bool, sample: pymtiger.telemetry.Sample) -> None",
+    "description": "Configuração de transição visual.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "Trend",
+    "signature": "Trend(signal, *, icon='pulse', effects=None)",
+    "description": "Instrumento extensível. draw recebe a lista de desenho do quadro.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "USBDevice",
+    "signature": "USBDevice(vid, pid, *, ep_in, ep_out, interface=0, serial=None, timeout=1, transfer='bulk')",
+    "description": "Usa endpoints da configuração ativa. Timeout em segundos por transferência.",
+    "platforms": [
+      "Windows",
+      "Linux"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "VIOLET",
+    "signature": "VIOLET",
+    "description": "Tema violeta predefinido.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "gradient",
+    "signature": "gradient(start, end, steps)",
+    "description": "Cria um gradiente de cores.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "poll_modbus",
+    "signature": "poll_modbus(connect, source, address, *, interval=1.0, scale=1.0, inputs=False)",
+    "description": "Fábrica de conexão por sessão para DataStream.acquire.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "read_samples",
+    "signature": "read_samples(stream, *, delimiter=',', decimal='.')",
+    "description": "Lê CSV sob demanda, com BOM opcional e sem separadores de milhar.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "serial_ports",
+    "signature": "serial_ports()",
+    "description": "Lista portas candidatas sem abrir os dispositivos.",
+    "platforms": [
+      "Windows",
+      "Linux"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger",
+    "name": "write_samples",
+    "signature": "write_samples(stream, samples, *, delimiter=',', decimal='.')",
+    "description": "Grava Sample em CSV. Para planilhas brasileiras use delimiter=\";\" e decimal=\",\".",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtiger"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "Action",
+    "signature": "Action(label: str, callback: Callable, validate: bool = True, icon: str | None = None, effects: object = None, *, appearance: pymtiger.ui.Appearance = Appearance(x=0, y=0, width=None, height=None, padding=None, radius=None, font_size=None, color=None, background=None, label_color=None, hint_color=None, selection=None, selection_text=None, align=None), enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str | pymtiger.ui.Tooltip = '', depth: int = 0, shortcut: str | None = None, reversible: bool = False, style: pymtiger.ui.ButtonStyle | None = None, border: pymtiger.borders.Border | None = None) -> None",
+    "description": "Ação associada a um callback de formulário.",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "App",
+    "signature": "App(title, *pages, initial=None, theme=Theme(background='#f6f5f4', ink='#242429', muted='#565660', accent='#1c71d8', line='#d6d5da', surface='#ffffff', highlight='#dceaff', hover='#edf5ff', disabled='#e3e2e6', success='#137249', error='#b52032', field_radius=9, field_elevation=1, card_radius=16, card_elevation=3), setup=None, hover_ms=120, hover_curve='ease-out', sidebar=False, custom_titlebar=True, icon='pymtiger', storage=None, pixel_font=False, page_ms=160, effects=None, titlebar=None, statusbar=None, bottom_nav=False)",
+    "description": "Aplicativo de páginas compartilhado entre desktop e web local.",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "Bar",
+    "signature": "Bar(*sections, fill=None, ink=None, line=None, depth=True)",
+    "description": "Barra da interface.",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "Button",
+    "signature": "Button(label, callback=None, **kwargs)",
+    "description": "Action(label: str, callback: Callable, validate: bool = True, icon: str | None = None, effects: object = None, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', shortcut: str | None = None, reversible: bool = False, style: pymtiger.ui.ButtonStyle | None = None, border: pymtiger.borders.Border | None = None)",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "ButtonStyle",
+    "signature": "ButtonStyle(fill: str, hover: str, pressed: str, ink: str = '#ffffff') -> None",
+    "description": "Configuração visual de botão.",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "Calendar",
+    "signature": "Calendar(key, label, **kwargs)",
+    "description": "Field(key: str, label: str, options: tuple[str, ...] = (), required: bool = False, checkbox: bool = False, default: str | bool = '', remember: bool = False, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', border: pymtiger.borders.Border | None = None)",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "ColorPicker",
+    "signature": "ColorPicker(key, label, options=('#1c71d8', '#26a269', '#e5a50a', '#c01c28', '#813d9c', '#241f31'), **kwargs)",
+    "description": "Field(key: str, label: str, options: tuple[str, ...] = (), required: bool = False, checkbox: bool = False, default: str | bool = '', remember: bool = False, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', border: pymtiger.borders.Border | None = None)",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "Column",
+    "signature": "Column(*items, gap=12)",
+    "description": "Grid(children: tuple, columns: int = 2, gap: int = 12, min_width: int = 160, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', weights: tuple = ())",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "ContextMenu",
+    "signature": "ContextMenu(*actions)",
+    "description": "Menu de ações contextuais.",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "Control",
+    "signature": "Control(*, appearance: pymtiger.ui.Appearance = Appearance(x=0, y=0, width=None, height=None, padding=None, radius=None, font_size=None, color=None, background=None, label_color=None, hint_color=None, selection=None, selection_text=None, align=None), enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str | pymtiger.ui.Tooltip = '') -> None",
+    "description": "Widget(*, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '')",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "DARK",
+    "signature": "DARK",
+    "description": "Tema escuro predefinido.",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "DataTable",
+    "signature": "DataTable(columns: tuple[str, ...], rows: Callable, page_size: int = 100, *, row_action: pymtiger.ui.Action | None = None, paginate_desktop: bool = False) -> None",
+    "description": "Tabela de dados da página.",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "DatePicker",
+    "signature": "DatePicker(key, label, **kwargs)",
+    "description": "Field(key: str, label: str, options: tuple[str, ...] = (), required: bool = False, checkbox: bool = False, default: str | bool = '', remember: bool = False, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', border: pymtiger.borders.Border | None = None)",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "Dialog",
+    "signature": "Dialog(title: str, message: str, buttons: tuple[str, ...] = ('Cancelar', 'Confirmar'), on_confirm: Optional[Callable] = None, icon: str = 'question', *, border: pymtiger.borders.Border | None = None) -> None",
+    "description": "Caixa de diálogo da aplicação.",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "DisplayText",
+    "signature": "DisplayText(text: Union[str, Callable], *, appearance: pymtiger.ui.Appearance = Appearance(x=0, y=0, width=None, height=None, padding=None, radius=None, font_size=None, color=None, background=None, label_color=None, hint_color=None, selection=None, selection_text=None, align=None), enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str | pymtiger.ui.Tooltip = '', style: str = 'poster', family: str | None = None, size: int = 42, depth: int = 0, color: str | None = None, side: str | None = None, align: str = 'center') -> None",
+    "description": "Título ou slogan com extrusão opcional em pixels.",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "Field",
+    "signature": "Field(key: str, label: str, options: tuple[str, ...] = (), required: bool = False, checkbox: bool = False, default: str | bool = '', remember: bool = False, *, appearance: pymtiger.ui.Appearance = Appearance(x=0, y=0, width=None, height=None, padding=None, radius=None, font_size=None, color=None, background=None, label_color=None, hint_color=None, selection=None, selection_text=None, align=None), enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str | pymtiger.ui.Tooltip = '', placeholder: str = '', prefix: str = '', suffix: str = '', show_label: bool = True, border: pymtiger.borders.Border | None = None) -> None",
+    "description": "Campo de entrada do formulário.",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "FilePicker",
+    "signature": "FilePicker(key, label, directory, *, recursive=False, **kwargs)",
+    "description": "Lista somente arquivos regulares da pasta definida pela aplicação.",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "Grid",
+    "signature": "Grid(children: tuple, columns: int = 2, gap: int = 12, min_width: int = 160, *, appearance: pymtiger.ui.Appearance = Appearance(x=0, y=0, width=None, height=None, padding=None, radius=None, font_size=None, color=None, background=None, label_color=None, hint_color=None, selection=None, selection_text=None, align=None), enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str | pymtiger.ui.Tooltip = '', weights: tuple = ()) -> None",
+    "description": "Distribui elementos em uma grade.",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "ImageView",
+    "signature": "ImageView(key, label, path, *, border=None, **kwargs)",
+    "description": "Miniatura RGB em formato PPM P3 ou PNG.",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "LIGHT",
+    "signature": "LIGHT",
+    "description": "Tema claro predefinido.",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "Label",
+    "signature": "Label(text: Union[str, Callable], *, appearance: pymtiger.ui.Appearance = Appearance(x=0, y=0, width=None, height=None, padding=None, radius=None, font_size=None, color=None, background=None, label_color=None, hint_color=None, selection=None, selection_text=None, align=None), enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str | pymtiger.ui.Tooltip = '') -> None",
+    "description": "Rótulo de texto.",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "MenuBar",
+    "signature": "MenuBar(**groups)",
+    "description": "Barra de menus.",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "MessageBox",
+    "signature": "MessageBox(title, message, kind='info', *, border=None)",
+    "description": "Dialog(title: str, message: str, buttons: tuple[str, ...] = ('Cancelar', 'Confirmar'), on_confirm: Optional[Callable] = None, icon: str = 'question', *, border: pymtiger.borders.Border | None = None)",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "Page",
+    "signature": "Page(title: str, fields: tuple[pymtiger.ui.Field, ...] = (), actions: tuple[pymtiger.ui.Action, ...] = (), table: pymtiger.ui.DataTable | None = None, summary: Optional[Callable] = None, layout: pymtiger.ui.Grid | None = None, icon: str | None = None, menus: tuple = (), context: tuple[pymtiger.ui.Action, ...] = (), *, appearance: pymtiger.ui.Appearance = Appearance(x=0, y=0, width=None, height=None, padding=None, radius=None, font_size=None, color=None, background=None, label_color=None, hint_color=None, selection=None, selection_text=None, align=None), enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str | pymtiger.ui.Tooltip = '', refresh: pymtiger.ui.PullToRefresh | None = None) -> None",
+    "description": "Página com campos e ações da aplicação.",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "ProgressBar",
+    "signature": "ProgressBar(key, label, **kwargs)",
+    "description": "Slider(key: str, label: str, options: tuple[str, ...] = (), required: bool = False, checkbox: bool = False, default: str | bool = '', remember: bool = False, minimum: int = 0, maximum: int = 100, step: int = 1, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', border: pymtiger.borders.Border | None = None)",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "ProgressRing",
+    "signature": "ProgressRing(key: str, label: str, options: tuple[str, ...] = (), required: bool = False, checkbox: bool = False, default: str | bool = '', remember: bool = False, minimum: int = 0, maximum: int = 100, step: int = 1, *, appearance: pymtiger.ui.Appearance = Appearance(x=0, y=0, width=None, height=None, padding=None, radius=None, font_size=None, color=None, background=None, label_color=None, hint_color=None, selection=None, selection_text=None, align=None), cursor: str = 'auto', tooltip: str | pymtiger.ui.Tooltip = '', placeholder: str = '', prefix: str = '', suffix: str = '', show_label: bool = True, border: pymtiger.borders.Border | None = None, size: int = 96, thickness: int = 8, gradient: tuple[str, str] | None = None, show_percent: bool = True, indeterminate: bool = False) -> None",
+    "description": "Indicador circular somente leitura, com rotação no modo indeterminado.",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "RadioButton",
+    "signature": "RadioButton(key, label, options, **kwargs)",
+    "description": "Field(key: str, label: str, options: tuple[str, ...] = (), required: bool = False, checkbox: bool = False, default: str | bool = '', remember: bool = False, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', border: pymtiger.borders.Border | None = None)",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "Row",
+    "signature": "Row(*items, gap=12, min_width=160, weights=())",
+    "description": "Grid(children: tuple, columns: int = 2, gap: int = 12, min_width: int = 160, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', weights: tuple = ())",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "Session",
+    "signature": "Session(app)",
+    "description": "Estado de uma sessão da interface.",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "Slider",
+    "signature": "Slider(key: str, label: str, options: tuple[str, ...] = (), required: bool = False, checkbox: bool = False, default: str | bool = '', remember: bool = False, minimum: int = 0, maximum: int = 100, step: int = 1, *, appearance: pymtiger.ui.Appearance = Appearance(x=0, y=0, width=None, height=None, padding=None, radius=None, font_size=None, color=None, background=None, label_color=None, hint_color=None, selection=None, selection_text=None, align=None), enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str | pymtiger.ui.Tooltip = '', placeholder: str = '', prefix: str = '', suffix: str = '', show_label: bool = True, border: pymtiger.borders.Border | None = None) -> None",
+    "description": "Controle deslizante de valor.",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "Switch",
+    "signature": "Switch(key, label, **kwargs)",
+    "description": "Field(key: str, label: str, options: tuple[str, ...] = (), required: bool = False, checkbox: bool = False, default: str | bool = '', remember: bool = False, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', border: pymtiger.borders.Border | None = None)",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "Tabs",
+    "signature": "Tabs(key, label, options, *, content=None, **kwargs)",
+    "description": "Field(key: str, label: str, options: tuple[str, ...] = (), required: bool = False, checkbox: bool = False, default: str | bool = '', remember: bool = False, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', border: pymtiger.borders.Border | None = None)",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "TextArea",
+    "signature": "TextArea(key: str, label: str, options: tuple[str, ...] = (), required: bool = False, checkbox: bool = False, default: str | bool = '', remember: bool = False, *, appearance: pymtiger.ui.Appearance = Appearance(x=0, y=0, width=None, height=None, padding=None, radius=None, font_size=None, color=None, background=None, label_color=None, hint_color=None, selection=None, selection_text=None, align=None), enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str | pymtiger.ui.Tooltip = '', placeholder: str = '', prefix: str = '', suffix: str = '', show_label: bool = True, border: pymtiger.borders.Border | None = None) -> None",
+    "description": "Field(key: str, label: str, options: tuple[str, ...] = (), required: bool = False, checkbox: bool = False, default: str | bool = '', remember: bool = False, *, enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str = '', border: pymtiger.borders.Border | None = None)",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "Theme",
+    "signature": "Theme(background: str = '#f6f5f4', ink: str = '#242429', muted: str = '#565660', accent: str = '#1c71d8', line: str = '#d6d5da', surface: str = '#ffffff', highlight: str = '#dceaff', hover: str = '#edf5ff', disabled: str = '#e3e2e6', success: str = '#137249', error: str = '#b52032', *, field_radius: int = 9, field_elevation: int = 1, card_radius: int = 16, card_elevation: int = 3) -> None",
+    "description": "Conjunto de parâmetros visuais da interface.",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "Toast",
+    "signature": "Toast(message: str, seconds: int = 3) -> None",
+    "description": "Mensagem temporária da interface.",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "TreeView",
+    "signature": "TreeView(key, label, paths, **kwargs)",
+    "description": "Caminhos hierárquicos separados por /.",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "VectorView",
+    "signature": "VectorView(key, label, painter, *, border=None, **kwargs)",
+    "description": "Desenho próprio com origem e dimensões do conteúdo.",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.ui",
+    "name": "Widget",
+    "signature": "Widget(*, appearance: pymtiger.ui.Appearance = Appearance(x=0, y=0, width=None, height=None, padding=None, radius=None, font_size=None, color=None, background=None, label_color=None, hint_color=None, selection=None, selection_text=None, align=None), enabled: Union[bool, Callable] = True, cursor: str = 'auto', tooltip: str | pymtiger.ui.Tooltip = '') -> None",
+    "description": "Componente da interface.",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "web"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerui"
+  },
+  {
+    "module": "pymtiger.connectors",
+    "name": "decode",
+    "signature": "decode(payload)",
+    "description": "Decodifica JSON com os campos de Sample.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerconnectors"
+  },
+  {
+    "module": "pymtiger.connectors",
+    "name": "email",
+    "signature": "email(subject, text, recipient)",
+    "description": "Envia por SMTP com TLS implícito e credenciais no ambiente.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerconnectors"
+  },
+  {
+    "module": "pymtiger.connectors",
+    "name": "modbus",
+    "signature": "modbus(client, source, address, *, device_id=1, scale=1.0)",
+    "description": "Lê um registrador holding de 16 bits sem sinal via PyModbus.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerconnectors"
+  },
+  {
+    "module": "pymtiger.connectors",
+    "name": "mqtt",
+    "signature": "mqtt(client, topic, inbox, *, qos=1)",
+    "description": "Registra filtro Paho e assina novamente em cada conexão. Use cliente dedicado.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerconnectors"
+  },
+  {
+    "module": "pymtiger.connectors",
+    "name": "opcua",
+    "signature": "opcua(client, source, node)",
+    "description": "Lê um nó escalar pelo cliente asyncua.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerconnectors"
+  },
+  {
+    "module": "pymtiger.connectors",
+    "name": "rest",
+    "signature": "rest(url, sample=None, *, headers=None, timeout=10)",
+    "description": "GET de uma amostra ou POST de Sample com retorno JSON opcional.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerconnectors"
+  },
+  {
+    "module": "pymtiger.connectors",
+    "name": "telegram",
+    "signature": "telegram(text)",
+    "description": "Envia aviso para o chat configurado sem registrar o token.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerconnectors"
+  },
+  {
+    "module": "pymtiger.connectors",
+    "name": "websocket",
+    "signature": "websocket(connection, inbox)",
+    "description": "Consome quadros JSON até o fechamento do WebSocket.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerconnectors"
+  },
+  {
+    "module": "pymtiger.insights",
+    "name": "array",
+    "signature": "array(samples, numpy)",
+    "description": "Matriz N × 2 de horários e valores válidos em ordem temporal.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerinsights"
+  },
+  {
+    "module": "pymtiger.insights",
+    "name": "correlate",
+    "signature": "correlate(left, right)",
+    "description": "Pearson em horários coincidentes com qualidade boa.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerinsights"
+  },
+  {
+    "module": "pymtiger.insights",
+    "name": "dataframe",
+    "signature": "dataframe(samples, pandas)",
+    "description": "DataFrame com as quatro colunas de Sample.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerinsights"
+  },
+  {
+    "module": "pymtiger.insights",
+    "name": "filter_signal",
+    "signature": "filter_signal(values, alpha=0.25, *, highpass=False)",
+    "description": "Filtro IIR de primeira ordem. Retorna a banda baixa ou residual.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerinsights"
+  },
+  {
+    "module": "pymtiger.insights",
+    "name": "forecast",
+    "signature": "forecast(samples, timestamp)",
+    "description": "Extrapolação linear por horário Unix.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerinsights"
+  },
+  {
+    "module": "pymtiger.insights",
+    "name": "report",
+    "signature": "report(samples, *, workbook=None, canvas=None)",
+    "description": "Preenche um Workbook openpyxl e/ou Canvas ReportLab e finaliza o PDF.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerinsights"
+  },
+  {
+    "module": "pymtiger.insights",
+    "name": "schedule",
+    "signature": "schedule(archive, export, stop, *, seconds=3600)",
+    "description": "Chama export(início, fim, amostras) por janela fechada à esquerda.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerinsights"
+  },
+  {
+    "module": "pymtiger.insights",
+    "name": "summary",
+    "signature": "summary(samples)",
+    "description": "Uma linha por origem, incluindo contagens de perdas.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerinsights"
+  },
+  {
+    "module": "pymtiger.studio",
+    "name": "Studio",
+    "signature": "Studio()",
+    "description": "Catálogo local de instrumentos e layouts salvos em JSON.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerstudio"
+  },
+  {
+    "module": "pymtiger.studio",
+    "name": "TigerError",
+    "signature": "TigerError",
+    "description": "Erro de execução de uma operação supervisionada.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerstudio"
+  },
+  {
+    "module": "pymtiger.studio",
+    "name": "configure",
+    "signature": "configure(level='INFO', filename=None)",
+    "description": "Configura apenas o logger pymtiger.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerstudio"
+  },
+  {
+    "module": "pymtiger.studio",
+    "name": "run",
+    "signature": "run(action, *args, **kwargs)",
+    "description": "Registra e encadeia uma falha sem capturar interrupções.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerstudio"
+  },
+  {
+    "module": "pymtiger.offline",
+    "name": "load_mesh",
+    "signature": "load_mesh(path, trimesh)",
+    "description": "Importa geometria OBJ ou glTF 2 com transformações de cena aplicadas.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigeroffline"
+  },
+  {
+    "module": "pymtiger.offline",
+    "name": "render",
+    "signature": "render(scene, mi, *, hdri=None, textures=None, radius=0.25, width=640, height=400, spp=32)",
+    "description": "Renderiza em RGB linear com luzes esféricas. Escolha a variante Mitsuba antes.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigeroffline"
+  },
+  {
+    "module": "pymtiger.offline",
+    "name": "tween",
+    "signature": "tween(start, end, fraction)",
+    "description": "Interpolação suave de vetores para posição, rotação, escala ou câmera.",
+    "platforms": [
+      "Python"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigeroffline"
+  },
+  {
+    "module": "pymtiger.mobile.hardware",
+    "name": "android_ble",
+    "signature": "android_ble(address, service, characteristic, data=None, *, timeout_ms=10000) -> dict | None",
+    "description": "Lê uma característica GATT ou escreve até 20 bytes com confirmação.",
+    "platforms": [
+      "Android"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigermobilehardware"
+  },
+  {
+    "module": "pymtiger.mobile.hardware",
+    "name": "android_bluetooth",
+    "signature": "android_bluetooth(address, read=0, *, data=b'', timeout_ms=10000, service='00001101-0000-1000-8000-00805f9b34fb') -> dict | None",
+    "description": "Envia bytes via RFCOMM e opcionalmente lê um bloco de até read bytes.",
+    "platforms": [
+      "Android"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigermobilehardware"
+  },
+  {
+    "module": "pymtiger.mobile.hardware",
+    "name": "android_features",
+    "signature": "android_features() -> dict[str, bool] | None",
+    "description": "Retorna uma cópia das capacidades ou None sem uma ponte compatível.",
+    "platforms": [
+      "Android"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigermobilehardware"
+  },
+  {
+    "module": "pymtiger.mobile.hardware",
+    "name": "android_gps_fix",
+    "signature": "android_gps_fix(timeout_ms=30000) -> dict | None",
+    "description": "Solicita uma nova posição GPS em primeiro plano.",
+    "platforms": [
+      "Android"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigermobilehardware"
+  },
+  {
+    "module": "pymtiger.mobile.hardware",
+    "name": "android_last_gps",
+    "signature": "android_last_gps() -> dict | None",
+    "description": "Consulta a última posição GPS conhecida, sem solicitar uma nova fixação.",
+    "platforms": [
+      "Android"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigermobilehardware"
+  },
+  {
+    "module": "pymtiger.mobile.hardware",
+    "name": "android_paired_devices",
+    "signature": "android_paired_devices() -> dict | None",
+    "description": "Lista dispositivos Bluetooth pareados, incluindo BLE, sem iniciar busca.",
+    "platforms": [
+      "Android"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigermobilehardware"
+  },
+  {
+    "module": "pymtiger.mobile.hardware",
+    "name": "android_result",
+    "signature": "android_result(ticket: str) -> dict | None",
+    "description": "Consulta uma operação. O primeiro resultado final consome o ticket.",
+    "platforms": [
+      "Android"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigermobilehardware"
+  },
+  {
+    "module": "pymtiger.mobile.hardware",
+    "name": "android_sensor",
+    "signature": "android_sensor(name: str) -> dict | None",
+    "description": "Inicia ou consulta um sensor sem bloquear. Para após 5 s sem consultas.",
+    "platforms": [
+      "Android"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigermobilehardware"
+  },
+  {
+    "module": "pymtiger.mobile.hardware",
+    "name": "android_usb_bulk",
+    "signature": "android_usb_bulk(device_id, interface, endpoint, read=0, *, data=b'', timeout_ms=5000) -> dict | None",
+    "description": "Transfere um bloco USB bulk pelo índice de interface e endereço de endpoint.",
+    "platforms": [
+      "Android"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigermobilehardware"
+  },
+  {
+    "module": "pymtiger.mobile.hardware",
+    "name": "android_usb_devices",
+    "signature": "android_usb_devices() -> dict | None",
+    "description": "Lista periféricos USB conectados e a permissão de acesso a cada um.",
+    "platforms": [
+      "Android"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigermobilehardware"
+  },
+  {
+    "module": "pymtiger.business",
+    "name": "SQLiteStore",
+    "signature": "SQLiteStore(path)",
+    "description": "Transações locais com SQLite.",
+    "platforms": [
+      "Python",
+      "SQLite"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerbusiness"
+  },
+  {
+    "module": "pymtiger.remote",
+    "name": "RemoteSession",
+    "signature": "RemoteSession(source: pymtiger.remote.session.FrameSource, backend: pymtiger.remote.session.InputBackend | None = None, *, clock=<built-in function monotonic>)",
+    "description": "Sessão de suporte sujeita à aprovação.",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "synthetic"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerremote"
+  },
+  {
+    "module": "pymtiger.remote",
+    "name": "Synthetic",
+    "signature": "Synthetic(width=320, height=180)",
+    "description": "Fonte de quadros simulados.",
+    "platforms": [
+      "Windows",
+      "Linux",
+      "synthetic"
+    ],
+    "version": "3.6.1",
+    "url": "https://github.com/Romero-Softwares/pymtiger/blob/v3.6.1/docs/api.md#pymtigerremote"
+  }
+]

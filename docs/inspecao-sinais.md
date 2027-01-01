@@ -1,4 +1,6 @@
-# Como medir uma sobrecarga em três gráficos sincronizados
+# Como medir uma sobrecarga de 500 ms em Python
+
+Exemplo testado com PyMTiger 3.6.1. Nos três gráficos sincronizados, posicione o cursor A no disparo e B no alívio conhecido. A corrente já caiu para 8 A no índice 2. Contar apenas as amostras acima de 10 A daria 250 ms a 4 Hz. Os cursores medem (3 − 1) / 4 Hz = 0,5 s.
 
 Com a PyMTiger, alinhe corrente, tensão e rotação pelo tempo. Na simulação, a borda de 10 A localiza a entrada da carga. O alívio ocorre 500 ms depois, mesmo que a corrente já tenha caído abaixo de 10 A.
 

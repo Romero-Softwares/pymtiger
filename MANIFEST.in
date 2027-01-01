@@ -25,3 +25,5 @@ include docs/galeria/*.gif docs/galeria/*.png docs/galeria/*.svg
 exclude ROTEIRO.md docs/roteiro-local.md
 exclude tools/roteiro_ciclo.py tests/test_roteiro_ciclo.py
 exclude tools/validar_roteiro.py tests/test_validar_roteiro.py
+
+include api.json

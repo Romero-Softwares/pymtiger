@@ -1,4 +1,6 @@
-# How to measure a motor overload with synchronized Python plots
+# How to measure a 500 ms motor overload in Python
+
+Tested with PyMTiger 3.6.1. Compare synchronized plots using the load events. In the short example the current is already 8 A at index 2. Counting samples above 10 A would give only 250 ms. The trigger finds A at index 1. The known release event gives B at index 3, so (3 − 1) / 4 Hz = 0.5 s.
 
 Use PyMTiger to plot current, voltage and shaft speed on one time axis. Put cursor A at load application and B at release. In this simulated run the difference is 500 ms. The 10 A rising edge locates the start. Current settles below that threshold while the load is still applied.
 

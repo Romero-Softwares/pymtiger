@@ -4,7 +4,9 @@ Python 3.10+, PyMTiger 3.6.1 · [API](api.md) · [Índice](index.md) · [English
 
 Use `python -m pip install pymtiger==3.6.1`. Salve cada bloco como demo.py e rode `python demo.py`. Run each block separately in a writable directory. Modbus needs the [source tree](https://github.com/Romero-Softwares/pymtiger/tree/v3.6.1), as do the full demos linked below.
 
-## HTML offline / Offline plots
+## Como exportar gráficos interativos para HTML offline / How to export interactive Python plots to standalone HTML
+
+Use `scope_html` para gravar os dois canais no mesmo arquivo. Passe `None` quando faltar uma leitura. The file contains both signals and the viewer. JavaScript must be enabled, even offline. [Código / Source](../pymtiger/scope.py)
 
 [Motor em português](inspecao-sinais.md) · [English walkthrough](motor-overload.md) · [Demo](../exemplos/graficos/exemplo_motor.py)
 
@@ -53,7 +55,9 @@ assert show({}, {"name": "Ada"}) == "Ada"
 # app.run("web")
 ```
 
-## Modbus TCP
+## Como simular alarmes Modbus sem um CLP físico / How to test Modbus alarms in Python without a physical PLC
+
+Use o simulador Modbus TCP do repositório em localhost. Uma leitura de 95 supera o limite de 90. A exceção devolve `None`. Se as duas verificações passarem, o programa termina sem imprimir nada. Both assertions should pass silently. This checks the threshold and error handling only. It cannot validate wiring or PLC timing.
 
 [Alarmes](automacao_modbus.md) · [Demo](../exemplos/automacao/exemplo_automacao.py)
 

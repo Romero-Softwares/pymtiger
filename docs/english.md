@@ -1,6 +1,6 @@
 # PyMTiger for Android mobile apps, desktop GUIs and local web dashboards in Python
 
-[Sobrecarga do motor](inspecao-sinais.md) · [Motor overload](motor-overload.md) · [Tarefas / Tasks](tasks.md)
+Tested with PyMTiger 3.6.1. [Measure a 500 ms motor overload](motor-overload.md) or [export standalone HTML plots and test Modbus alarms without a PLC](tasks.md). HTML export works with the installed package. The simulator requires the source tree.
 
 [Português](index.md) · [API reference](api.md) · [Performance measurements](benchmarks.md)
 
